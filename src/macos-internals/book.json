@@ -12,6 +12,13 @@
   "showcase": {
     "diagram": "688da8f3-ab03",
     "callout_contains": "SIP details not covered",
-    "paragraph_after": "chapter-15-trust-foundations"
+    "paragraph_after": "chapter-15-trust-foundations",
+    "hero": {
+      "cite_num": 78,
+      "cite_label": "Apple Platform Security",
+      "dig_label": "SIP details",
+      "excerpt_label": "Opening of the chapter on trust foundations",
+      "dig_hint": "Where Apple's documentation stops, the book says so and tells you what to look up."
+    }
   }
 }

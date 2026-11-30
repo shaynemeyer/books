@@ -1,0 +1,24 @@
+{
+  "slug": "android-internals",
+  "title": "Android Internals",
+  "full_title": "Android Internals: Kernel, Runtime and Security for App Developers",
+  "subtitle": "Kernel, runtime and security for app developers",
+  "kicker": "A source-checked guide to the platform under your app",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-11-30",
+  "description": "How Android works underneath your app: the Linux kernel, processes and Binder, the Android Runtime, storage, rendering, power and background limits, and the security model. Every chapter ends with what it means for the apps you write.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "e59117cd-8782",
+    "callout_contains": "below the HAL",
+    "paragraph_after": "chapter-7-binder-and-ipc",
+    "hero": {
+      "cite_num": 36,
+      "cite_label": "AIDL overview",
+      "dig_label": "below the HAL",
+      "excerpt_label": "Opening of the chapter on Binder and IPC",
+      "dig_hint": "Where Google's documentation stops, the book says so and tells you what to look up."
+    }
+  }
+}

@@ -32,6 +32,7 @@ def build_library(root, books, long_date):
     lead_meta, lead = books[0]
     total = lambda k: sum(s[k] for _, s in books)
     slug = lead_meta["slug"]
+    hero = lead_meta["showcase"]["hero"]
 
     cards = []
     for meta, st in books:
@@ -64,8 +65,8 @@ def build_library(root, books, long_date):
 <p class="sub">These are real excerpts from {html.escape(lead_meta["title"])}, styled the way they appear in the book.</p>
 <div class="inside-grid">
 <div class="inside-text">
-<div class="excerpt"><p class="excerpt-label">Opening of the chapter on trust foundations</p>{lead["sample_p"]}<p class="hint">Hover a number to see the source, or click it to open the reference.</p></div>
-<div class="excerpt">{lead["dig_html"]}<p class="hint">Where Apple's documentation stops, the book says so and tells you what to look up.</p></div>
+<div class="excerpt"><p class="excerpt-label">{html.escape(hero["excerpt_label"])}</p>{lead["sample_p"]}<p class="hint">Hover a number to see the source, or click it to open the reference.</p></div>
+<div class="excerpt">{lead["dig_html"]}<p class="hint">{html.escape(hero["dig_hint"])}</p></div>
 </div>
 <figure class="inside-fig"><img src="{slug}/img/{lead["diagram"]}.png" width="{w}" height="{h}" alt="{html.escape(lead["diagram_caption"], quote=True)}" loading="lazy">
 <figcaption>{lead["diagram_caption"]}</figcaption></figure>
@@ -101,8 +102,8 @@ def build_library(root, books, long_date):
 </div>
 <div class="hero-art">
 <a class="hero-book" href="{slug}/" aria-label="Open {html.escape(lead_meta["title"])}">{_cover(lead_meta, "big")}</a>
-<span class="chip chip-cite"><i>[78]</i> Apple Platform Security</span>
-<span class="chip chip-dig">{ICON["search"]} Dig deeper: SIP details</span>
+<span class="chip chip-cite"><i>[{hero["cite_num"]}]</i> {html.escape(hero["cite_label"])}</span>
+<span class="chip chip-dig">{ICON["search"]} Dig deeper: {html.escape(hero["dig_label"])}</span>
 <span class="chip chip-fig">{ICON["diagram"]} {lead["diagrams"]} diagrams</span>
 </div>
 </div>
