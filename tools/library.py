@@ -1,0 +1,144 @@
+"""The library page (index.html). Called by build.py."""
+import html
+
+SITE_TITLE = "Shayne Meyer's Online Books"
+REPO = "https://github.com/shaynemeyer/books"
+
+ICON = {
+    "link": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+    "search": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+    "diagram": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="3" width="7" height="6" rx="1.5"/><rect x="8.5" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v3h11V9M12 12v3"/></svg>',
+    "code": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>',
+    "github": '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2Z"/></svg>',
+    "arrow": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    "menu": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+}
+
+
+def _rng(nums):
+    if not nums:
+        return ""
+    return f"Chapter {nums[0]}" if len(nums) == 1 else f"Chapters {nums[0]}–{nums[-1]}"
+
+
+def _cover(meta, cls=""):
+    words = "<br>".join(html.escape(w) for w in meta["title"].split(" ", 1))
+    return (f'<div class="cover3d {cls}" aria-hidden="true"><div class="c-front"><b>{words}</b>'
+            f'<i>{html.escape(meta["subtitle"])}</i><span>{html.escape(meta["author"])}</span></div>'
+            f'<div class="c-pages"></div></div>')
+
+
+def build_library(root, books, long_date):
+    lead_meta, lead = books[0]
+    total = lambda k: sum(s[k] for _, s in books)
+    slug = lead_meta["slug"]
+
+    cards = []
+    for meta, st in books:
+        parts = "".join(f'<li><a href="{meta["slug"]}/#{p["id"]}"><span>{p["num"]}</span>{html.escape(p["name"])}<em>{_rng(p["chapters"])}</em></a></li>'
+                        for p in st["parts"])
+        made = (f' Written by {html.escape(meta["written_with"])}, edited by {html.escape(meta["author"])}.'
+                if "written_with" in meta else "")
+        cards.append(f"""<article class="bookcard">
+<a class="bookcard-cover" href="{meta["slug"]}/" tabindex="-1">{_cover(meta)}</a>
+<div class="bookcard-body">
+<h3><a href="{meta["slug"]}/">{html.escape(meta["full_title"])}</a></h3>
+<p class="bookcard-desc">{html.escape(meta["description"])}</p>
+<p class="bookcard-facts">{st["chapters"]} chapters, {st["diagrams"]} diagrams and {st["sources"]} sources. Updated {long_date(meta["date"])}.{made}</p>
+<ol class="parts">{parts}</ol>
+<div class="cta"><a class="btn primary" href="{meta["slug"]}/">Start reading {ICON["arrow"]}</a>
+<a class="btn quiet" href="{meta["slug"]}/#references">See the sources</a></div>
+</div>
+</article>""")
+
+    # Floating citation marks in the hero, numbers taken from the lead book.
+    marks = "".join(f'<span class="mark" style="--x:{x}%;--d:{d}s;--t:{t}s;--s:{sc}">[{n}]</span>'
+                    for n, x, d, t, sc in [(7, 6, 0, 19, 1), (22, 18, 6, 23, .8), (78, 31, 11, 21, 1.1), (55, 47, 3, 25, .9),
+                                           (68, 62, 14, 20, 1), (92, 74, 8, 24, .85), (13, 88, 2, 22, 1.05), (41, 95, 17, 26, .8)])
+
+    sample = ""
+    if lead.get("diagram"):
+        w, h = lead["diagram_size"]
+        sample = f"""<section class="inside" id="inside"><div class="wrap">
+<h2>See a page before you start</h2>
+<p class="sub">These are real excerpts from {html.escape(lead_meta["title"])}, styled the way they appear in the book.</p>
+<div class="inside-grid">
+<div class="inside-text">
+<div class="excerpt"><p class="excerpt-label">Opening of the chapter on trust foundations</p>{lead["sample_p"]}<p class="hint">Hover a number to see the source, or click it to open the reference.</p></div>
+<div class="excerpt">{lead["dig_html"]}<p class="hint">Where Apple's documentation stops, the book says so and tells you what to look up.</p></div>
+</div>
+<figure class="inside-fig"><img src="{slug}/img/{lead["diagram"]}.png" width="{w}" height="{h}" alt="{html.escape(lead["diagram_caption"], quote=True)}" loading="lazy">
+<figcaption>{lead["diagram_caption"]}</figcaption></figure>
+</div></div></section>"""
+
+    page = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{SITE_TITLE}</title>
+<meta name="description" content="Long-form technical books edited by Shayne Meyer, free to read online. Every claim cites its source.">
+<meta property="og:title" content="{SITE_TITLE}">
+<meta property="og:description" content="Long-form technical books, free to read online. Every claim cites its source.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/library.css">
+</head>
+<body>
+<nav><div class="wrap">
+<a class="brand" href="#top"><img src="assets/favicon.svg" alt="">{SITE_TITLE}</a>
+<ul class="navlinks"><li><a href="#books">Books</a></li><li><a href="#how">How they're made</a></li><li><a href="#inside">Inside</a></li><li><a href="{REPO}">GitHub</a></li></ul>
+<details class="menu"><summary aria-label="Menu">{ICON["menu"]}</summary><ul><li><a href="#books">Books</a></li><li><a href="#how">How they're made</a></li><li><a href="#inside">Inside</a></li><li><a href="{REPO}">GitHub</a></li></ul></details>
+</div></nav>
+
+<header class="hero" id="top">
+<div class="marks" aria-hidden="true">{marks}</div>
+<div class="wrap">
+<div class="hero-text">
+<a class="pill" href="{slug}/"><b>New</b>{html.escape(lead_meta["title"])}, {lead["chapters"]} chapters</a>
+<h1>Deep technical books you can check line by line</h1>
+<p class="lead">Long-form guides to how systems work underneath. Every claim links to the source it came from, and every gap is marked so you know where to dig.</p>
+<div class="cta"><a class="btn primary" href="{slug}/">Read {html.escape(lead_meta["title"])} {ICON["arrow"]}</a>
+<a class="btn ghost" href="{REPO}">{ICON["github"]} View on GitHub</a></div>
+</div>
+<div class="hero-art">
+<a class="hero-book" href="{slug}/" aria-label="Open {html.escape(lead_meta["title"])}">{_cover(lead_meta, "big")}</a>
+<span class="chip chip-cite"><i>[78]</i> Apple Platform Security</span>
+<span class="chip chip-dig">{ICON["search"]} Dig deeper: SIP details</span>
+<span class="chip chip-fig">{ICON["diagram"]} {lead["diagrams"]} diagrams</span>
+</div>
+</div>
+</header>
+
+<section class="stats"><div class="wrap">
+<div class="stat"><b>{len(books)}</b><span>{"book" if len(books) == 1 else "books"} so far</span></div>
+<div class="stat"><b>{total("chapters")}</b><span>chapters</span></div>
+<div class="stat"><b>{total("diagrams")}</b><span>diagrams</span></div>
+<div class="stat"><b>{total("citations")}</b><span>linked citations</span></div>
+</div></section>
+
+<section id="books"><div class="wrap">
+<h2>The books</h2>
+<p class="sub">Free to read, no sign-up. Each one opens on a cover and a clickable map of its parts.</p>
+{"".join(cards)}
+</div></section>
+
+<section class="how" id="how"><div class="wrap">
+<h2>How these books are made</h2>
+<p class="sub">What you can expect from every book on this site.</p>
+<div class="grid">
+<div class="card"><div class="icon i1">{ICON["link"]}</div><h3>Every claim is cited</h3><p>Facts carry a numbered citation that links to the reference list. Nothing is filled in from memory.</p></div>
+<div class="card"><div class="icon i2">{ICON["search"]}</div><h3>Gaps are marked</h3><p>Where public sources stop, an amber "Dig deeper" box says what is missing and where to look next.</p></div>
+<div class="card"><div class="icon i3">{ICON["diagram"]}</div><h3>Diagrams where they help</h3><p>Boot chains, call paths and memory layers are drawn, not just described.</p></div>
+<div class="card"><div class="icon i4">{ICON["code"]}</div><h3>Open source</h3><p>Each book is built from plain files in a public repository. Spot a mistake? Open an issue.</p></div>
+</div>
+</div></section>
+
+{sample}
+
+<footer><div class="wrap">
+<a class="brand" href="#top"><img src="assets/favicon.svg" alt="">{SITE_TITLE}</a>
+<p>Written by Shayne Meyer. Built with a small Python script and hosted on GitHub Pages. Books are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>, code under MIT.</p>
+<ul><li><a href="{REPO}">Repository</a></li><li><a href="{REPO}/issues">Report a mistake</a></li><li><a href="#top">Back to top</a></li></ul>
+</div></footer>
+</body></html>
+"""
+    (root / "index.html").write_text(page)

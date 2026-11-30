@@ -1,0 +1,17 @@
+{
+  "slug": "macos-internals",
+  "title": "macOS Internals",
+  "full_title": "macOS Internals: Kernel, Systems and Security on Apple Silicon",
+  "subtitle": "Kernel, systems and security on Apple silicon",
+  "kicker": "A source-checked guide to Darwin and XNU",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-11-30",
+  "description": "How macOS works below the app layer: the XNU kernel, memory, IPC, storage, loading, Apple silicon, and the security architecture built on top of them. Written for engineers who know C and want to read Apple's open-source code with a map in hand.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "688da8f3-ab03",
+    "callout_contains": "SIP details not covered",
+    "paragraph_after": "chapter-15-trust-foundations"
+  }
+}

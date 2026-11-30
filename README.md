@@ -1,0 +1,62 @@
+# Shayne Meyer's Online Books
+
+Technical books, free to read in the browser, hosted on GitHub Pages.
+
+| Book | Folder |
+| --- | --- |
+| macOS Internals: Kernel, Systems and Security on Apple Silicon | [`macos-internals/`](macos-internals/) |
+
+## Layout
+
+```
+index.html              library page (generated)
+assets/                 shared by every book
+  book.css, book.js     book page styles and behaviour
+  library.css           library page styles
+  fonts/                Source Serif 4, Archivo, JetBrains Mono (SIL OFL, licences included)
+  favicon.svg
+<slug>/                 one folder per book
+  index.html            the book (generated)
+  img/                  diagrams, named <widget-id>.png
+src/<slug>/             what a book is built from
+  book.json             title, subtitle, author, date, description, and the
+                        excerpts shown on the library page (showcase);
+                        optional written_with names the AI model that wrote it
+  export.html           HTML export of the book's Claude Doc
+tools/build.py          builds every book, then the library page
+tools/library.py        the library page template (site title, repo link)
+.nojekyll               tells GitHub Pages to serve files as they are
+LICENSE                 MIT, for the code
+LICENSE-content         CC BY 4.0, for the book content
+```
+
+## Build
+
+Python 3.8 or later, standard library only:
+
+```sh
+python3 tools/build.py
+```
+
+Preview locally with the same `/books/` path GitHub Pages uses (this serves the parent folder):
+
+```sh
+cd .. && python3 -m http.server 8000
+# open http://localhost:8000/books/
+```
+
+## Add a book
+
+1. Make `src/<slug>/book.json` (copy the macOS Internals one) and save the doc's HTML export as `src/<slug>/export.html`.
+2. Put each diagram in `<slug>/img/<widget-id>.png`. The widget ids come from the `data-embed="node/<widget-id>"` figures in `export.html`.
+3. Run `python3 tools/build.py` and commit.
+
+## Publish
+
+In the GitHub repo: Settings → Pages → Build and deployment → Source: **Deploy from a branch**, branch `main`, folder `/ (root)`.
+
+## License
+
+- Book content (`src/`, the generated book pages and `<slug>/img/`): [CC BY 4.0](LICENSE-content)
+- Code (`tools/`, `assets/*.css`, `assets/*.js`): [MIT](LICENSE)
+- Fonts in `assets/fonts/`: SIL Open Font License, see the licence files there
