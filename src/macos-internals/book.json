@@ -7,7 +7,7 @@
   "author": "Shayne Meyer",
   "written_with": "Claude Opus 5.5",
   "date": "2026-11-30",
-  "description": "How macOS works below the app layer: the XNU kernel, memory, IPC, storage, loading, Apple silicon, and the security architecture built on top of them. Written for engineers who know C and want to read Apple's open-source code with a map in hand.",
+  "description": "How macOS works below the app layer: the XNU kernel, memory, IPC, storage, loading, Apple silicon, and the security architecture built on top of them. Every chapter ends with what it means for the apps you write.",
   "repo": "https://github.com/shaynemeyer/books",
   "showcase": {
     "diagram": "688da8f3-ab03",

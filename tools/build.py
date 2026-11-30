@@ -81,6 +81,7 @@ def build_book(meta, body, out):
         sys.exit(f"{meta['slug']}: no image in img/ for diagrams {missing}")
 
     body = re.sub(r"<blockquote>(\s*<p><strong>Dig deeper)", r'<blockquote class="dig">\1', body)
+    body = re.sub(r"<blockquote>(\s*<p><strong>What this means for your app)", r'<blockquote class="app">\1', body)
     body = body.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
 
     # References get anchors; [n] citations in the text link to them.
