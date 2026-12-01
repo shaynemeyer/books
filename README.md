@@ -4,6 +4,7 @@ Technical books, free to read in the browser, hosted on GitHub Pages.
 
 | Book | Folder |
 | --- | --- |
+| Get to Know Linux: Kernel, Runtime and Security for App Developers | [`get-to-know-linux/`](get-to-know-linux/) |
 | How Windows Works: Kernel, Runtime and Security for App Developers | [`how-windows-works/`](how-windows-works/) |
 | iOS Internals: Kernel, Runtime and Security for App Developers | [`ios-internals/`](ios-internals/) |
 | Android Internals: Kernel, Runtime and Security for App Developers | [`android-internals/`](android-internals/) |

@@ -1,0 +1,25 @@
+{
+  "slug": "get-to-know-linux",
+  "title": "Get to Know Linux",
+  "full_title": "Get to Know Linux: Kernel, Runtime and Security for App Developers",
+  "subtitle": "Kernel, runtime and security for app developers",
+  "kicker": "A source-checked guide to the system under your Linux app",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-12-01",
+  "sequence": 5,
+  "description": "How Linux works underneath your app: system calls and the vDSO, processes and scheduling, memory, IPC and the C library, storage, networking, drivers, ELF loading, graphics and Wayland, x86-64, Arm64 and RISC-V, power, systemd and cgroups, the security model from capabilities to Landlock and seccomp, tracing and debugging, and where the kernel is heading. Every chapter ends with what it means for the apps you write.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "7376c18c-2f76",
+    "callout_contains": "dentries, inodes",
+    "paragraph_after": "chapter-9-storage-and-filesystems-vfs-page-cache-iouring",
+    "hero": {
+      "cite_num": 39,
+      "cite_label": "fsync(2) manual page",
+      "dig_label": "dentries, inodes and writeback",
+      "excerpt_label": "Opening of the chapter on storage",
+      "dig_hint": "Every claim points to the kernel documentation or man page behind it, so you can check it."
+    }
+  }
+}
