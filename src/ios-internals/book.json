@@ -1,0 +1,25 @@
+{
+  "slug": "ios-internals",
+  "title": "iOS Internals",
+  "full_title": "iOS Internals: Kernel, Runtime and Security for App Developers",
+  "subtitle": "Kernel, runtime and security for app developers",
+  "kicker": "A source-checked guide to the system under your iPhone app",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-11-30",
+  "sequence": 3,
+  "description": "How iOS works underneath your app: XNU, the app life cycle, scheduling, memory and jetsam, IPC and the runtime, storage, networking, rendering, Apple silicon, power and background limits, the security model, and where Apple Intelligence is taking the platform. Every chapter ends with what it means for the apps you write.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "44e1ab25-8128",
+    "callout_contains": "the actual limits",
+    "paragraph_after": "chapter-6-memory",
+    "hero": {
+      "cite_num": 19,
+      "cite_label": "XNU memorystatus documentation",
+      "dig_label": "the actual limits",
+      "excerpt_label": "Opening of the chapter on memory",
+      "dig_hint": "Where Apple's documentation stops, the book says so and tells you what to look up."
+    }
+  }
+}

@@ -226,7 +226,7 @@ def main():
         stats = build_book(meta, (src / "export.html").read_text(), out)
         books.append((meta, stats))
         print(f"{meta['slug']}: {stats['chapters']} chapters, {stats['diagrams']} diagrams, {stats['citations']} citations")
-    books.sort(key=lambda b: b[0]["date"], reverse=True)
+    books.sort(key=lambda b: (b[0]["date"], b[0].get("sequence", 0)), reverse=True)
     build_library(ROOT, books, long_date)
     print(f"index.html: {len(books)} book(s)")
 
