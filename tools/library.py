@@ -18,12 +18,6 @@ ICON = {
 }
 
 
-def _rng(nums):
-    if not nums:
-        return ""
-    return f"Chapter {nums[0]}" if len(nums) == 1 else f"Chapters {nums[0]}–{nums[-1]}"
-
-
 def _cover(meta, cls=""):
     """A book cover: the book's own architecture stack over its title, in the book's colours."""
     theme = meta.get("theme")
@@ -43,21 +37,14 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 
     cards = []
     for meta, st in books:
-        parts = "".join(f'<li><a href="{meta["slug"]}/#{p["id"]}"><span>{p["num"]}</span>{html.escape(p["name"])}<em>{_rng(p["chapters"])}</em></a></li>'
-                        for p in st["parts"])
-        made = (f' Written by {html.escape(meta["written_with"])}, edited by {html.escape(meta["author"])}.'
-                if "written_with" in meta else "")
         cv = card_vars(meta.get("theme"))
         cards.append(f"""<article class="bookcard"{f' style="{cv}"' if cv else ""}>
 <a class="bookcard-cover" href="{meta["slug"]}/" tabindex="-1">{_cover(meta)}</a>
-<div class="bookcard-body">
-<h3><a href="{meta["slug"]}/">{html.escape(meta["full_title"])}</a></h3>
+<h3><a href="{meta["slug"]}/">{html.escape(meta["title"])}</a></h3>
+<p class="bookcard-sub">{html.escape(meta["subtitle"])}</p>
 <p class="bookcard-desc">{html.escape(meta["description"])}</p>
-<p class="bookcard-facts">{st["chapters"]} chapters, {st["diagrams"]} diagrams and {st["sources"]} sources. Updated {long_date(meta["date"])}.{made}</p>
-<ol class="parts">{parts}</ol>
-<div class="cta"><a class="btn primary" href="{meta["slug"]}/">Start reading {ICON["arrow"]}</a>
-<a class="btn quiet" href="{meta["slug"]}/#references">See the sources</a></div>
-</div>
+<p class="bookcard-facts">{st["chapters"]} chapters, {st["diagrams"]} diagrams, {st["sources"]} sources. Updated {long_date(meta["date"])}.</p>
+<a class="btn primary" href="{meta["slug"]}/">Start reading {ICON["arrow"]}</a>
 </article>""")
 
     # Floating citation marks in the hero, numbers taken from the lead book.
@@ -134,7 +121,7 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 <section id="books"><div class="wrap">
 <h2>The books</h2>
 <p class="sub">Free to read, no sign-up. Each one opens on a cover and a clickable map of its parts.</p>
-{"".join(cards)}
+<div class="shelf">{"".join(cards)}</div>
 </div></section>
 
 <section class="how" id="how"><div class="wrap">

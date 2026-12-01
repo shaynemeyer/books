@@ -70,7 +70,6 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-
 .btn.primary:hover{background:#fff}
 .btn.ghost{color:var(--mist);border:1px solid rgba(238,240,255,.3)}
 .btn.ghost:hover{background:rgba(238,240,255,.08)}
-.btn.quiet{color:var(--accent);border:1px solid var(--line);background:var(--surface)}
 
 /* Floating citation marks */
 .marks{position:absolute;inset:0;z-index:1;pointer-events:none}
@@ -115,21 +114,18 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-
 .stat b{display:block;font:800 44px/1 var(--sans);font-stretch:68%;color:var(--accent);margin-bottom:6px}
 .stat span{color:var(--muted);font-size:15px}
 
-/* Book cards */
-.bookcard{display:grid;grid-template-columns:280px minmax(0,1fr);gap:48px;align-items:start;padding:40px;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow)}
-.bookcard+.bookcard{margin-top:24px}
-.bookcard-cover{display:grid;place-items:center;padding:28px 0;border-radius:14px;perspective:1200px;
+/* Book shelf: compact cards, three across. */
+.shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.bookcard{display:flex;flex-direction:column;padding:20px 20px 24px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.bookcard-cover{display:grid;place-items:center;padding:28px 0;margin-bottom:20px;border-radius:12px;perspective:1200px;
   background:radial-gradient(circle at 50% 40%,rgba(90,95,224,.35),transparent 70%),linear-gradient(160deg,var(--deep),var(--night))}
-.bookcard h3{font-size:clamp(28px,3vw,38px);font-weight:800;font-stretch:72%;margin:4px 0 14px}
+.bookcard h3{font-size:30px;font-weight:800;font-stretch:72%;margin:0 0 4px}
 .bookcard h3 a{color:inherit;text-decoration:none}
 .bookcard h3 a:hover{color:var(--accent)}
-.bookcard-desc{font:400 18px/1.6 var(--serif);margin:0 0 10px;max-width:62ch}
-.bookcard-facts{color:var(--muted);font-size:15px;margin:0 0 22px}
-.parts{list-style:none;margin:0 0 28px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
-.parts a{display:grid;grid-template-columns:34px 1fr;align-items:baseline;gap:0 4px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);text-decoration:none;color:var(--text);transition:border-color .15s,background .15s}
-.parts a:hover{border-color:var(--peri);background:color-mix(in srgb,var(--peri) 8%,transparent)}
-.parts span{font:800 17px/1 var(--sans);font-stretch:62%;color:var(--accent);grid-row:span 2}
-.parts em{font-style:normal;font-size:13px;color:var(--muted)}
+.bookcard-sub{font:italic 400 16px/1.4 var(--serif);color:var(--muted);margin:0 0 12px}
+.bookcard-desc{font:400 16px/1.55 var(--serif);margin:0 0 12px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
+.bookcard-facts{color:var(--muted);font-size:14px;margin:0 0 20px}
+.bookcard .btn{margin-top:auto;align-self:flex-start}
 
 /* How cards */
 .how{background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--peri) 7%,transparent))}
@@ -176,7 +172,7 @@ footer a:hover{color:#fff}
   .grid{grid-template-columns:repeat(2,1fr)}
   .inside-grid{grid-template-columns:1fr}
   .inside-fig{position:static}
-  .bookcard{grid-template-columns:1fr;gap:28px;padding:28px}
+  .shelf{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:760px){
   .navlinks{display:none}.menu{display:block}
@@ -189,7 +185,7 @@ footer a:hover{color:#fff}
 @media (max-width:520px){
   .grid{grid-template-columns:1fr}
   .chip{font-size:12.5px;padding:8px 11px}
-  .parts{grid-template-columns:1fr}
+  .shelf{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}.mark{display:none}}
 
@@ -254,16 +250,13 @@ footer a:hover{color:#fff}
 
 /* Book cards take their book's colours (from card_vars in tools/themes.py). */
 .bookcard[style] .bookcard-cover{background:color-mix(in srgb,var(--cv-band) 22%,var(--surface))}
-.bookcard[style] h3 a:hover,.bookcard[style] .btn.quiet,.bookcard[style] .parts span{color:var(--bk-link)}
-.bookcard[style] .parts a:hover{border-color:var(--bk-link);background:color-mix(in srgb,var(--bk-link) 7%,transparent)}
+.bookcard[style] h3 a:hover{color:var(--bk-link)}
 .bookcard[style] .btn.primary{background:var(--bk-deep);color:#fff;box-shadow:none}
 .bookcard[style] .btn.primary:hover{background:var(--bk-link)}
-:root[data-theme=dark] .bookcard[style] :is(h3 a:hover,.btn.quiet,.parts span){color:var(--bk-link-dark)}
+:root[data-theme=dark] .bookcard[style] h3 a:hover{color:var(--bk-link-dark)}
 :root[data-theme=dark] .bookcard[style] .btn.primary{background:var(--bk-link-dark);color:var(--bk-deep)}
-:root[data-theme=dark] .bookcard[style] .parts a:hover{border-color:var(--bk-link-dark)}
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme=light]) .bookcard[style] :is(h3 a:hover,.btn.quiet,.parts span){color:var(--bk-link-dark)}
+  :root:not([data-theme=light]) .bookcard[style] h3 a:hover{color:var(--bk-link-dark)}
   :root:not([data-theme=light]) .bookcard[style] .btn.primary{background:var(--bk-link-dark);color:var(--bk-deep)}
-  :root:not([data-theme=light]) .bookcard[style] .parts a:hover{border-color:var(--bk-link-dark)}
 }
 
