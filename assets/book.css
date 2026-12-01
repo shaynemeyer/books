@@ -199,7 +199,9 @@ blockquote.app li::marker{color:var(--green)}
  :root[data-width=wide] main{max-width:75vw}
 }
 @media (max-width:1000px){.reader-tools .toc-toggle,.reader-tools .width-toggle{display:none}}
-/* Wide layout: a centred reading column, with diagrams, tables and code breaking out to the full width. */
+/* Wide layout: a centred reading column, with diagrams, tables and code breaking out to the full width.
+   Text grows with the page (18px to 21px) so the column widens while lines keep about the same number of characters. */
 @media (min-width:1001px){
- :root[data-width=wide] main>:not(figure):not(.table-wrap):not(pre):not(.part-open){max-width:720px;margin-left:auto;margin-right:auto}
+ :root[data-width=wide] main{font-size:21px}
+ :root[data-width=wide] main>:not(figure):not(.table-wrap):not(pre):not(.part-open){max-width:840px;margin-left:auto;margin-right:auto}
 }
