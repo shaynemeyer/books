@@ -1,0 +1,25 @@
+{
+  "slug": "how-windows-works",
+  "title": "How Windows Works",
+  "full_title": "How Windows Works: Kernel, Runtime and Security for App Developers",
+  "subtitle": "Kernel, runtime and security for app developers",
+  "kicker": "A source-checked guide to the system under your Windows app",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-12-01",
+  "sequence": 4,
+  "description": "How Windows works underneath your app: the NT kernel, boot, processes and the app model, scheduling, memory, IPC and the runtimes, storage, networking, drivers, loading, graphics, Arm64 and NPUs, power and background work, the security model from TPM to exploit mitigations, debugging and profiling, and where Windows is heading with agents and a kernel kept for Windows. Every chapter ends with what it means for the apps you write.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "86aba4b1-24bb",
+    "callout_contains": "VTL transitions",
+    "paragraph_after": "chapter-17-trust-foundations-tpm-pluton-vbs-and-windows-hello",
+    "hero": {
+      "cite_num": 158,
+      "cite_label": "How Credential Guard works",
+      "dig_label": "how VTL transitions work",
+      "excerpt_label": "Opening of the chapter on trust foundations",
+      "dig_hint": "Where Microsoft's documentation stops, the book says so and tells you what to look up."
+    }
+  }
+}
