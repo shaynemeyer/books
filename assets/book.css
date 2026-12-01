@@ -134,7 +134,7 @@ ol.refs p{margin:0}
 @media (max-width:560px){ body{font-size:17px} .band{grid-template-columns:36px 1fr} .b-rng{display:none} .part-open{grid-template-columns:1fr;gap:8px} }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 @media print{
- #toc,#menu,#totop,#progress,.theme-toggle{display:none} .layout{display:block} body{background:#fff}
+ #toc,#menu,#totop,#progress,.reader-tools{display:none} .layout{display:block} body{background:#fff}
  main{max-width:none;padding:0;box-shadow:none} .cover{min-height:auto;break-after:page;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .part-open{break-before:page;-webkit-print-color-adjust:exact;print-color-adjust:exact} h2.chapter{break-before:page}
  figure,.table-wrap,blockquote{break-inside:avoid} a.cite{color:inherit}
@@ -163,8 +163,9 @@ blockquote.app li::marker{color:var(--green)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--paper:#0E1024;--page:#15183A;--ink:#E4E6F5;--graphite:#A6ABCB;--rule:#2A2E58;--indigo:#A9ADFF;--indigo-tint:#252A5E;--amber:#E9AE4C;--amber-tint:#2B2312;--green:#6BD3A4;--green-tint:#102A20;--green-line:#22553F;--hover:#21244A;--code-bg:#232750;--code-ink:#D3D6FF;--zebra:#1A1D42;--dig-line:#5C4A1C;--muted-num:#7E84AA;--sel:#3B4090;--heading:#E4E6F5}}
 :root[data-theme=dark] figure.diagram img{filter:brightness(.93)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) figure.diagram img{filter:brightness(.93)}}
-.theme-toggle{position:fixed;top:12px;right:12px;z-index:26;width:40px;height:40px;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.22);border-radius:8px;background:var(--indigo-deep);color:#fff;cursor:pointer}
-.theme-toggle svg{width:20px;height:20px}
+.reader-tools{position:fixed;top:12px;right:12px;z-index:26;display:flex;gap:8px}
+.reader-tools button{width:40px;height:40px;display:grid;place-items:center;padding:0;border:1px solid rgba(255,255,255,.22);border-radius:8px;background:var(--indigo-deep);color:#fff;cursor:pointer}
+.reader-tools svg{width:20px;height:20px}
 .theme-toggle .i-sun{display:none}
 :root[data-theme=dark] .theme-toggle .i-sun{display:block}
 :root[data-theme=dark] .theme-toggle .i-moon{display:none}
@@ -176,3 +177,22 @@ blockquote.app li::marker{color:var(--green)}
 .cover-home:hover{background:rgba(255,255,255,.08);color:#fff}
 .cover-home svg{width:16px;height:16px}
 @media print{.cover-home{display:none}}
+
+/* Reading options (reader.js): hide the contents sidebar, or widen the page to three-quarters of the screen.
+   Paragraphs keep a readable line length; diagrams, tables, code and callouts use the extra width. */
+.width-toggle .i-narrow{display:none}
+:root[data-width=wide] .width-toggle .i-narrow{display:block}
+:root[data-width=wide] .width-toggle .i-widen{display:none}
+.reader-tools button[aria-pressed=true]{background:var(--indigo);border-color:transparent}
+:root[data-theme=dark] .reader-tools button[aria-pressed=true]{color:#15183A}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .reader-tools button[aria-pressed=true]{color:#15183A}}
+@media (min-width:1001px){
+ :root[data-toc=hidden] .layout{grid-template-columns:minmax(0,1fr)}
+ :root[data-toc=hidden] #toc{display:none}
+ :root[data-width=wide] main{max-width:75vw}
+}
+@media (max-width:1000px){.reader-tools .toc-toggle,.reader-tools .width-toggle{display:none}}
+/* Wide layout: a centred reading column, with diagrams, tables and code breaking out to the full width. */
+@media (min-width:1001px){
+ :root[data-width=wide] main>:not(figure):not(.table-wrap):not(pre):not(.part-open){max-width:720px;margin-left:auto;margin-right:auto}
+}

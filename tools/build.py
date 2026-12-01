@@ -22,10 +22,22 @@ CHAPTER = re.compile(r"Chapter (\d+): (.*)")
 # Applies a saved light/dark choice before first paint (theme.js does the rest).
 THEME_HEAD = ("<script>try{var t=localStorage.getItem('theme');"
               "if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>")
+# Book pages also restore the reading options (reader.js): hidden contents and wide layout.
+BOOK_HEAD = ("<script>try{var d=document.documentElement,t=localStorage.getItem('theme');"
+             "if(t==='light'||t==='dark')d.dataset.theme=t;"
+             "if(localStorage.getItem('toc')==='hidden')d.dataset.toc='hidden';"
+             "if(localStorage.getItem('width')==='wide')d.dataset.width='wide'}catch(e){}</script>")
 THEME_BUTTON = ('<button class="theme-toggle" type="button" aria-label="Switch to dark mode">'
                 '<svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>'
                 '<svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
                 '</button>')
+READER_TOOLS = ('<div class="reader-tools">'
+                '<button class="toc-toggle" type="button" aria-label="Hide contents">'
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>'
+                '<button class="width-toggle" type="button" aria-label="Use wide layout">'
+                '<svg class="i-widen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>'
+                '<svg class="i-narrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h7M14 12h7M7 8l4 4-4 4M17 8l-4 4 4 4"/></svg></button>'
+                + THEME_BUTTON + '</div>')
 
 
 def num_span(num, cls):
@@ -187,12 +199,12 @@ def build_book(meta, body, out):
 <link rel="preload" href="../assets/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/book.css">
-{THEME_HEAD}
+{BOOK_HEAD}
 </head>
 <body><div id="progress"></div>
 {cover}
 <button id="menu" aria-expanded="false" aria-controls="toc">Contents</button>
-{THEME_BUTTON}
+{READER_TOOLS}
 <div class="layout">{toc_html}<main>
 {body}
 {colophon(meta)}
@@ -200,6 +212,7 @@ def build_book(meta, body, out):
 <button id="totop">Back to top</button>
 <script src="../assets/book.js"></script>
 <script src="../assets/theme.js"></script>
+<script src="../assets/reader.js"></script>
 </body></html>
 """
     (out / "index.html").write_text(page)
