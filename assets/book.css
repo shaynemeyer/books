@@ -169,3 +169,10 @@ blockquote.app li::marker{color:var(--green)}
 :root[data-theme=dark] .theme-toggle .i-sun{display:block}
 :root[data-theme=dark] .theme-toggle .i-moon{display:none}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .theme-toggle .i-sun{display:block} :root:not([data-theme=light]) .theme-toggle .i-moon{display:none}}
+
+/* Link back to the library from the cover */
+.cover-home{display:inline-flex;align-items:center;gap:8px;margin:0 0 32px;padding:8px 16px 8px 12px;border:1px solid rgba(255,255,255,.22);border-radius:999px;
+ color:#D9DCFF;font:600 15px/1 var(--sans);text-decoration:none;transition:background .15s,color .15s}
+.cover-home:hover{background:rgba(255,255,255,.08);color:#fff}
+.cover-home svg{width:16px;height:16px}
+@media print{.cover-home{display:none}}
