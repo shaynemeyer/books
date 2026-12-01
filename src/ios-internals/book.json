@@ -21,5 +21,62 @@
       "excerpt_label": "Opening of the chapter on memory",
       "dig_hint": "Where Apple's documentation stops, the book says so and tells you what to look up."
     }
+  },
+  "theme": {
+    "type": {
+      "font": "system",
+      "weight": "700",
+      "stretch": "100%",
+      "heading_stretch": "100%",
+      "tracking": "-.02em",
+      "cover_scale": 1
+    },
+    "radius": "14px",
+    "cover": {
+      "bg": "#E3EEFF",
+      "title": "#0A3D7A",
+      "text": "#2E5A94",
+      "muted": "#2E5A94",
+      "accent": "#0064D1",
+      "line": "rgba(10,61,122,.18)",
+      "grid": "rgba(10,61,122,.06)",
+      "band": "#0064D1",
+      "band_hover": "#0A57B3",
+      "band_ink": "#FFFFFF",
+      "band_muted": "#DCEBFF",
+      "light": "#FFFFFF",
+      "light_ink": "#0A3D7A"
+    },
+    "link": "#0064D1",
+    "link_dark": "#6CB2FF",
+    "deep": "#0A3D7A",
+    "stack": [
+      {
+        "cells": [
+          "Cocoa Touch"
+        ]
+      },
+      {
+        "cells": [
+          "Media"
+        ]
+      },
+      {
+        "cells": [
+          "Core Services"
+        ]
+      },
+      {
+        "cells": [
+          "Core OS"
+        ]
+      },
+      {
+        "cells": [
+          "XNU kernel"
+        ],
+        "kernel": true
+      }
+    ]
   }
 }

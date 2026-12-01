@@ -1,6 +1,8 @@
 """The library page (index.html). Called by build.py."""
 import html
 
+from themes import card_vars, inline_vars, stack_html
+
 SITE_TITLE = "Shayne Meyer's Online Books"
 REPO = "https://github.com/shaynemeyer/books"
 
@@ -23,8 +25,12 @@ def _rng(nums):
 
 
 def _cover(meta, cls=""):
+    """A book cover: the book's own architecture stack over its title, in the book's colours."""
+    theme = meta.get("theme")
     words = "<br>".join(html.escape(w) for w in meta["title"].split(" ", 1))
-    return (f'<div class="cover3d {cls}" aria-hidden="true"><div class="c-front"><b>{words}</b>'
+    style = f' style="{inline_vars(theme)}"' if theme else ""
+    art = stack_html(theme) if theme else ""
+    return (f'<div class="cover3d {cls}" aria-hidden="true"><div class="c-front"{style}>{art}<b>{words}</b>'
             f'<i>{html.escape(meta["subtitle"])}</i><span>{html.escape(meta["author"])}</span></div>'
             f'<div class="c-pages"></div></div>')
 
@@ -41,7 +47,8 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
                         for p in st["parts"])
         made = (f' Written by {html.escape(meta["written_with"])}, edited by {html.escape(meta["author"])}.'
                 if "written_with" in meta else "")
-        cards.append(f"""<article class="bookcard">
+        cv = card_vars(meta.get("theme"))
+        cards.append(f"""<article class="bookcard"{f' style="{cv}"' if cv else ""}>
 <a class="bookcard-cover" href="{meta["slug"]}/" tabindex="-1">{_cover(meta)}</a>
 <div class="bookcard-body">
 <h3><a href="{meta["slug"]}/">{html.escape(meta["full_title"])}</a></h3>

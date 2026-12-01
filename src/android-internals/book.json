@@ -20,5 +20,64 @@
       "excerpt_label": "Opening of the chapter on Binder and IPC",
       "dig_hint": "Where Google's documentation stops, the book says so and tells you what to look up."
     }
+  },
+  "theme": {
+    "type": {
+      "font": "Roboto Flex",
+      "weight": "900",
+      "stretch": "151%",
+      "heading_stretch": "118%",
+      "tracking": "-.02em",
+      "cover_scale": 0.66,
+      "page_scale": 0.72
+    },
+    "radius": "12px",
+    "cover": {
+      "bg": "#073042",
+      "title": "#3DDC84",
+      "text": "#D7F8E6",
+      "muted": "#9FD9BC",
+      "accent": "#3DDC84",
+      "line": "rgba(215,248,230,.18)",
+      "grid": "rgba(215,248,230,.05)",
+      "band": "#3DDC84",
+      "band_hover": "#5BE59A",
+      "band_ink": "#073042",
+      "band_muted": "#0B4A33",
+      "light": "#D7F8E6",
+      "light_ink": "#073042"
+    },
+    "link": "#0E7A47",
+    "link_dark": "#3DDC84",
+    "deep": "#073042",
+    "stack": [
+      {
+        "cells": [
+          "Apps"
+        ]
+      },
+      {
+        "cells": [
+          "Android framework"
+        ]
+      },
+      {
+        "cells": [
+          "ART",
+          "Native"
+        ]
+      },
+      {
+        "cells": [
+          "HAL"
+        ]
+      },
+      {
+        "cells": [
+          "Linux kernel"
+        ],
+        "kernel": true
+      }
+    ]
   }
 }

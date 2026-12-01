@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from library import build_library  # noqa: E402
+from themes import book_style  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 strip = lambda s: re.sub(r"<[^>]+>", "", s)
@@ -199,6 +200,7 @@ def build_book(meta, body, out):
 <link rel="preload" href="../assets/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/book.css">
+{book_style(meta.get("theme"))}
 {BOOK_HEAD}
 </head>
 <body><div id="progress"></div>

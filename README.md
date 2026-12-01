@@ -17,7 +17,8 @@ index.html              library page (generated)
 assets/                 shared by every book
   book.css, book.js     book page styles and behaviour
   library.css           library page styles
-  fonts/                Source Serif 4, Archivo, JetBrains Mono (SIL OFL, licences included)
+  fonts/                Source Serif 4, Archivo, JetBrains Mono, and the book display faces
+                        Fraunces, Roboto Flex, Bricolage Grotesque (SIL OFL, licences included)
   favicon.svg
 <slug>/                 one folder per book
   index.html            the book (generated)
@@ -25,10 +26,13 @@ assets/                 shared by every book
 src/<slug>/             what a book is built from
   book.json             title, subtitle, author, date, description, and the
                         excerpts shown on the library page (showcase);
-                        optional written_with names the AI model that wrote it
+                        optional written_with names the AI model that wrote it;
+                        optional theme sets the book's colours, display font and
+                        the architecture stack drawn on its cover
   export.html           HTML export of the book's Claude Doc
 tools/build.py          builds every book, then the library page
 tools/library.py        the library page template (site title, repo link)
+tools/themes.py         turns a book's theme into page styles and its cover stack
 .nojekyll               tells GitHub Pages to serve files as they are
 LICENSE                 MIT, for the code
 LICENSE-content         CC BY 4.0, for the book content

@@ -21,5 +21,70 @@
       "excerpt_label": "Opening of the chapter on trust foundations",
       "dig_hint": "Where Microsoft's documentation stops, the book says so and tells you what to look up."
     }
+  },
+  "theme": {
+    "type": {
+      "font": "Bricolage Grotesque",
+      "weight": "700",
+      "stretch": "90%",
+      "heading_stretch": "90%",
+      "tracking": "-.01em",
+      "cover_scale": 0.9
+    },
+    "radius": "4px",
+    "cover": {
+      "bg": "#0B1F3A",
+      "title": "#FFFFFF",
+      "text": "#CFE4F7",
+      "muted": "#9DBEDD",
+      "accent": "#6CB8F5",
+      "line": "rgba(207,228,247,.2)",
+      "grid": "rgba(207,228,247,.05)",
+      "band": "#0067B8",
+      "band_hover": "#0A74CC",
+      "band_ink": "#FFFFFF",
+      "band_muted": "#D6E9FA",
+      "light": "#CFE4F7",
+      "light_ink": "#0B1F3A"
+    },
+    "link": "#0067B8",
+    "link_dark": "#6CB8F5",
+    "deep": "#0B1F3A",
+    "stack": [
+      {
+        "cells": [
+          "Your app"
+        ]
+      },
+      {
+        "cells": [
+          "Win32"
+        ]
+      },
+      {
+        "cells": [
+          "Ntdll.dll"
+        ]
+      },
+      {
+        "cells": [
+          "Executive"
+        ],
+        "kernel": true
+      },
+      {
+        "cells": [
+          "Kernel",
+          "Drivers"
+        ],
+        "kernel": true
+      },
+      {
+        "cells": [
+          "HAL"
+        ],
+        "kernel": true
+      }
+    ]
   }
 }

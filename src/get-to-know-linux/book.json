@@ -21,5 +21,65 @@
       "excerpt_label": "Opening of the chapter on storage",
       "dig_hint": "Every claim points to the kernel documentation or man page behind it, so you can check it."
     }
+  },
+  "theme": {
+    "type": {
+      "font": "JetBrains Mono",
+      "weight": "800",
+      "stretch": "100%",
+      "heading_stretch": "100%",
+      "tracking": "-.03em",
+      "cover_scale": 0.8
+    },
+    "radius": "2px",
+    "cover": {
+      "bg": "#121212",
+      "title": "#FF8A1F",
+      "text": "#E8E8E8",
+      "muted": "#A8A8A8",
+      "accent": "#FF8A1F",
+      "line": "rgba(232,232,232,.16)",
+      "grid": "rgba(232,232,232,.04)",
+      "band": "#FF8A1F",
+      "band_hover": "#FF9C40",
+      "band_ink": "#121212",
+      "band_muted": "#3A1C00",
+      "light": "#E8E8E8",
+      "light_ink": "#121212"
+    },
+    "link": "#A84A08",
+    "link_dark": "#FF9A3C",
+    "deep": "#121212",
+    "stack": [
+      {
+        "cells": [
+          "Your app"
+        ]
+      },
+      {
+        "cells": [
+          "C library"
+        ]
+      },
+      {
+        "cells": [
+          "VFS, file systems"
+        ],
+        "kernel": true
+      },
+      {
+        "cells": [
+          "Scheduler, memory"
+        ],
+        "kernel": true
+      },
+      {
+        "cells": [
+          "Network",
+          "Drivers"
+        ],
+        "kernel": true
+      }
+    ]
   }
 }

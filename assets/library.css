@@ -3,6 +3,9 @@
 @font-face{font-family:"Source Serif 4";src:url(fonts/source-serif-4-italic.woff2) format("woff2");font-weight:200 900;font-style:italic;font-display:swap}
 @font-face{font-family:"Archivo";src:url(fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono.woff2) format("woff2");font-weight:100 800;font-display:swap}
+@font-face{font-display:swap;font-family:"Fraunces";src:url(fonts/fraunces.woff2) format("woff2");font-weight:100 900}
+@font-face{font-display:swap;font-family:"Roboto Flex";src:url(fonts/roboto-flex.woff2) format("woff2");font-weight:100 1000;font-stretch:25% 151%}
+@font-face{font-display:swap;font-family:"Bricolage Grotesque";src:url(fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800;font-stretch:75% 100%}
 
 :root{
   --deep:#1C1F4A; --deeper:#12142F; --night:#0B0C1E; --indigo:#3438A8; --violet:#5A5FE0; --peri:#7D82F2; --lilac:#C9CCFF; --mist:#EEF0FF;
@@ -101,7 +104,7 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-
 .chip svg{width:16px;height:16px}
 .chip i{font:600 13px var(--mono);font-style:normal;color:var(--peri)}
 .chip-cite{top:12%;left:-2%;animation-delay:-2s}
-.chip-dig{bottom:16%;right:-4%;background:var(--amber-tint);color:var(--amber-ink);border-color:#F0D79C;animation-delay:-4s}
+.chip-dig{bottom:40%;right:-4%;background:var(--amber-tint);color:var(--amber-ink);border-color:#F0D79C;animation-delay:-4s}
 .chip-fig{bottom:4%;left:4%;animation-delay:-1s}
 .chip-fig svg{color:var(--peri)}
 
@@ -231,3 +234,36 @@ footer a:hover{color:#fff}
 .excerpt blockquote.app a{color:#1D6B4A}
 .excerpt blockquote.app ul{margin:8px 0 0;padding-left:20px}
 .excerpt blockquote.app li{margin:0 0 4px}
+
+/* Themed covers: each book's architecture stack over its title, in the colours from its book.json.
+   Light rows are user space; filled rows are the kernel. */
+.c-front[style]{padding:20px 16px 18px 26px;gap:0;color:var(--cv-title);
+  background:linear-gradient(90deg,rgba(0,0,0,.28) 0 10px,rgba(255,255,255,.14) 10px 11px,transparent 11px),var(--cv-bg)}
+.big .c-front[style]{padding:28px 22px 24px 34px}
+.s-stack{display:flex;flex-direction:column;gap:3px;margin-bottom:auto}
+.big .s-stack{gap:4px}
+.s-row{display:flex;gap:3px}
+.s-row span{flex:1;min-width:0;margin:0;padding:5px 6px;border-radius:calc(var(--cv-radius) / 2);font:500 10px/1.15 var(--display);font-stretch:100%;letter-spacing:0}
+.big .s-row span{padding:7px 9px;font-size:13px;border-radius:var(--cv-radius)}
+.s-row.u span{background:var(--cv-light);color:var(--cv-light-ink);box-shadow:inset 0 0 0 1px var(--cv-line)}
+.s-row.k span{background:var(--cv-band);color:var(--cv-band-ink)}
+.c-front[style] b{margin-top:14px;font:var(--d-weight) calc(30px * var(--t-scale)) / .92 var(--display);font-stretch:var(--d-stretch);letter-spacing:var(--d-track);color:var(--cv-title)}
+.big .c-front[style] b{font-size:calc(44px * var(--t-scale))}
+.c-front[style] i{display:none}
+.c-front[style]>span{margin-top:10px;font:600 12px/1 var(--sans);color:var(--cv-muted)}
+
+/* Book cards take their book's colours (from card_vars in tools/themes.py). */
+.bookcard[style] .bookcard-cover{background:color-mix(in srgb,var(--cv-band) 22%,var(--surface))}
+.bookcard[style] h3 a:hover,.bookcard[style] .btn.quiet,.bookcard[style] .parts span{color:var(--bk-link)}
+.bookcard[style] .parts a:hover{border-color:var(--bk-link);background:color-mix(in srgb,var(--bk-link) 7%,transparent)}
+.bookcard[style] .btn.primary{background:var(--bk-deep);color:#fff;box-shadow:none}
+.bookcard[style] .btn.primary:hover{background:var(--bk-link)}
+:root[data-theme=dark] .bookcard[style] :is(h3 a:hover,.btn.quiet,.parts span){color:var(--bk-link-dark)}
+:root[data-theme=dark] .bookcard[style] .btn.primary{background:var(--bk-link-dark);color:var(--bk-deep)}
+:root[data-theme=dark] .bookcard[style] .parts a:hover{border-color:var(--bk-link-dark)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme=light]) .bookcard[style] :is(h3 a:hover,.btn.quiet,.parts span){color:var(--bk-link-dark)}
+  :root:not([data-theme=light]) .bookcard[style] .btn.primary{background:var(--bk-link-dark);color:var(--bk-deep)}
+  :root:not([data-theme=light]) .bookcard[style] .parts a:hover{border-color:var(--bk-link-dark)}
+}
+

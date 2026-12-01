@@ -20,5 +20,62 @@
       "excerpt_label": "Opening of the chapter on trust foundations",
       "dig_hint": "Where Apple's documentation stops, the book says so and tells you what to look up."
     }
+  },
+  "theme": {
+    "type": {
+      "font": "Fraunces",
+      "weight": "600",
+      "stretch": "100%",
+      "heading_stretch": "100%",
+      "tracking": "-.01em",
+      "cover_scale": 1
+    },
+    "radius": "4px",
+    "cover": {
+      "bg": "#2C2C2A",
+      "title": "#F1EFE8",
+      "text": "#D3D1C7",
+      "muted": "#B4B2A9",
+      "accent": "#AFA9EC",
+      "line": "rgba(241,239,232,.18)",
+      "grid": "rgba(241,239,232,.05)",
+      "band": "#534AB7",
+      "band_hover": "#5F56C6",
+      "band_ink": "#FFFFFF",
+      "band_muted": "#E4E1FA",
+      "light": "#D3D1C7",
+      "light_ink": "#2C2C2A"
+    },
+    "link": "#534AB7",
+    "link_dark": "#AFA9EC",
+    "deep": "#2C2C2A",
+    "stack": [
+      {
+        "cells": [
+          "Applications"
+        ]
+      },
+      {
+        "cells": [
+          "launchd",
+          "DriverKit"
+        ]
+      },
+      {
+        "cells": [
+          "Mach",
+          "BSD",
+          "I/O Kit"
+        ],
+        "kernel": true
+      },
+      {
+        "cells": [
+          "File systems",
+          "Networking"
+        ],
+        "kernel": true
+      }
+    ]
   }
 }
