@@ -12,7 +12,7 @@
   --sans:"Archivo","Helvetica Neue",Arial,sans-serif; --serif:"Source Serif 4",Georgia,serif; --mono:"JetBrains Mono",Menlo,monospace;
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0F1126;--surface:#181B3A;--text:#E9EBFF;--muted:#A3A8CF;--line:#2A2E58;--accent:#9CA0FF;
+  :root:not([data-theme=light]){color-scheme:dark;--bg:#0F1126;--surface:#181B3A;--text:#E9EBFF;--muted:#A3A8CF;--line:#2A2E58;--accent:#9CA0FF;
         --shadow:0 1px 2px rgba(0,0,0,.3),0 18px 40px -18px rgba(0,0,0,.75)}
 }
 *{box-sizing:border-box}
@@ -195,6 +195,39 @@ footer a:hover{color:#fff}
 .excerpt li p{margin:0}
 .bookcard .btn.primary{background:var(--indigo);color:#fff;box-shadow:0 10px 24px -12px rgba(52,56,168,.8)}
 .bookcard .btn.primary:hover{background:var(--violet)}
-@media (prefers-color-scheme:dark){.bookcard .btn.primary{background:var(--violet)}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .bookcard .btn.primary{background:var(--violet)}}
+:root[data-theme=dark] .bookcard .btn.primary{background:var(--violet)}
 @media (max-width:760px){.chip-cite{top:0;left:0}}
 .hero::after{z-index:2}
+
+/* Light and dark themes: the page follows the system until the reader picks one (theme.js). */
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0F1126;--surface:#181B3A;--text:#E9EBFF;--muted:#A3A8CF;--line:#2A2E58;--accent:#9CA0FF;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 18px 40px -18px rgba(0,0,0,.75)}
+.nav-tools{display:flex;align-items:center;gap:22px}
+.theme-toggle{width:42px;height:42px;display:grid;place-items:center;padding:0;border:1px solid rgba(238,240,255,.3);border-radius:10px;background:transparent;color:var(--mist);cursor:pointer;transition:background .15s}
+.theme-toggle:hover{background:rgba(238,240,255,.08)}
+.theme-toggle:focus-visible{outline:3px solid var(--peri);outline-offset:3px}
+.theme-toggle svg{width:20px;height:20px}
+.theme-toggle .i-sun{display:none}
+:root[data-theme=dark] .theme-toggle .i-sun{display:block}
+:root[data-theme=dark] .theme-toggle .i-moon{display:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .theme-toggle .i-sun{display:block} :root:not([data-theme=light]) .theme-toggle .i-moon{display:none}}
+@media (max-width:760px){.nav-tools{gap:10px}}
+
+/* Five "How" cards: three across, then two. */
+.how .grid{grid-template-columns:repeat(6,1fr)}
+.how .card{grid-column:span 2}
+.how .card:nth-child(n+4){grid-column:span 3}
+.i5{background:#1D6B4A}
+@media (max-width:1000px){.how .grid{grid-template-columns:repeat(2,1fr)} .how .card,.how .card:nth-child(n+4){grid-column:span 1} .how .card:last-child{grid-column:span 2}}
+@media (max-width:520px){.how .grid{grid-template-columns:1fr} .how .card:last-child{grid-column:span 1}}
+
+/* "What this means for your app" excerpt, styled as in the books */
+.excerpt blockquote.app{margin:0;padding:18px 20px 18px 58px;border-radius:10px;background:#EAF5EF;box-shadow:inset 0 0 0 1px #B9DCC8;color:#10301F;position:relative;font-size:16px}
+.excerpt blockquote.app::before{content:"";position:absolute;left:18px;top:20px;width:24px;height:24px;border-radius:6px;
+  background:#1D6B4A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='14' rx='2'/%3E%3Cpath d='M4 9h16M8 13l2 2 4-4'/%3E%3C/svg%3E") center/16px no-repeat}
+.excerpt blockquote.app strong:first-child{color:#1D6B4A;font-family:var(--sans)}
+.excerpt blockquote.app a{color:#1D6B4A}
+.excerpt blockquote.app ul{margin:8px 0 0;padding-left:20px}
+.excerpt blockquote.app li{margin:0 0 4px}

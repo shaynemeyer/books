@@ -19,6 +19,14 @@ strip = lambda s: re.sub(r"<[^>]+>", "", s)
 ROMAN = re.compile(r"Part ([IVX]+): (.*)")
 CHAPTER = re.compile(r"Chapter (\d+): (.*)")
 
+# Applies a saved light/dark choice before first paint (theme.js does the rest).
+THEME_HEAD = ("<script>try{var t=localStorage.getItem('theme');"
+              "if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>")
+THEME_BUTTON = ('<button class="theme-toggle" type="button" aria-label="Switch to dark mode">'
+                '<svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>'
+                '<svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+                '</button>')
+
 
 def num_span(num, cls):
     if not num:
@@ -98,13 +106,14 @@ def build_book(meta, body, out):
         return f'<ol class="refs" start="{start}">' + "".join(out_items) + "</ol>"
     refs = re.sub(r'<ol(?: start="(\d+)")?>(.*?)</ol>', olfix, refs, flags=re.S)
     def cite(text):
+        # [n] or a list such as [154, 156]: each number links to its reference.
         def one(m):
-            n = int(m.group(1))
-            if n not in reftext:
+            nums = [int(x) for x in re.split(r",\s*", m.group(1))]
+            if any(n not in reftext for n in nums):
                 return m.group(0)
-            t = html.escape(reftext[n][:180], quote=True)
-            return f'[<a class="cite" href="#ref-{n}" title="{t}">{n}</a>]'
-        return re.sub(r"\[(\d{1,3})\]", one, text)
+            links = [f'<a class="cite" href="#ref-{n}" title="{html.escape(reftext[n][:180], quote=True)}">{n}</a>' for n in nums]
+            return "[" + ", ".join(links) + "]"
+        return re.sub(r"\[(\d{1,3}(?:,\s*\d{1,3})*)\]", one, text)
     pieces = re.split(r"(<pre>.*?</pre>|<code>.*?</code>|<[^>]+>)", head, flags=re.S)
     head = "".join(p if p.startswith("<") else cite(p) for p in pieces)
     stats["citations"] = head.count('class="cite"')
@@ -177,16 +186,19 @@ def build_book(meta, body, out):
 <link rel="preload" href="../assets/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/book.css">
+{THEME_HEAD}
 </head>
 <body><div id="progress"></div>
 {cover}
 <button id="menu" aria-expanded="false" aria-controls="toc">Contents</button>
+{THEME_BUTTON}
 <div class="layout">{toc_html}<main>
 {body}
 {colophon(meta)}
 </main></div>
 <button id="totop">Back to top</button>
 <script src="../assets/book.js"></script>
+<script src="../assets/theme.js"></script>
 </body></html>
 """
     (out / "index.html").write_text(page)
@@ -202,7 +214,16 @@ def build_book(meta, body, out):
     m = re.search(r'<h2 id="%s"[^>]*>.*?</h2>\s*(<p>.*?</p>)' % re.escape(show.get("paragraph_after", "")), body, flags=re.S)
     stats["sample_p"] = m.group(1) if m else ""
     stats["sample_from"] = show.get("paragraph_after", "")
-    for k in ("dig_html", "sample_p"):
+    # One "What this means for your app" box: the one asked for, else the first after the sample chapter.
+    want_app = show.get("app_contains", "")
+    apps = re.findall(r'<blockquote class="app">.*?</blockquote>', body, flags=re.S)
+    app = next((a for a in apps if want_app and want_app in a), "")
+    if not app:
+        at = body.find('id="%s"' % show.get("paragraph_after", ""))
+        mm = re.compile(r'<blockquote class="app">.*?</blockquote>', re.S).search(body, max(at, 0))
+        app = mm.group(0) if mm else (apps[0] if apps else "")
+    stats["app_html"] = app
+    for k in ("dig_html", "sample_p", "app_html"):
         stats[k] = stats[k].replace('href="#', f'href="{slug}/#')
     stats["diagram"] = show.get("diagram")
     if stats["diagram"]:
@@ -227,7 +248,7 @@ def main():
         books.append((meta, stats))
         print(f"{meta['slug']}: {stats['chapters']} chapters, {stats['diagrams']} diagrams, {stats['citations']} citations")
     books.sort(key=lambda b: (b[0]["date"], b[0].get("sequence", 0)), reverse=True)
-    build_library(ROOT, books, long_date)
+    build_library(ROOT, books, long_date, THEME_HEAD, THEME_BUTTON)
     print(f"index.html: {len(books)} book(s)")
 
 

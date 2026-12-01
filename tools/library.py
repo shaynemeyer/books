@@ -11,6 +11,7 @@ ICON = {
     "code": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></svg>',
     "github": '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.4 1.1 2.9.8.1-.6.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2Z"/></svg>',
     "arrow": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+    "app": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16M8 13l2 2 4-4"/></svg>',
     "menu": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
 }
 
@@ -28,7 +29,7 @@ def _cover(meta, cls=""):
             f'<div class="c-pages"></div></div>')
 
 
-def build_library(root, books, long_date):
+def build_library(root, books, long_date, theme_head="", theme_button=""):
     lead_meta, lead = books[0]
     total = lambda k: sum(s[k] for _, s in books)
     slug = lead_meta["slug"]
@@ -58,6 +59,8 @@ def build_library(root, books, long_date):
                                            (68, 62, 14, 20, 1), (92, 74, 8, 24, .85), (13, 88, 2, 22, 1.05), (41, 95, 17, 26, .8)])
 
     sample = ""
+    app_excerpt = (f'<div class="excerpt">{lead["app_html"]}<p class="hint">Every chapter closes with a box like this, '
+                   'so you know what to change in your own code.</p></div>') if lead.get("app_html") else ""
     if lead.get("diagram"):
         w, h = lead["diagram_size"]
         sample = f"""<section class="inside" id="inside"><div class="wrap">
@@ -67,6 +70,7 @@ def build_library(root, books, long_date):
 <div class="inside-text">
 <div class="excerpt"><p class="excerpt-label">{html.escape(hero["excerpt_label"])}</p>{lead["sample_p"]}<p class="hint">Hover a number to see the source, or click it to open the reference.</p></div>
 <div class="excerpt">{lead["dig_html"]}<p class="hint">{html.escape(hero["dig_hint"])}</p></div>
+{app_excerpt}
 </div>
 <figure class="inside-fig"><img src="{slug}/img/{lead["diagram"]}.png" width="{w}" height="{h}" alt="{html.escape(lead["diagram_caption"], quote=True)}" loading="lazy">
 <figcaption>{lead["diagram_caption"]}</figcaption></figure>
@@ -82,12 +86,16 @@ def build_library(root, books, long_date):
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/library.css">
+{theme_head}
 </head>
 <body>
 <nav><div class="wrap">
 <a class="brand" href="#top"><img src="assets/favicon.svg" alt="">{SITE_TITLE}</a>
+<div class="nav-tools">
 <ul class="navlinks"><li><a href="#books">Books</a></li><li><a href="#how">How they're made</a></li><li><a href="#inside">Inside</a></li><li><a href="{REPO}">GitHub</a></li></ul>
+{theme_button}
 <details class="menu"><summary aria-label="Menu">{ICON["menu"]}</summary><ul><li><a href="#books">Books</a></li><li><a href="#how">How they're made</a></li><li><a href="#inside">Inside</a></li><li><a href="{REPO}">GitHub</a></li></ul></details>
+</div>
 </div></nav>
 
 <header class="hero" id="top">
@@ -128,6 +136,7 @@ def build_library(root, books, long_date):
 <div class="grid">
 <div class="card"><div class="icon i1">{ICON["link"]}</div><h3>Every claim is cited</h3><p>Facts carry a numbered citation that links to the reference list. Nothing is filled in from memory.</p></div>
 <div class="card"><div class="icon i2">{ICON["search"]}</div><h3>Gaps are marked</h3><p>Where public sources stop, an amber "Dig deeper" box says what is missing and where to look next.</p></div>
+<div class="card"><div class="icon i5">{ICON["app"]}</div><h3>Every chapter ends with your app</h3><p>A green "What this means for your app" box turns each chapter into concrete steps for the software you write.</p></div>
 <div class="card"><div class="icon i3">{ICON["diagram"]}</div><h3>Diagrams where they help</h3><p>Boot chains, call paths and memory layers are drawn, not just described.</p></div>
 <div class="card"><div class="icon i4">{ICON["code"]}</div><h3>Open source</h3><p>Each book is built from plain files in a public repository. Spot a mistake? Open an issue.</p></div>
 </div>
@@ -140,6 +149,7 @@ def build_library(root, books, long_date):
 <p>Written by Claude Opus 5.5, edited by Shayne Meyer. Built with a small Python script and hosted on GitHub Pages. Books are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>, code under MIT.</p>
 <ul><li><a href="{REPO}">Repository</a></li><li><a href="{REPO}/issues">Report a mistake</a></li><li><a href="#top">Back to top</a></li></ul>
 </div></footer>
+<script src="assets/theme.js"></script>
 </body></html>
 """
     (root / "index.html").write_text(page)
