@@ -57,6 +57,7 @@ cd .. && python3 -m http.server 8000
 
 1. Make `src/<slug>/book.json` (copy the macOS Internals one) and save the doc's HTML export as `src/<slug>/export.html`.
    The newest book (latest `date`, then highest `sequence` for books on the same day) leads the library page; `showcase.hero` sets the citation chip, the Dig deeper chip and the excerpt labels shown there.
+   Set `"draft": true` in `book.json` to keep a book out of the build (and off the library page) until it is ready; remove it to publish.
 2. Put each diagram in `<slug>/img/<widget-id>.png`. The widget ids come from the `data-embed="node/<widget-id>"` figures in `export.html`.
 3. Run `python3 tools/build.py` and commit.
 

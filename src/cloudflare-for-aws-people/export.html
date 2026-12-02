@@ -1,0 +1,509 @@
+<h1 id="cloudflare-for-aws-people-build-it-for-less-at-the-edge">Cloudflare for AWS People: Build It for Less at the Edge</h1>
+<p><time data-atom="date" datetime="2026-12-02">2026-12-02</time> · <span data-atom="mention" data-principal="u_kPB5zSZXPGrYWBUigx5RNw">@u_kPB5zSZXPGrYWBUigx5RNw</span></p>
+<h2 id="about-this-book">About this book</h2>
+<p>This book is for people who already build on AWS and want to know where Cloudflare can do the same job for less money. It doesn&#39;t ask you to leave AWS. It shows you, one layer at a time, which parts of a typical small or mid-sized project can move to Cloudflare, what that saves, and where AWS is still the better tool.</p>
+<p>The argument is about money, so every chapter is built around a bill. A typical small API on AWS pays for a CDN, an API gateway, a function, a NAT gateway, a secrets store, logs and data leaving the region. On Cloudflare several of those lines either disappear or are included in a $5 monthly plan [1]. The biggest single difference is egress: Cloudflare doesn&#39;t charge for data transfer out of Workers, R2 or D1 [1, 19, 23], while AWS charges by the gigabyte after a 100 GB monthly allowance [34].</p>
+<p>Every chapter follows the same pattern:</p>
+<ul><li><p><strong>Diagrams first.</strong> Each chapter has at least one, because most of this material is about where things sit and which way requests flow.</p></li><li><p><strong>If you know AWS</strong> sections map each Cloudflare idea to the AWS service you&#39;d normally reach for.</p></li><li><p><strong>What it saves you</strong> closes each chapter with the line items that change on your bill, and the cases where they don&#39;t.</p></li><li><p><strong>Numbered citations</strong> like [1] point to the References at the end. Prices and limits come from Cloudflare&#39;s and AWS&#39;s own pricing and documentation pages.</p></li></ul>
+<p>Prices in this book were checked in early December 2026, and AWS prices are for US East unless a chapter says otherwise. Both companies change prices and free tiers often; AWS launched flat-rate CloudFront plans in November 2025 [35], and Cloudflare added spending limits for Workers in November 2026 [5]. Treat the numbers as a snapshot and check the linked page before you commit to an architecture.</p>
+<p>Read Part I first. It explains the edge model and the deploy workflow that every later chapter assumes. After that, the parts stand on their own, and Part VI pulls them together with a full cost comparison and a case study.</p>
+<h1 id="part-i-the-model">Part I: The Model</h1>
+<p>Cloudflare and AWS start from opposite places. AWS asks you to pick a region and build inside it. Cloudflare runs your code everywhere it has a data center and charges you mostly for work done, not for the pieces you assembled. Part I explains that difference and the deploy workflow that replaces IAM roles, SDK clients and per-service setup.</p>
+<h2 id="chapter-1-regions-vs-the-edge">Chapter 1: Regions vs. the Edge</h2>
+<p>On AWS, the first decision in any project is a region. Everything you build lives there, and a user in Tokyo talking to us-west-2 crosses the Pacific on every request the CDN can&#39;t answer. On Cloudflare there is no region to pick. A Worker is deployed to all of Cloudflare&#39;s locations, more than 330 cities, and each request runs at the one nearest the user [48].</p>
+<h3 id="what-the-edge-means">What &quot;the edge&quot; means</h3>
+<p>Cloudflare&#39;s network was built as a CDN and security layer, so it already sits between your users and your servers. Workers put your code on that same network. A request arrives at the nearest location, your Worker runs there, and it answers directly or calls an origin only when it needs something it doesn&#39;t have [3].</p>
+<figure data-embed="node/d1f7be0d-5188"><figcaption>Figure 1.1. On AWS every uncached request travels to one region; on Cloudflare the code runs near each user and calls an origin only when it needs data.</figcaption></figure>
+<p>The AWS analogy is CloudFront plus Lambda@Edge, but with the roles reversed. On AWS the CDN is an add-on in front of a regional application. On Cloudflare the edge is the application platform, and a regional origin is the add-on you keep only for what can&#39;t run at the edge.</p>
+<h3 id="the-catch-your-data-has-a-home">The catch: your data has a home</h3>
+<p>Code at the edge is only fast if the data it needs is close too. A Worker in Tokyo that queries a database in Oregon still waits for the round trip to Oregon. Cloudflare&#39;s answer is a set of data products that are either replicated (KV), placed near their users (Durable Objects), or reached through a connection pool and cache (Hyperdrive). Part IV covers each one. Cloudflare can also run a Worker near its data instead of near the user, which it calls Smart Placement [48].</p>
+<h3 id="how-the-bill-is-shaped">How the bill is shaped</h3>
+<p>The bigger difference for your budget is how the two platforms count. An AWS request to a small API is billed by every service it passes through: CloudFront, API Gateway, Lambda, CloudWatch Logs, and data transfer out of the region [32, 31, 33, 47]. A Workers request is billed as one request plus the CPU time it used, with no charge for data transfer out [1]. Chapter 15 works through a full example; the short version is that a whole category of AWS line items has no Cloudflare equivalent.</p>
+<figure data-embed="node/2a085e43-08ff"><figcaption>Figure 1.2. The same small API request, counted on each bill. Most AWS hops have no Cloudflare equivalent to pay for.</figcaption></figure>
+<h3 id="if-you-know-aws">If you know AWS</h3>
+<table><thead><tr><th>AWS idea</th><th>Cloudflare equivalent</th><th>What changes</th></tr></thead><tbody><tr><td>Region</td><td>None</td><td>Code runs in every location; you don&#39;t pick one</td></tr><tr><td>Availability Zones</td><td>None</td><td>Redundancy is the network&#39;s job, not yours</td></tr><tr><td>CloudFront edge location</td><td>Cloudflare data center</td><td>Your code runs there, not just your cache</td></tr><tr><td>Origin in a VPC</td><td>Origin anywhere</td><td>AWS, a home server, or nothing at all</td></tr><tr><td>Data transfer out</td><td>Free</td><td>No per-GB egress on Workers, R2 or D1 [1, 19, 23]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> Cloudflare&#39;s &quot;How Workers works&quot; page explains the runtime model and how requests are handled per location [3]. AWS&#39;s Global Network FAQ explains its data transfer out charges and the 100 GB monthly free allowance [34].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> You stop paying for the hops between services and for bytes leaving a region. A request that touched four billed AWS services touches one billed Cloudflare service. You also stop paying, in time and money, for multi-region deployments that only exist to get compute closer to users.</p></blockquote>
+<h2 id="chapter-2-your-first-deploy">Chapter 2: Your First Deploy</h2>
+<p>One command-line tool, wrangler, creates resources, runs your Worker locally and deploys it. One config file lists everything the Worker can touch. That replaces the CloudFormation or CDK stack, the IAM role and policy, and the SDK client setup that even a small Lambda needs.</p>
+<h3 id="bindings-replace-iam">Bindings replace IAM</h3>
+<p>A binding connects a Worker to one resource: a D1 database, an R2 bucket, a KV namespace, a queue. It shows up as a property on the <code>env</code> object your handler receives [4]. Cloudflare&#39;s docs make the key point plainly: with bindings, you never add secret keys or tokens to your Worker to reach resources on your account, because the permission is part of the binding itself [4]. A Worker can reach only what it&#39;s bound to.</p>
+<p>Compare that with a Lambda that reads S3 and writes DynamoDB: an execution role, a trust policy, an inline policy with two resource ARNs, and two SDK clients. Bindings collapse all of that into a few lines of config.</p>
+<figure data-embed="node/9c9508f6-f05d"><figcaption>Figure 2.1. What it takes to let code touch two storage services on each platform.</figcaption></figure>
+<pre><code class="language-toml">name = &quot;my-api&quot;
+main = &quot;src/index.js&quot;
+compatibility_date = &quot;2026-12-01&quot;
+
+[[d1_databases]]
+binding = &quot;DB&quot;            # env.DB
+database_name = &quot;my-api&quot;
+database_id = &quot;&lt;id&gt;&quot;
+
+[[r2_buckets]]
+binding = &quot;FILES&quot;         # env.FILES
+bucket_name = &quot;my-files&quot;
+
+[[kv_namespaces]]
+binding = &quot;CONFIG&quot;        # env.CONFIG
+id = &quot;&lt;id&gt;&quot;</code></pre>
+<p>The Worker itself is a module with a <code>fetch</code> handler. There is no API Gateway in front of it; a Worker is already an HTTP endpoint.</p>
+<pre><code class="language-js">export default {
+  async fetch(request, env) {
+    const { results } = await env.DB
+      .prepare(&quot;SELECT count(*) AS n FROM contacts&quot;)
+      .all();
+    return Response.json({ contacts: results[0].n });
+  },
+};</code></pre>
+<h3 id="secrets">Secrets</h3>
+<p>API keys for third-party services, such as a payment provider or AWS credentials for Bedrock, go in Worker secrets with <code>wrangler secret put NAME</code>. They appear on <code>env</code> like any binding. AWS Secrets Manager charges $0.40 per secret per month plus $0.05 per 10,000 API calls [46]; Workers pricing lists no separate charge for secrets [1].</p>
+<h3 id="local-development-and-deploy">Local development and deploy</h3>
+<p><code>wrangler dev</code> runs the Worker on your machine. By default its bindings connect to locally simulated resources, and you can point individual bindings at real ones when you need to [4]. <code>wrangler deploy</code> pushes it to every location. If you&#39;d rather deploy on git push, Workers Builds does that, with 3,000 build minutes a month on the Free plan [49].</p>
+<pre><code class="language-sh">npm install -g wrangler
+wrangler login
+wrangler d1 create my-api
+wrangler r2 bucket create my-files
+wrangler kv namespace create CONFIG
+wrangler secret put PAYMENT_WEBHOOK_SECRET
+wrangler dev        # run locally
+wrangler deploy     # deploy everywhere
+wrangler tail       # stream live logs</code></pre>
+<h3 id="if-you-know-aws-1">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>IAM execution role + policy</td><td>Bindings</td><td>Scoped per Worker, no keys [4]</td></tr><tr><td>SDK client per service</td><td><code>env.NAME</code></td><td>No client to construct</td></tr><tr><td>Secrets Manager</td><td>Worker secrets</td><td>No per-secret fee listed [1, 46]</td></tr><tr><td>SAM / CDK deploy</td><td><code>wrangler deploy</code></td><td>One command, all locations</td></tr><tr><td>CodeBuild / CodePipeline</td><td>Workers Builds</td><td>Git-triggered builds [49]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Bindings page lists every binding type and how <code>env</code> is passed to handlers [4]. Workers Builds documents build minutes, concurrency and timeouts per plan [49].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> Fewer billed services, and less time. A small API that needs a role, a policy, an API Gateway stage and a secret on AWS needs one config file on Cloudflare. If you keep five API keys in Secrets Manager, that&#39;s $2 a month before any API calls [46]; on Workers it&#39;s part of the plan.</p></blockquote>
+<h1 id="part-ii-the-front-door">Part II: The Front Door</h1>
+<p>Every public project needs DNS, TLS, a CDN, static hosting and some protection from abuse. On AWS that&#39;s five services with five pricing pages. On Cloudflare most of it comes with a domain on the Free plan. Part II covers that front door, and where AWS&#39;s newer flat-rate CloudFront plans have narrowed the gap.</p>
+<h2 id="chapter-3-dns-cdn-and-caching">Chapter 3: DNS, CDN and Caching</h2>
+<p>When you add a domain to Cloudflare, it becomes your DNS provider, and any record you set to &quot;proxied&quot; sends traffic through Cloudflare&#39;s network. That one switch gives the hostname a CDN, a TLS certificate and DDoS protection. The Free plan lists DNS, CDN, unmetered DDoS protection, a Universal SSL certificate and a free managed WAF ruleset, with no monthly fee [7].</p>
+<figure data-embed="node/29a712cd-092e"><figcaption>Figure 3.1. What one &quot;proxied&quot; switch puts in front of a hostname.</figcaption></figure>
+<h3 id="what-the-aws-version-costs">What the AWS version costs</h3>
+<p>Route 53 charges $0.50 per hosted zone per month for the first 25 zones, plus $0.40 per million standard queries [37]. CloudFront&#39;s pay-as-you-go pricing includes a perpetual free tier of 1 TB of data transfer out and 10 million requests a month [36], and charges per GB and per request after that. A certificate from ACM is free, but for CloudFront it must live in us-east-1, which is one more thing to get right.</p>
+<h3 id="awss-answer-flat-rate-cloudfront-plans">AWS&#39;s answer: flat-rate CloudFront plans</h3>
+<p>In November 2025 AWS launched flat-rate CloudFront plans that bundle the CDN with AWS WAF, DDoS protection, Route 53 DNS, CloudWatch Logs ingestion and S3 storage credits, with no overage charges [35]. The tiers are Free ($0 a month, 1 million requests and 100 GB of transfer), Pro ($15, 10 million requests and 50 TB), Business ($200) and Premium ($1,000) [35]. Each plan is priced per CloudFront distribution [50].</p>
+<p>That&#39;s a real change, and it closes much of the gap for a single site that already lives on AWS. The Cloudflare advantage that remains is scope: its Free plan has no listed request or transfer allowance for cached content, and the same account also gives you Workers, R2 and the rest of this book at no extra plan cost [1, 7].</p>
+<h3 id="caching-briefly">Caching, briefly</h3>
+<p>Cloudflare caches static file types by default on proxied hostnames. For anything else you write Cache Rules in the dashboard or set <code>Cache-Control</code> headers from your origin or Worker, the same way you&#39;d configure CloudFront cache behaviors. Inside a Worker, the Cache API lets you store and read responses yourself, which is how you&#39;d cache an expensive API call close to users.</p>
+<h3 id="if-you-know-aws-2">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>Route 53 hosted zone</td><td>DNS</td><td>No per-zone fee on Free [7, 37]</td></tr><tr><td>CloudFront distribution</td><td>Proxied DNS record</td><td>No separate resource to create</td></tr><tr><td>ACM certificate in us-east-1</td><td>Universal SSL</td><td>Issued automatically [7]</td></tr><tr><td>Cache behaviors</td><td>Cache Rules, Cache API</td><td>Rules in the dashboard or code</td></tr><tr><td>Flat-rate CloudFront plan</td><td>Free plan</td><td>Compare per site [7, 35]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> AWS&#39;s flat-rate plan announcement and developer guide list what each tier includes [35, 50]. Cloudflare&#39;s plans page compares Free, Pro and Business features [7].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> For a handful of small sites, about $0.50 per domain per month in hosted zones, plus CDN transfer once you pass CloudFront&#39;s free tier [36, 37]. If you already use a flat-rate CloudFront plan, the savings are smaller and come mostly from consolidating everything else in this book onto one account.</p></blockquote>
+<h2 id="chapter-4-static-sites-with-pages-and-workers-assets">Chapter 4: Static Sites with Pages and Workers Assets</h2>
+<p>A static site on AWS is an S3 bucket, a CloudFront distribution, an origin access control, a certificate and a deploy script that syncs files and invalidates the cache. On Cloudflare you connect a Git repository and push.</p>
+<h3 id="pages">Pages</h3>
+<p>Cloudflare Pages builds and deploys a site from Git. The Free plan includes unlimited sites, unlimited static requests and unlimited bandwidth, with 500 builds a month and 100 custom domains per project [9]. A site can hold up to 20,000 files on the Free plan, and up to 100,000 on paid plans [10]. Pro costs $25 a month billed monthly and raises the build limit to 5,000 [9].</p>
+<h3 id="workers-with-static-assets">Workers with static assets</h3>
+<p>Cloudflare now steers new projects toward Workers with static assets, which serve files the same way and add everything a Worker can do. Its own guidance is to start new projects on Workers [51]. Requests for static assets on Workers are free and unlimited [1], so a pure static site costs the same either way. The difference shows up when you add code: on Workers, one project serves the files and the API, with full logging, Cron Triggers and queue consumers [11, 51].</p>
+<pre><code class="language-jsonc">{
+  &quot;name&quot;: &quot;my-site&quot;,
+  &quot;compatibility_date&quot;: &quot;2026-12-01&quot;,
+  &quot;assets&quot;: { &quot;directory&quot;: &quot;./dist&quot; }
+}</code></pre>
+<p>One cost detail matters. Static files are free, but any request that runs code, whether a Pages Function or a Worker in front of the assets, is billed as a Workers request [1, 11]. A contact form at <code>/api/contact</code> spends your Workers allowance; the HTML page around it doesn&#39;t.</p>
+<figure data-embed="node/ad2a4d6d-644b"><figcaption>Figure 4.1. Where the meter starts on a static site with a little code.</figcaption></figure>
+<h3 id="if-you-know-aws-3">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>S3 static website + CloudFront</td><td>Pages, or Workers with assets</td><td>Git push to deploy</td></tr><tr><td>CloudFront invalidation</td><td>Automatic on deploy</td><td>Nothing to script</td></tr><tr><td>Amplify preview branches</td><td>Preview URLs per branch</td><td>Built in</td></tr><tr><td>Lambda behind the site</td><td>Pages Function or Worker</td><td>Billed as Workers requests [11]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Pages limits page lists builds, files and custom domains per plan [10]. The migration guide compares Pages and Workers feature by feature [11].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> S3 requests, CloudFront transfer past the free tier, and the time spent wiring them together. For a marketing site or documentation site, the hosting line on your bill goes to zero [1, 9].</p></blockquote>
+<h2 id="chapter-5-security-waf-ddos-rate-limiting-and-bots">Chapter 5: Security: WAF, DDoS, Rate Limiting and Bots</h2>
+<p>On AWS, protection is something you add and pay for per piece. On Cloudflare, a baseline comes with every proxied hostname, and you pay to raise it.</p>
+<figure data-embed="node/89a8e17b-82ab"><figcaption>Figure 5.1. The same four layers of protection, priced on each platform [7, 8, 38, 52].</figcaption></figure>
+<h3 id="what-comes-free">What comes free</h3>
+<p>Cloudflare&#39;s Free plan includes unmetered DDoS protection, a free managed WAF ruleset, IP-based rate limiting and protection against common bots [7, 52]. Turnstile, Cloudflare&#39;s CAPTCHA replacement, is free for up to 20 widgets [8].</p>
+<h3 id="what-the-aws-version-costs-1">What the AWS version costs</h3>
+<p>AWS WAF charges $5 per web ACL per month, $1 per rule or rule group per month, and $0.60 per million requests inspected; Bot Control adds $1 per million requests after the first 10 million [38]. A web ACL with ten rules on a site with 10 million requests a month comes to about $21 before bot control [38]. AWS&#39;s flat-rate CloudFront plans now bundle WAF and DDoS protection into the plan price, so check whether that fits your site first [35].</p>
+<h3 id="protecting-a-form-with-turnstile">Protecting a form with Turnstile</h3>
+<p>A public form is where small sites get abused first. Turnstile puts a widget on the page; your Worker checks the token before doing anything else.</p>
+<pre><code class="language-js">async function isHuman(request, env, token) {
+  const body = new FormData();
+  body.append(&quot;secret&quot;, env.TURNSTILE_SECRET);
+  body.append(&quot;response&quot;, token);
+  body.append(&quot;remoteip&quot;, request.headers.get(&quot;CF-Connecting-IP&quot;));
+  const res = await fetch(
+    &quot;https://challenges.cloudflare.com/turnstile/v0/siteverify&quot;,
+    { method: &quot;POST&quot;, body }
+  );
+  const outcome = await res.json();
+  return outcome.success === true;
+}</code></pre>
+<h3 id="if-you-know-aws-4">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>AWS WAF web ACL</td><td>WAF managed rules</td><td>Free ruleset included [7]</td></tr><tr><td>AWS Shield Standard</td><td>DDoS protection</td><td>Unmetered on Free [7]</td></tr><tr><td>WAF rate-based rule</td><td>Rate limiting rule</td><td>IP-based on Free [52]</td></tr><tr><td>WAF Bot Control</td><td>Bot protection, Turnstile</td><td>Turnstile free [8]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> AWS&#39;s WAF pricing page has worked examples for rules, managed rule groups and Bot Control [38]. Turnstile&#39;s plans page lists what the Free plan includes [8].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> On pay-as-you-go AWS, $20 or more a month per protected site for a modest WAF setup, before bot control [38]. On Cloudflare that baseline is part of the Free plan [7].</p></blockquote>
+<h1 id="part-iii-compute">Part III: Compute</h1>
+<p>Workers are where most of the savings come from, and where most of the surprises are. Part III explains how the isolate model differs from Lambda, how scheduled and background work maps over, and what to do with the jobs that don&#39;t fit in an isolate.</p>
+<h2 id="chapter-6-workers-vs-lambda">Chapter 6: Workers vs. Lambda</h2>
+<p>This is the biggest technical difference in the book. Lambda gives each function its own small virtual machine. Workers run as V8 isolates, the same sandboxing Chrome uses for browser tabs, many of them inside one long-running process.</p>
+<h3 id="isolates-instead-of-microvms">Isolates instead of microVMs</h3>
+<p>Instead of creating a virtual machine for each function, Cloudflare creates an isolate inside an environment that is already running, which removes the cold starts of the VM model [3]. Isolates also use far less memory at startup, which is part of why Cloudflare can run your code in every location rather than in one region [3].</p>
+<figure data-embed="node/97e3999f-fa00"><figcaption>Figure 6.1. Why Workers avoid cold starts: there is no virtual machine to boot [3].</figcaption></figure>
+<p>The trade-off is a tighter box. Each isolate gets up to 128 MB of memory, and that limit is the same on every plan [2]. CPU time per request is 10 ms on the Free plan and up to 5 minutes on Workers Paid, with a default of 30 seconds [2]. Go over either and Cloudflare returns Error 1102 [6].</p>
+<h3 id="cpu-time-is-not-wall-time">CPU time is not wall time</h3>
+<p>This is the detail that makes Workers cheap for typical API code. Workers count only the time the CPU spends running your code. Waiting on a <code>fetch()</code>, a KV read or a database query does not count [2]. A Worker on the Free plan can wait several seconds for a slow third-party API without coming near its 10 ms limit. Parsing a large JSON document or resizing an image in JavaScript does count.</p>
+<p>Lambda bills duration instead: the whole time the function runs, multiplied by the memory you allocated, waiting included [31]. For code that mostly waits on other services, which describes most small APIs, that&#39;s the difference between paying for 7 ms and paying for 100 ms.</p>
+<figure data-embed="node/502efaff-8eac"><figcaption>Figure 6.2. The same request, metered two ways [1, 2, 31].</figcaption></figure>
+<h3 id="a-worked-example">A worked example</h3>
+<p>Take an API that serves 15 million requests a month. Each request uses about 7 ms of CPU and spends about 100 ms waiting on a database. Cloudflare&#39;s own pricing page works this example for Workers: $5 for the plan, $1.50 for requests over the included 10 million, and $1.50 for CPU time over the included 30 million ms, for $8.00 a month [1].</p>
+<p>The same API on Lambda at 512 MB, behind an API Gateway HTTP API, at US East list prices:</p>
+<table><thead><tr><th>Line item</th><th>Calculation</th><th>Monthly cost</th></tr></thead><tbody><tr><td>Lambda requests</td><td>14 million after the free million, at $0.20 per million [31]</td><td>$2.80</td></tr><tr><td>Lambda duration</td><td>750,000 GB-s minus 400,000 free, at $0.0000166667 per GB-s [31]</td><td>$5.83</td></tr><tr><td>API Gateway HTTP API</td><td>15 million at $1.00 per million [32]</td><td>$15.00</td></tr><tr><td>Total before logs and data transfer</td><td></td><td>$23.63</td></tr></tbody></table>
+<p>The API Gateway line is the largest, and a Worker has no equivalent: it is already an HTTP endpoint. API Gateway&#39;s free tier lasts only for the first 12 months of a new account [32].</p>
+<h3 id="languages">Languages</h3>
+<p>Workers run JavaScript and TypeScript natively, and Python and Rust through Cloudflare&#39;s supported toolchains [48]. Anything that compiles to WebAssembly can run too. What can&#39;t run is a native binary: a Python package with C extensions, ffmpeg, or a PDF library that links to C code. Those belong on Lambda, a container (Chapter 8) or your own machine.</p>
+<h3 id="what-fits-and-what-doesnt">What fits, and what doesn&#39;t</h3>
+<p>Good fits for Workers: API endpoints and webhooks, auth checks and redirects, form handlers, glue code that calls other APIs, serving files from R2, and calling AI APIs such as Bedrock, where the Worker mostly waits.</p>
+<p>Poor fits: anything that needs more than 128 MB of memory, CPU-heavy work like video transcoding or large model inference on CPU, long batch jobs, and code that needs native libraries or a writable filesystem.</p>
+<h3 id="if-you-know-aws-5">If you know AWS</h3>
+<table><thead><tr><th></th><th>Lambda</th><th>Workers</th></tr></thead><tbody><tr><td>Isolation</td><td>MicroVM per function</td><td>V8 isolate in a shared process [3]</td></tr><tr><td>Startup</td><td>Cold starts possible</td><td>No VM cold start [3]</td></tr><tr><td>Billing</td><td>Requests + GB-seconds of duration [31]</td><td>Requests + CPU milliseconds [1]</td></tr><tr><td>Memory</td><td>Configurable</td><td>128 MB per isolate [2]</td></tr><tr><td>CPU per request</td><td>Up to 15 minutes</td><td>10 ms Free, up to 5 min Paid [2]</td></tr><tr><td>HTTP endpoint</td><td>Needs API Gateway or a function URL</td><td>Built in</td></tr><tr><td>Where it runs</td><td>One region</td><td>Every location [48]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> &quot;How Workers works&quot; explains isolates and the request lifecycle [3]. The limits page lists CPU, memory, subrequest and script-size limits per plan, and explains how CPU time is measured [2].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> The API Gateway line, which is often the biggest one for a small API [32], and the duration you pay for while Lambda waits on I/O [31]. In the example above, $23.63 becomes $8.00, and the Workers number already includes the plan fee that covers KV, D1, Queues and Hyperdrive allowances too [1].</p></blockquote>
+<h2 id="chapter-7-background-work-cron-queues-and-workflows">Chapter 7: Background Work: Cron, Queues and Workflows</h2>
+<p>Most projects need work that doesn&#39;t happen inside a user&#39;s request: nightly cleanups, sending email after a sign-up, retrying a webhook, a multi-step onboarding flow. AWS splits these across EventBridge Scheduler, SQS and Step Functions. Cloudflare has Cron Triggers, Queues and Workflows, all of which run as Workers.</p>
+<h3 id="cron-triggers">Cron Triggers</h3>
+<p>A Cron Trigger is a schedule attached to a Worker. On Workers Paid a scheduled run can use up to 30 seconds of CPU when it runs more often than hourly, and up to 15 minutes when it runs hourly or less often [2].</p>
+<pre><code class="language-toml">[triggers]
+crons = [&quot;0 3 * * *&quot;]   # every day at 03:00 UTC</code></pre>
+<p>Honesty matters here: EventBridge Scheduler is nearly free too, with 14 million invocations a month at no charge and $1.00 per million after that [41]. You won&#39;t save money on schedules. You save a service to configure, since the schedule lives in the same file as the code it runs.</p>
+<h3 id="queues">Queues</h3>
+<p>Cloudflare Queues gives you producer and consumer Workers with guaranteed delivery. It joined the Free plan in February 2026 with 10,000 operations a day, though free-plan messages are kept for 24 hours rather than 14 days [13]. On Workers Paid, 1 million operations a month are included and each further million costs $0.40 [12]. A message usually costs three operations: a write, a read and a delete [12]. Queues has no egress or bandwidth charges [12].</p>
+<p>SQS also bills per request after 1 million free requests a month [42]. At small scale neither line is large, so the case for Queues is the same as for Cron: one platform, one deploy, and consumers that are just Workers.</p>
+<h3 id="workflows-vs-step-functions">Workflows vs. Step Functions</h3>
+<p>This is where the pricing models really differ. Step Functions Standard Workflows charge per state transition, $0.025 per 1,000, with 4,000 free each month, and every retry counts as another transition [43]. A ten-step workflow that runs a million times a month is 10 million transitions, about $250.</p>
+<figure data-embed="node/3ebad298-2e2b"><figcaption>Figure 7.1. One run of a four-step onboarding workflow, as each service counts it [14, 43].</figcaption></figure>
+<p>Cloudflare Workflows use Workers pricing: requests, CPU milliseconds and stored state at $0.20 per GB-month [14]. A workflow that is waiting on an API call, sleeping with <code>step.sleep</code>, or otherwise idle uses no CPU time and costs nothing while it waits [14]. You pay for the work the steps do, not for the number of steps.</p>
+<pre><code class="language-js">import { WorkflowEntrypoint } from &quot;cloudflare:workers&quot;;
+
+export class Onboarding extends WorkflowEntrypoint {
+  async run(event, step) {
+    const user = await step.do(&quot;create account&quot;, async () =&gt;
+      createAccount(this.env, event.payload)
+    );
+    await step.do(&quot;send welcome email&quot;, async () =&gt;
+      sendWelcome(this.env, user)
+    );
+    await step.sleep(&quot;wait three days&quot;, &quot;3 days&quot;);
+    await step.do(&quot;send tips email&quot;, async () =&gt;
+      sendTips(this.env, user)
+    );
+  }
+}</code></pre>
+<p>Each <code>step.do</code> is retried on failure and its result is saved, so a crash partway through resumes at the next step rather than starting over.</p>
+<h3 id="if-you-know-aws-6">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Pricing difference</th></tr></thead><tbody><tr><td>EventBridge Scheduler</td><td>Cron Triggers</td><td>Both close to free [2, 41]</td></tr><tr><td>SQS + Lambda consumer</td><td>Queues + consumer Worker</td><td>Per operation vs. per request [12, 42]</td></tr><tr><td>Step Functions Standard</td><td>Workflows</td><td>Per CPU ms vs. per transition [14, 43]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Queues pricing page includes a worked example for a million messages a day [12]. The Workflows pricing page explains how CPU time and stored state are measured [14].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> Little on schedules and queues, which are cheap on both platforms. A lot on multi-step workflows: per-transition billing grows with the number of steps and retries [43], while Workflows bills the CPU the steps actually use [14].</p></blockquote>
+<h2 id="chapter-8-when-isolates-arent-enough">Chapter 8: When Isolates Aren&#39;t Enough</h2>
+<p>Some jobs don&#39;t fit in 128 MB of memory or need native code. On AWS you&#39;d move them to Lambda with more memory, Fargate or EC2. Cloudflare now has two options of its own: Containers for general workloads and Browser Rendering for headless Chrome.</p>
+<figure data-embed="node/e7d104f0-d6f8"><figcaption>Figure 8.1. How a request reaches a Cloudflare container, and what each hop bills [15].</figcaption></figure>
+<h3 id="containers">Containers</h3>
+<p>Cloudflare Containers run a container image, in any language, behind a Worker. They are available on Workers Paid and billed for every 10 ms they are actively running [15]. The plan includes 25 GiB-hours of memory, 375 vCPU-minutes and 200 GB-hours of disk a month; beyond that, memory is $0.0000025 per GiB-second, CPU $0.000020 per vCPU-second and disk $0.00000007 per GB-second [15]. Instance types range from lite, with 1/16 of a vCPU and 256 MiB, up to standard-4, with 4 vCPUs and 12 GiB [15].</p>
+<p>Unlike Workers, Containers do pay for egress: $0.025 per GB in North America and Europe after 1 TB included each month [15]. Requests reach a container through a Worker, and each container instance is backed by a Durable Object, so you also pay those small charges [15].</p>
+<p>Use Containers for the jobs Chapter 6 ruled out: PDF processing with native libraries, image or video tools like ffmpeg, or a small service written in a language Workers don&#39;t run. If the job runs for hours, needs a GPU or must sit inside a VPC, AWS is still the better home.</p>
+<h3 id="browser-rendering">Browser Rendering</h3>
+<p>Running headless Chrome on Lambda means packaging a browser into a layer and paying for a lot of memory while pages load. Browser Rendering gives a Worker a managed browser instead. The Free plan includes 10 browser-minutes a day and 3 concurrent browsers; past the daily limit you get a 429 error until the next UTC day [16, 53]. On Workers Paid, browser time costs $0.09 per hour and concurrent browsers $2.00 each [16].</p>
+<h3 id="if-you-know-aws-7">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>Lambda with high memory</td><td>Containers</td><td>Billed per 10 ms active [15]</td></tr><tr><td>Fargate task</td><td>Containers</td><td>Fronted by a Worker [15]</td></tr><tr><td>Headless Chrome on Lambda</td><td>Browser Rendering</td><td>Managed browsers [16]</td></tr><tr><td>EC2 for long jobs</td><td>Keep EC2</td><td>No long-running equivalent</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Containers pricing page lists instance types, included usage and egress rates by region [15]. The Browser Rendering limits page lists the Free and Paid limits and the errors you see when you hit them [53].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> Mostly idle time: Containers bill only while active [15], so a PDF converter that runs a few hundred times a day costs little. For steady, always-on services, compare against Fargate or EC2 with your own numbers; the savings there are less certain.</p></blockquote>
+<h1 id="part-iv-data">Part IV: Data</h1>
+<p>Compute at the edge only pays off if the data is handled well, and data is also where AWS bills grow quietly: provisioned databases that run all night, connection proxies, and every byte that leaves a region. Cloudflare splits storage into several products, each built for one shape of data. Part IV helps you pick one, then covers each in turn.</p>
+<h2 id="chapter-9-choosing-a-data-product">Chapter 9: Choosing a Data Product</h2>
+<p>Start from the shape of what you&#39;re storing, not from the AWS service you&#39;d normally use. Five shapes cover almost every small project, and each has one Cloudflare product built for it.</p>
+<ul><li><p><strong>Values looked up by key, read often, written rarely,</strong> where a few seconds of staleness is fine: feature flags, configuration, license keys. Use <strong>KV</strong>.</p></li><li><p><strong>Relational data you query with SQL,</strong> small to medium in size: users, orders, form submissions. Use <strong>D1</strong>.</p></li><li><p><strong>One live thing that many requests must agree on:</strong> a rate limiter, a chat room, a counter, a lock. Use a <strong>Durable Object</strong>.</p></li><li><p><strong>A Postgres or MySQL database you already have,</strong> or need for its features. Put <strong>Hyperdrive</strong> in front of it.</p></li><li><p><strong>Files and blobs:</strong> installers, images, video, backups. Use <strong>R2</strong>.</p></li></ul>
+<figure data-embed="node/25dc2a3f-0d3d"><figcaption>Figure 9.1. Five shapes of data, five products.</figcaption></figure>
+<h3 id="if-you-know-aws-8">If you know AWS</h3>
+<table><thead><tr><th>Shape</th><th>AWS default</th><th>Cloudflare</th><th>Consistency</th></tr></thead><tbody><tr><td>Key lookups</td><td>DynamoDB GetItem</td><td>KV</td><td>Eventual [54]</td></tr><tr><td>Relational</td><td>RDS or Aurora</td><td>D1</td><td>Strong within one database [20]</td></tr><tr><td>One live object</td><td>ElastiCache, DynamoDB conditional writes</td><td>Durable Objects</td><td>Strong, single instance [21]</td></tr><tr><td>Existing database</td><td>RDS Proxy</td><td>Hyperdrive</td><td>Your database&#39;s own [25]</td></tr><tr><td>Files</td><td>S3</td><td>R2</td><td>Strong per object [23]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> Each product&#39;s pricing page shows its free and paid allowances: KV [17], D1 [19], Durable Objects [21], Hyperdrive [25] and R2 [23].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> The habit of reaching for a provisioned database first. Every product in this chapter scales to zero and bills by use, so a project with little traffic costs little.</p></blockquote>
+<h2 id="chapter-10-kv-and-d1">Chapter 10: KV and D1</h2>
+<p>KV and D1 cover most of what a small project stores outside of files. KV is a global key-value store tuned for reads. D1 is serverless SQLite.</p>
+<h3 id="kv">KV</h3>
+<p>KV is fast to read from anywhere because Cloudflare caches hot keys in each location, and it is eventually consistent: a write can take time to appear everywhere [54]. The same key can be written at most once per second [18]. On the Free plan you get 100,000 reads and 1,000 writes a day, and going over makes further operations of that type fail [17]. On Workers Paid, 10 million reads a month are included, then $0.50 per million; 1 million writes are included, then $5.00 per million [17]. Stored data beyond 1 GB costs $0.50 per GB-month [16].</p>
+<h3 id="d1">D1</h3>
+<p>D1 is SQLite, managed and reachable from any Worker through a binding. It bills by rows, not by instance hours. On the Free plan you get 5 million rows read and 100,000 rows written a day, and 5 GB of storage [19]. Since 1 September 2026, Free-plan queries fail once an account passes those daily limits [55]. Workers Paid includes 25 billion rows read and 50 million rows written a month, then charges $0.001 per million rows read and $1.00 per million rows written, with 5 GB of storage included and $0.75 per GB-month after that [19]. There are no egress or bandwidth charges [19].</p>
+<p>&quot;Rows read&quot; means rows scanned, not rows returned [19]. A query on an unindexed column scans the whole table and is billed for every row it touches. Indexes are the main cost control in D1.</p>
+<p>Two limits shape how you design with D1. A database can hold at most 10 GB, and that cap can&#39;t be raised [20]. And each database is single-threaded: it runs one query at a time, queues requests when busy and returns an &quot;overloaded&quot; error when the queue fills [20]. The design D1 is built for is many small databases rather than one big one. Workers Paid allows 50,000 databases per account [20], so one database per customer is a normal pattern. Point-in-time recovery with Time Travel covers the last 30 days on Workers Paid [20].</p>
+<figure data-embed="node/7c67f684-f3a3"><figcaption>Figure 10.1. The same customers in one D1 database and in one database each [20].</figcaption></figure>
+<pre><code class="language-js">// One D1 database per tenant, bound by name in wrangler.toml
+const db = env[`TENANT_${tenantId}`];
+const row = await db
+  .prepare(&quot;SELECT plan, seats FROM account WHERE id = ?&quot;)
+  .bind(accountId)
+  .first();</code></pre>
+<p>For thousands of tenants you&#39;d create databases through the API and route to them from a lookup table rather than listing each binding, but the cost model is the same: you pay for rows, not for databases.</p>
+<h3 id="if-you-know-aws-9">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>DynamoDB for simple lookups</td><td>KV</td><td>Eventual consistency [54]</td></tr><tr><td>Small RDS instance</td><td>D1</td><td>Billed per row, not per hour [19]</td></tr><tr><td>RDS snapshots, PITR</td><td>D1 Time Travel</td><td>30 days on Paid [20]</td></tr><tr><td>One database per tenant</td><td>One D1 database per tenant</td><td>50,000 per account [20]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The D1 limits page explains the 10 GB cap and how concurrency works [20]. The D1 pricing page has examples of how rows read are counted [19].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> The always-on instance. A small RDS database bills every hour whether or not anyone queries it; D1 bills nothing when idle [19]. For read-heavy apps the included 25 billion rows read a month is hard to exceed [19].</p></blockquote>
+<h2 id="chapter-11-durable-objects">Chapter 11: Durable Objects</h2>
+<p>A Durable Object is a small piece of code with its own storage, and Cloudflare guarantees there is exactly one instance of each object in the world at a time. Every request for that object goes to the same place, in order. That makes it the natural home for anything many requests must agree on.</p>
+<figure data-embed="node/f6cc438d-a12a"><figcaption>Figure 11.1. A per-key rate limiter as a Durable Object. The count shown is an example.</figcaption></figure>
+<h3 id="what-theyre-for">What they&#39;re for</h3>
+<p>Rate limiters, collaborative documents, chat rooms, game lobbies, counters, and per-tenant coordinators that serialize writes. Durable Objects also hold WebSocket connections, which makes them the Cloudflare answer to API Gateway WebSocket APIs. New Durable Object classes should use the SQLite storage backend, and it is the only backend on the Free plan [21].</p>
+<pre><code class="language-js">import { DurableObject } from &quot;cloudflare:workers&quot;;
+
+export class RateLimiter extends DurableObject {
+  async hit(limit) {
+    const now = Math.floor(Date.now() / 60000); // current minute
+    const count = (this.ctx.storage.kv.get(`m:${now}`) ?? 0) + 1;
+    this.ctx.storage.kv.put(`m:${now}`, count);
+    return count &lt;= limit;
+  }
+}
+
+// In the Worker: one limiter per API key
+const id = env.LIMITER.idFromName(apiKey);
+const allowed = await env.LIMITER.get(id).hit(100);</code></pre>
+<h3 id="pricing">Pricing</h3>
+<p>On Workers Paid, 1 million requests a month are included, then $0.15 per million; duration is $12.50 per million GB-seconds [16, 21]. SQLite storage uses the same row pricing as D1, with 5 GB-month included and $0.20 per GB-month after that [21]. The Free plan includes 100,000 requests and 13,000 GB-seconds a day [16]. Each object can store up to 10 GB [22].</p>
+<h3 id="if-you-know-aws-10">If you know AWS</h3>
+<table><thead><tr><th>AWS pattern</th><th>Durable Objects equivalent</th></tr></thead><tbody><tr><td>ElastiCache for counters and locks</td><td>One object per counter or lock</td></tr><tr><td>DynamoDB conditional writes</td><td>Serialized writes inside one object</td></tr><tr><td>API Gateway WebSocket API</td><td>WebSockets held by an object</td></tr><tr><td>Step Functions for per-entity state</td><td>Object with storage and alarms</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Durable Objects pricing page explains how requests, duration and SQLite rows are billed [21], and the limits page lists per-object storage and throughput [22].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> A cache cluster you run all month to hold a few counters, and the locking code around it. Durable Objects bill per request and per active second, so a rate limiter for a small API costs cents [16, 21].</p></blockquote>
+<h2 id="chapter-12-r2-and-the-egress-question">Chapter 12: R2 and the Egress Question</h2>
+<p>R2 is where Cloudflare&#39;s pricing argument is strongest. It speaks the S3 API, so your tools keep working, and it charges nothing for data leaving it.</p>
+<h3 id="same-api-different-endpoint">Same API, different endpoint</h3>
+<p>R2 implements the S3 API, so the AWS CLI, boto3, rclone and the AWS SDKs work after you point them at <code>https://&lt;ACCOUNT_ID&gt;.r2.cloudflarestorage.com</code> with R2 credentials [24]. The region is <code>auto</code> [24]. Inside a Worker you skip the SDK and use a binding, as in Chapter 2.</p>
+<h3 id="the-pricing">The pricing</h3>
+<p>Standard storage costs $0.015 per GB-month. Class A operations, the writes and lists, cost $4.50 per million; Class B operations, the reads, cost $0.36 per million [23]. Each month 10 GB-months of storage, 1 million Class A and 10 million Class B operations are free [23]. Egress to the internet is free for every storage class [23]. Infrequent Access storage is cheaper to keep, at $0.01 per GB-month, but adds a $0.01 per GB retrieval fee and a 30-day minimum [23].</p>
+<p>S3 charges for data transferred out to the internet, $0.09 per GB for the first 10 TB in US East after a 100 GB monthly allowance shared across AWS [33, 34].</p>
+<h3 id="a-worked-example-hosting-downloads">A worked example: hosting downloads</h3>
+<p>Say you ship a desktop app. You keep 200 GB of installers and updates, and users download 5 TB a month across 500,000 downloads.</p>
+<table><thead><tr><th>Line item</th><th>S3 direct</th><th>R2</th></tr></thead><tbody><tr><td>Storage</td><td>200 GB at $0.023 = $4.60 [33]</td><td>190 GB billable at $0.015 = $2.85 [23]</td></tr><tr><td>Reads</td><td>500,000 GETs = $0.20 [33]</td><td>Within the free 10 million [23]</td></tr><tr><td>Egress</td><td>4,900 GB at $0.09 = $441.00 [33, 34]</td><td>$0 [23]</td></tr><tr><td>Total per month</td><td>about $446</td><td>about $2.85</td></tr></tbody></table>
+<p>In fairness, nobody serves 5 TB a month straight out of S3. Behind CloudFront, transfer from S3 to the CDN is free, and AWS&#39;s $15 Pro flat-rate plan includes 50 TB of transfer [35]. That puts the AWS total near $20 a month. R2 is still cheaper and simpler, but the honest gap is about $17 a month, not $443. The large gaps appear when data leaves AWS without CloudFront: to another cloud, to a customer&#39;s server, or to a GPU provider for training.</p>
+<figure data-embed="node/1e0b6e7f-ff88"><figcaption>Figure 12.1. The download example three ways. Storage of 200 GB is included in each total [23, 33, 35].</figcaption></figure>
+<h3 id="moving-data-in">Moving data in</h3>
+<p>Super Slurper, Cloudflare&#39;s bulk migration tool, is free to use; you pay only for the Class A operations it makes on the R2 side [23]. You will pay S3&#39;s own egress on the way out, once.</p>
+<h3 id="if-you-know-aws-11">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>S3 Standard</td><td>R2 Standard</td><td>No egress fee [23]</td></tr><tr><td>S3 Standard-IA</td><td>R2 Infrequent Access</td><td>Retrieval fee, 30-day minimum [23]</td></tr><tr><td>S3 + CloudFront for downloads</td><td>R2 public bucket or Worker</td><td>No CDN transfer line</td></tr><tr><td>DataSync, S3 Batch</td><td>Super Slurper</td><td>Free to use [23]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The R2 pricing page lists every operation in Class A and Class B and includes a migration cost example [23]. The S3 compatibility page lists which S3 API operations are supported [24].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> Egress. For anything download-heavy, multi-cloud or served to other platforms, the bandwidth line disappears [23]. For a site already behind a flat-rate CloudFront plan the savings are real but modest [35].</p></blockquote>
+<h2 id="chapter-13-where-your-database-lives">Chapter 13: Where Your Database Lives</h2>
+<p>Sometimes D1 isn&#39;t enough. You need Postgres for its extensions, one shared database for cross-customer reporting, more than 10 GB per tenant, or heavy concurrent writes. Then the question becomes where the database runs and how a Worker reaches it efficiently.</p>
+<h3 id="hyperdrive">Hyperdrive</h3>
+<p>A Worker that opens a fresh Postgres connection on every request pays for several network round trips before the first query runs. Hyperdrive solves that: it keeps a pool of connections near your database and caches eligible read queries in Cloudflare&#39;s network [26]. It is free on Workers Paid, with 100,000 queries a day on the Free plan [25]. Hyperdrive works with Postgres and MySQL databases on AWS, Google Cloud, Azure, Neon and PlanetScale, among others [56].</p>
+<p>The AWS equivalent, RDS Proxy, is priced per vCPU-hour of the database instance it fronts [45], and it only helps code running inside the same VPC.</p>
+<h3 id="three-places-to-put-the-database">Three places to put the database</h3>
+<p><strong>Managed Postgres anywhere.</strong> RDS and Aurora work well behind Hyperdrive. So does PlanetScale, which has a built-in integration: you can create a PlanetScale Postgres database billed through your Cloudflare account and it is wired to Hyperdrive automatically [26]. A Worker calling Bedrock doesn&#39;t need its database in AWS.</p>
+<p><strong>D1, one per customer.</strong> Chapter 10&#39;s pattern. No server, no connection pool, no hourly bill.</p>
+<p><strong>Your own server through a tunnel.</strong> Hyperdrive can reach a database on a private network over Cloudflare Tunnel, with no inbound ports open. Cloudflare recommends doing this through Workers VPC, where you create a VPC Service that points at the database and give its ID to Hyperdrive [27]. This is a good fit for development and staging, demos and internal tools. It is a poor fit for paying customers&#39; data: your home power and internet become the product&#39;s uptime, and backups and restores are your job.</p>
+<figure data-embed="node/0858eeb8-387e"><figcaption>Figure 13.1. Three homes for the database, in the order a small product usually needs them [20, 25, 26, 27].</figcaption></figure>
+<pre><code class="language-js">import { Client } from &quot;pg&quot;;
+
+export default {
+  async fetch(request, env) {
+    const client = new Client({
+      connectionString: env.HYPERDRIVE.connectionString,
+    });
+    await client.connect();
+    const { rows } = await client.query(
+      &quot;SELECT id, name FROM projects WHERE owner = $1&quot;,
+      [userId(request)]
+    );
+    return Response.json(rows);
+  },
+};</code></pre>
+<p>The code is the same whichever database sits behind the binding. Moving from a home server to D1 or managed Postgres is mostly a config change.</p>
+<h3 id="if-you-know-aws-12">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>RDS Proxy</td><td>Hyperdrive</td><td>Free on Paid [25, 45]</td></tr><tr><td>Lambda in a VPC to reach RDS</td><td>Worker + Hyperdrive</td><td>No VPC, no NAT gateway</td></tr><tr><td>Site-to-site VPN to on-prem DB</td><td>Hyperdrive over Tunnel</td><td>Outbound-only [27]</td></tr><tr><td>Aurora Serverless</td><td>D1 or managed Postgres</td><td>Depends on size and features</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Workers VPC guide walks through connecting Hyperdrive to a private database [27]. The PlanetScale integration page shows the one-command setup [26].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> RDS Proxy&#39;s hourly charge [45], and often the NAT gateway a VPC-bound Lambda needs to reach the internet: $0.045 an hour plus $0.045 per GB processed, about $33 a month before traffic [39]. A Worker reaches the database through Hyperdrive without a VPC at all.</p></blockquote>
+<h1 id="part-v-private-access">Part V: Private Access</h1>
+<p>Every project eventually has things that shouldn&#39;t be public: an admin dashboard, a database, a staging site, a home server. AWS reaches them through VPCs, VPNs and bastion hosts, all billed by the hour. Cloudflare reaches them through a connector that dials out, and puts a login in front.</p>
+<h2 id="chapter-14-tunnel-access-and-workers-vpc">Chapter 14: Tunnel, Access and Workers VPC</h2>
+<p>Three products work together here. Tunnel connects a private network to Cloudflare without opening any inbound ports. Access puts an identity check in front of any hostname. Workers VPC lets a Worker call private services through a tunnel.</p>
+<h3 id="tunnel-connections-that-start-inside">Tunnel: connections that start inside</h3>
+<p>You install a small daemon, <code>cloudflared</code>, on a machine inside your network. It opens outbound, encrypted connections to Cloudflare, and requests come back down those connections, so the machine needs no public IP and no open inbound ports [28]. Each tunnel keeps four long-lived connections to at least two Cloudflare data centers, and you can run up to 25 replicas of <code>cloudflared</code> for the same tunnel [29]. Because the connection is opened from inside, a home router behind carrier-grade NAT works as well as a server in a data center.</p>
+<pre><code class="language-yaml"># ~/.cloudflared/config.yml
+tunnel: home-lab
+credentials-file: /etc/cloudflared/home-lab.json
+ingress:
+  - hostname: grafana.example.com
+    service: http://localhost:3000
+  - hostname: n8n.example.com
+    service: http://localhost:5678
+  - service: http_status:404</code></pre>
+<h3 id="access-a-login-in-front-of-anything">Access: a login in front of anything</h3>
+<p>Access checks who someone is before a request reaches your service. You pick an identity provider, such as Google, GitHub or a one-time PIN by email, and write a policy like &quot;only these two email addresses.&quot; The application behind it doesn&#39;t change. Cloudflare&#39;s Zero Trust Free plan, which includes Access, is for teams of up to 50 users; beyond that, pay-as-you-go is $7 per user per month [30].</p>
+<figure data-embed="node/c8ac1e2a-1942"><figcaption>Figure 14.1. Reaching a dashboard at home through Access and a tunnel [28, 30].</figcaption></figure>
+<h3 id="workers-vpc-private-services-from-code">Workers VPC: private services from code</h3>
+<p>Tunnel and Access are for people. Workers VPC is for code: it lets a Worker reach a private service, such as an internal API or a database, through a tunnel. Hyperdrive uses the same mechanism to reach private databases, which is why Cloudflare recommends it over the older Access-based setup [27].</p>
+<h3 id="what-the-aws-version-costs-2">What the AWS version costs</h3>
+<p>AWS Client VPN charges $0.10 per hour for each subnet associated with an endpoint in most regions, plus $0.05 per hour for each connected user [40]. One association running all month is about $73, and one person connected eight hours a working day adds about $9: roughly $82 a month for a single admin. A NAT gateway, which most private subnets need to reach the internet, adds $0.045 an hour and $0.045 per GB processed, about $33 a month before traffic [39].</p>
+<h3 id="if-you-know-aws-13">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>Client VPN, bastion host</td><td>Tunnel + Access</td><td>No inbound ports [28]</td></tr><tr><td>Cognito or ALB auth for internal tools</td><td>Access</td><td>Free up to 50 users [30]</td></tr><tr><td>Lambda in a VPC</td><td>Worker + Workers VPC</td><td>No NAT gateway [27]</td></tr><tr><td>Site-to-site VPN to a home or office</td><td>Tunnel</td><td>Outbound-only [28]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Tunnel documentation explains the outbound-only model, connection counts and replicas [28, 29]. Cloudflare&#39;s Zero Trust pricing page lists what the Free plan includes [30].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> For a small team, the whole remote-access line. A Client VPN for one admin is about $82 a month [40]; Tunnel plus Access for up to 50 people is free [30]. You also close inbound ports, which is a security win you don&#39;t pay for.</p></blockquote>
+<h1 id="part-vi-running-it">Part VI: Running It</h1>
+<p>The earlier parts compared one service at a time. Part VI puts them together: what a whole project costs on each platform, how Cloudflare&#39;s limits behave when you hit them, where AWS is still the right answer, and how one small studio splits its work between the two.</p>
+<h2 id="chapter-15-logs-costs-and-how-free-tiers-fail">Chapter 15: Logs, Costs and How Free Tiers Fail</h2>
+<p>Cheap is only useful if it&#39;s predictable. This chapter covers how you watch a Cloudflare project, what a full bill looks like next to AWS, and the one behavior that catches AWS people out: on Cloudflare&#39;s Free plan, going over a limit stops your app instead of sending you a bill.</p>
+<h3 id="logs">Logs</h3>
+<p><code>wrangler tail</code> streams a Worker&#39;s logs live to your terminal. Workers Logs stores them in the dashboard, with 200,000 log events a day on the Free plan and $0.60 per million events on Workers Paid [16]. CloudWatch Logs charges $0.50 per GB ingested after 5 GB a month free [47]. Workers Logs also shows CPU time and wall time for each invocation, which is the number to watch for cost [2].</p>
+<h3 id="a-whole-bill-side-by-side">A whole bill, side by side</h3>
+<p>Here is a small SaaS product put together from the examples in earlier chapters: one domain, a marketing site and 5 TB a month of downloads (Chapter 12), an API serving 15 million requests a month (Chapter 6), a ten-step onboarding workflow run 100,000 times a month (Chapter 7), five API keys, and one admin who reaches private tools from home (Chapter 14). The AWS column assumes the cheaper choices: an HTTP API rather than REST, and the $15 flat-rate CloudFront plan for the site and downloads. The database is left out, since both sides could use the same one.</p>
+<table><thead><tr><th>Line item</th><th>AWS</th><th>Cloudflare</th></tr></thead><tbody><tr><td>DNS for one domain</td><td>$0.50 [37]</td><td>$0 [7]</td></tr><tr><td>CDN, WAF and 5 TB of downloads</td><td>$19.60: $15 Pro plan plus S3 storage [33, 35]</td><td>$2.85: R2 storage [23]</td></tr><tr><td>API, 15 million requests</td><td>$23.63: Lambda plus API Gateway [31, 32]</td><td>$8.00, including the $5 plan [1]</td></tr><tr><td>Onboarding workflow, 1 million steps</td><td>$24.90: Step Functions [43]</td><td>About $0.15: Workflows CPU time [14]</td></tr><tr><td>Five secrets</td><td>$2.00 [46]</td><td>$0 [1]</td></tr><tr><td>Admin access for one person</td><td>$81.80: Client VPN [40]</td><td>$0: Tunnel and Access [30]</td></tr><tr><td>NAT gateway for the VPC</td><td>$32.85 before traffic [39]</td><td>Not needed</td></tr><tr><td>Total per month</td><td>$185.28</td><td>$11.00</td></tr></tbody></table>
+<p>Two rows deserve caution. Many teams reach admin tools without a Client VPN, and many Lambdas don&#39;t run in a VPC; drop those rows and the AWS total falls to about $71. Even then, the Cloudflare column is roughly a sixth of it. And none of these numbers include engineering time, where the difference usually favors whichever platform your team already knows.</p>
+<h3 id="how-free-tiers-fail">How free tiers fail</h3>
+<p>On AWS a traffic spike keeps working and shows up on the bill. On Cloudflare&#39;s Free plan it hits a wall:</p>
+<ul><li><p><strong>Workers:</strong> after 100,000 requests in a day, Cloudflare returns Error 1027 until midnight UTC. Each route can be set to fail closed, showing the error, or fail open, bypassing the Worker as if it weren&#39;t there [2].</p></li><li><p><strong>KV:</strong> going over the daily read or write limit makes further operations of that type fail [17].</p></li><li><p><strong>D1:</strong> queries fail once the account passes its daily row limits, a rule enforced since 1 September 2026 [55].</p></li><li><p><strong>Browser Rendering:</strong> a 429 error until the next UTC day [53].</p></li></ul>
+<p>That&#39;s fine for a prototype and a real outage for a product. The rule this book recommends: experiment on Free, and move to Workers Paid at $5 a month before anything customer-facing launches [1].</p>
+<h3 id="spending-limits-on-workers-paid">Spending limits on Workers Paid</h3>
+<p>Workers Paid removes those walls, which brings back the AWS-style risk of an unexpected bill. Since November 2026 you can set a monthly spending limit on Workers usage. When it&#39;s reached, Cloudflare rejects new invocations, including HTTP requests, Cron Triggers and queue consumers, and visitors see Error 1103 [5]. The limit covers Workers requests and CPU time only; KV, R2, Durable Objects and other products bill separately, and Durable Objects has a limit of its own [5].</p>
+<p>Use a spending limit with care. It turns a runaway bill into an outage, which is the right trade for a side project and often the wrong one for a business. An alert without a block is the safer default for anything that earns money.</p>
+<figure data-embed="node/7fd33198-fbd1"><figcaption>Figure 15.1. Four ways a spike can end, depending on the plan [1, 2, 5].</figcaption></figure>
+<h3 id="if-you-know-aws-14">If you know AWS</h3>
+<table><thead><tr><th>AWS</th><th>Cloudflare</th><th>Note</th></tr></thead><tbody><tr><td>CloudWatch Logs</td><td>Workers Logs, <code>wrangler tail</code></td><td>Priced per event, not per GB [16, 47]</td></tr><tr><td>AWS Budgets alerts</td><td>Spend Management alerts</td><td>Alerts or a hard stop [5]</td></tr><tr><td>Free tier overage billed</td><td>Free tier overage fails</td><td>Errors until reset [2]</td></tr></tbody></table>
+<blockquote><p><strong>Dig deeper.</strong> The Workers limits page documents Error 1027 and the fail-open and fail-closed route settings [2]. The spending limits page lists exactly what stops and what keeps billing [5].</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> In the example above, about $174 a month, or $60 if you drop the VPN and NAT rows. The bigger saving for a small team is predictability: most of the Cloudflare bill is the $5 plan.</p></blockquote>
+<h2 id="chapter-16-where-aws-still-wins">Chapter 16: Where AWS Still Wins</h2>
+<p>Cloudflare is cheaper for the front door, light compute, object storage and private access. It is not a full replacement for AWS, and pretending otherwise leads to painful rewrites. Keep these on AWS:</p>
+<ul><li><p><strong>Serious AI work.</strong> Bedrock has a wide model catalog, guardrails, knowledge bases, agents, and IAM controls per model. Workers AI is good for small, fast models close to users; Bedrock is where production AI features live.</p></li><li><p><strong>Heavy or long compute.</strong> Lambda runs up to 15 minutes per invocation with far more memory than a Worker, and Fargate, ECS and EC2 run as long as you need. Cloudflare Containers help, but they aren&#39;t a general-purpose compute fleet.</p></li><li><p><strong>Managed relational databases at scale.</strong> RDS and Aurora, with read replicas, mature backups and every Postgres extension. Reach them from Workers with Hyperdrive.</p></li><li><p><strong>Compliance and audit.</strong> IAM policies, CloudTrail, AWS Config and Organizations are far more mature than anything a small edge platform offers.</p></li><li><p><strong>Private networking.</strong> VPCs, PrivateLink and Transit Gateway for systems that must never touch the public internet.</p></li><li><p><strong>Your clients&#39; requirements.</strong> If a customer runs on AWS, their work stays there.</p></li></ul>
+<h3 id="hybrid-patterns">Hybrid patterns</h3>
+<p>The best results usually come from using both. Four patterns cover most cases:</p>
+<figure data-embed="node/d8f0e73f-e175"><figcaption>Figure 16.1. The four hybrid patterns in one picture; numbers match the list below. Pattern (3) is R2 itself.</figcaption></figure>
+<ol><li><p><strong>Cloudflare in front, AWS behind.</strong> DNS, CDN, WAF and static sites on Cloudflare; the application origin on AWS. Cloudflare can sit in front of any origin, so this is the lowest-risk first step.</p></li><li><p><strong>Workers calling AWS APIs.</strong> A Worker can call any HTTPS API, including Bedrock, if the request carries an AWS SigV4 signature. A small library such as <code>aws4fetch</code> signs requests inside a Worker.</p></li><li><p><strong>R2 for data that leaves.</strong> Keep processing on AWS, but store anything that is downloaded, shared with other clouds or served to customers in R2, where egress is free [23].</p></li><li><p><strong>Workers in front of RDS.</strong> Hyperdrive gives Workers an efficient path to a database that stays on AWS [25].</p></li></ol>
+<pre><code class="language-js">import { AwsClient } from &quot;aws4fetch&quot;;
+
+export default {
+  async fetch(request, env) {
+    const aws = new AwsClient({
+      accessKeyId: env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+      region: &quot;us-west-2&quot;,
+      service: &quot;bedrock&quot;,
+    });
+    const { prompt } = await request.json();
+    const url = `https://bedrock-runtime.us-west-2.amazonaws.com/model/${env.MODEL_ID}/converse`;
+    const res = await aws.fetch(url, {
+      method: &quot;POST&quot;,
+      headers: { &quot;content-type&quot;: &quot;application/json&quot; },
+      body: JSON.stringify({
+        messages: [{ role: &quot;user&quot;, content: [{ text: prompt }] }],
+      }),
+    });
+    return new Response(res.body, { status: res.status });
+  },
+};</code></pre>
+<p>Store the AWS keys as Worker secrets, and give that IAM user permission for <code>bedrock:InvokeModel</code> on the specific models you use and nothing else. While the Worker waits for the model, it uses almost no CPU time, so long AI calls are cheap on Workers [2].</p>
+<blockquote><p><strong>Dig deeper.</strong> Chapter 13 covers Hyperdrive in front of RDS, and Chapter 12 covers when R2 saves real money and when a flat-rate CloudFront plan is close enough.</p></blockquote>
+<blockquote><p><strong>What it saves you.</strong> A rewrite. Moving the front door and the light compute to Cloudflare captures most of the savings in Chapter 15 while leaving the parts AWS does best where they are.</p></blockquote>
+<h2 id="chapter-17-case-study-a-one-person-studio">Chapter 17: Case Study: A One-Person Studio</h2>
+<p>Lot86 Studio is a one-person software studio with a few brands: a studio site, an automation consultancy and a labs site for side projects. It sells a desktop app called Quire with a free edition and a paid one, is building an AI product called Rafferty, and runs automations and internal tools on Raspberry Pis at home. This chapter shows how it splits that work between Cloudflare, AWS and the Pis.</p>
+<figure data-embed="node/49eabfa9-e6fd"><figcaption>Figure 17.1. Lot86 Studio&#39;s three zones. Workers forward form submissions and webhooks to n8n through the same tunnel that carries admin traffic.</figcaption></figure>
+<h3 id="where-each-piece-runs">Where each piece runs</h3>
+<table><thead><tr><th>Workload</th><th>Runs on</th><th>Why</th></tr></thead><tbody><tr><td>Brand websites</td><td>Pages or Workers with assets</td><td>Free static hosting [9]</td></tr><tr><td>Contact forms and newsletter signups</td><td>Worker + D1 + Turnstile</td><td>Pennies, with bot protection [8, 19]</td></tr><tr><td>Quire installers and updates</td><td>R2</td><td>No egress fees [23]</td></tr><tr><td>Quire license checks</td><td>Worker + KV</td><td>Read-heavy lookups [17]</td></tr><tr><td>Payment webhooks</td><td>Worker + D1, forwarded to n8n</td><td>Recorded even if the Pis are offline</td></tr><tr><td>n8n automations</td><td>Pi, through a tunnel</td><td>Already running; no inbound ports [28]</td></tr><tr><td>Grafana, Portainer, admin tools</td><td>Pi, through Tunnel + Access</td><td>Free login for one user [30]</td></tr><tr><td>Rafferty AI features</td><td>Bedrock, called from a Worker</td><td>Model catalog and controls</td></tr><tr><td>Rafferty data</td><td>D1 per customer first, Postgres via Hyperdrive later</td><td>Grows with need [20, 25]</td></tr></tbody></table>
+<h3 id="contact-form">Contact form</h3>
+<p>The form saves every submission to D1, then forwards it to n8n on a Pi. The forward runs after the response with <code>ctx.waitUntil</code>, so a Pi that is offline doesn&#39;t break the form for the visitor; the submission is already safe in D1.</p>
+<pre><code class="language-js">export default {
+  async fetch(request, env, ctx) {
+    if (request.method !== &quot;POST&quot;) {
+      return new Response(&quot;Method not allowed&quot;, { status: 405 });
+    }
+    const form = await request.formData();
+    if (!(await isHuman(request, env, form.get(&quot;cf-turnstile-response&quot;)))) {
+      return new Response(&quot;Verification failed&quot;, { status: 403 });
+    }
+    const name = String(form.get(&quot;name&quot;) ?? &quot;&quot;).trim();
+    const email = String(form.get(&quot;email&quot;) ?? &quot;&quot;).trim();
+    const message = String(form.get(&quot;message&quot;) ?? &quot;&quot;).trim();
+    if (!name || !email.includes(&quot;@&quot;) || !message) {
+      return new Response(&quot;Missing fields&quot;, { status: 400 });
+    }
+    await env.DB.prepare(
+      &quot;INSERT INTO contacts (name, email, message, created_at) VALUES (?, ?, ?, datetime(&#39;now&#39;))&quot;
+    ).bind(name, email, message).run();
+
+    ctx.waitUntil(
+      fetch(env.N8N_WEBHOOK_URL, {
+        method: &quot;POST&quot;,
+        headers: { &quot;content-type&quot;: &quot;application/json&quot; },
+        body: JSON.stringify({ name, email, message }),
+      }).catch(() =&gt; {}) // already saved in D1; n8n can catch up
+    );
+    return new Response(&quot;Thanks, we&#39;ll be in touch.&quot;);
+  },
+};</code></pre>
+<p><code>isHuman</code> is the Turnstile check from Chapter 5.</p>
+<h3 id="payment-webhook">Payment webhook</h3>
+<p>The webhook verifies the provider&#39;s signature, records each event once, and issues a license that is tied to the order and customer, so it can be looked up, resent or revoked later. Payment providers sign webhooks with an HMAC of the raw body; check your provider&#39;s documentation for the header name and encoding.</p>
+<pre><code class="language-js">export default {
+  async fetch(request, env, ctx) {
+    const body = await request.text();
+    const signature = request.headers.get(&quot;x-signature&quot;) ?? &quot;&quot;;
+    if (!(await verifySignature(body, signature, env.WEBHOOK_SECRET))) {
+      return new Response(&quot;Bad signature&quot;, { status: 401 });
+    }
+    const event = JSON.parse(body);
+
+    // Record each event once; a retried delivery is ignored.
+    const { meta } = await env.DB.prepare(
+      &quot;INSERT OR IGNORE INTO payment_events (id, type, payload) VALUES (?, ?, ?)&quot;
+    ).bind(event.id, event.type, body).run();
+    if (meta.changes === 0) return new Response(&quot;duplicate&quot;);
+
+    if (event.type === &quot;order_completed&quot;) {
+      const key = crypto.randomUUID();
+      await env.DB.prepare(
+        &quot;INSERT INTO licenses (key, order_id, email, status) VALUES (?, ?, ?, &#39;active&#39;)&quot;
+      ).bind(key, event.order_id, event.email).run();
+      await env.LICENSES.put(key, JSON.stringify({ status: &quot;active&quot;, order: event.order_id }));
+    }
+
+    ctx.waitUntil(fetch(env.N8N_WEBHOOK_URL, { method: &quot;POST&quot;, body }).catch(() =&gt; {}));
+    return new Response(&quot;ok&quot;);
+  },
+};
+
+async function verifySignature(body, signatureHex, secret) {
+  if (!/^[0-9a-f]{64}$/i.test(signatureHex)) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    &quot;raw&quot;, enc.encode(secret), { name: &quot;HMAC&quot;, hash: &quot;SHA-256&quot; }, false, [&quot;verify&quot;]
+  );
+  const sig = new Uint8Array(signatureHex.match(/../g).map((h) =&gt; parseInt(h, 16)));
+  return crypto.subtle.verify(&quot;HMAC&quot;, key, sig, enc.encode(body));
+}</code></pre>
+<p>D1 is the record of truth; KV is the fast copy the download Worker reads. The field names on <code>event</code> vary by provider, so map them from your provider&#39;s payload.</p>
+<h3 id="paid-downloads">Paid downloads</h3>
+<p>The free edition of Quire is a public R2 path. The paid edition goes through a Worker that checks the license in KV and streams the file from R2, with no egress charge either way [23].</p>
+<pre><code class="language-js">export default {
+  async fetch(request, env) {
+    const key = new URL(request.url).searchParams.get(&quot;license&quot;);
+    const record = key ? await env.LICENSES.get(key, &quot;json&quot;) : null;
+    if (record?.status !== &quot;active&quot;) {
+      return new Response(&quot;Invalid license&quot;, { status: 403 });
+    }
+    const object = await env.FILES.get(&quot;quire-pro/Quire-Pro-x64.msi&quot;);
+    if (!object) return new Response(&quot;Not found&quot;, { status: 404 });
+    return new Response(object.body, {
+      headers: {
+        &quot;content-type&quot;: &quot;application/octet-stream&quot;,
+        &quot;content-disposition&quot;: &#39;attachment; filename=&quot;Quire-Pro-x64.msi&quot;&#39;,
+      },
+    });
+  },
+};</code></pre>
+<p>A license key in a URL ends up in browser history and logs. For anything more valuable than an installer, issue a short-lived signed link after the customer signs in instead.</p>
+<h3 id="what-it-costs">What it costs</h3>
+<table><thead><tr><th>Piece</th><th>Expected cost at the start</th></tr></thead><tbody><tr><td>DNS, CDN, WAF, sites, Email Routing</td><td>$0 [7, 9]</td></tr><tr><td>Tunnel and Access for one user</td><td>$0 [30]</td></tr><tr><td>Workers, D1, KV, R2 at low volume</td><td>$0 on Free; $5 a month on Workers Paid [1]</td></tr><tr><td>Bedrock</td><td>Pay per token</td></tr><tr><td>Pis</td><td>Electricity</td></tr></tbody></table>
+<p>The plan is to stay on the Free plan while building, switch to Workers Paid before Quire&#39;s paid edition launches, and add managed Postgres behind Hyperdrive only when Rafferty outgrows D1.</p>
+<blockquote><p><strong>What it saves you.</strong> For a studio this size, the cloud bill for everything except AI is $5 a month [1]. The equivalent AWS setup in Chapter 15 starts around $70 and goes up from there.</p></blockquote>
+<h1 id="appendices">Appendices</h1>
+<h2 id="cheat-sheet">Cheat Sheet</h2>
+<table><thead><tr><th>If you&#39;d reach for…</th><th>Use…</th><th>Remember</th></tr></thead><tbody><tr><td>Route 53</td><td>Cloudflare DNS</td><td>No per-zone fee on Free [7]</td></tr><tr><td>CloudFront</td><td>Proxied DNS record</td><td>CDN, TLS and DDoS protection included [7]</td></tr><tr><td>S3 + CloudFront static site</td><td>Pages or Workers with assets</td><td>Static requests free and unlimited [1, 9]</td></tr><tr><td>AWS WAF, Shield</td><td>WAF, DDoS protection</td><td>Baseline on the Free plan [7]</td></tr><tr><td>Lambda + API Gateway</td><td>Worker</td><td>Billed by CPU time, not duration [1]</td></tr><tr><td>IAM role for a function</td><td>Bindings</td><td>Scoped per Worker, no keys [4]</td></tr><tr><td>Secrets Manager</td><td>Worker secrets</td><td><code>wrangler secret put</code></td></tr><tr><td>EventBridge Scheduler</td><td>Cron Triggers</td><td>Both close to free [2, 41]</td></tr><tr><td>SQS</td><td>Queues</td><td>About 3 operations per message [12]</td></tr><tr><td>Step Functions</td><td>Workflows</td><td>Idle and sleep cost nothing [14]</td></tr><tr><td>Fargate for small jobs</td><td>Containers</td><td>Billed per 10 ms active [15]</td></tr><tr><td>DynamoDB for lookups</td><td>KV</td><td>Eventually consistent [54]</td></tr><tr><td>Small RDS</td><td>D1</td><td>10 GB per database, many databases [20]</td></tr><tr><td>ElastiCache for coordination</td><td>Durable Objects</td><td>One instance per object [21]</td></tr><tr><td>S3</td><td>R2</td><td>S3 API, no egress fees [23, 24]</td></tr><tr><td>RDS Proxy</td><td>Hyperdrive</td><td>Free on Workers Paid [25]</td></tr><tr><td>Client VPN, bastion</td><td>Tunnel + Access</td><td>Free up to 50 users [30]</td></tr><tr><td>CloudWatch Logs</td><td>Workers Logs</td><td><code>wrangler tail</code> for live logs</td></tr><tr><td>Bedrock</td><td>Keep Bedrock</td><td>Call it from a Worker</td></tr></tbody></table>
+<h2 id="pricing-snapshot">Pricing Snapshot</h2>
+<p>All prices were checked in early December 2026 and change often. AWS prices are for US East. Check the source before you rely on a number.</p>
+<table><thead><tr><th>Product</th><th>Free plan</th><th>Workers Paid ($5 a month)</th></tr></thead><tbody><tr><td>Workers requests</td><td>100,000 a day [2]</td><td>10 million a month, then $0.30 per million [1]</td></tr><tr><td>Workers CPU time</td><td>10 ms per request [2]</td><td>30 million ms a month, then $0.02 per million ms [1]</td></tr><tr><td>Static assets</td><td>Free and unlimited [1]</td><td>Free and unlimited [1]</td></tr><tr><td>KV</td><td>100,000 reads, 1,000 writes a day [17]</td><td>10 million reads, 1 million writes a month, then $0.50 and $5.00 per million [17]</td></tr><tr><td>D1</td><td>5 million rows read, 100,000 written a day, 5 GB [19]</td><td>25 billion read, 50 million written a month, then $0.001 and $1.00 per million rows [19]</td></tr><tr><td>Durable Objects</td><td>100,000 requests a day [16]</td><td>1 million a month, then $0.15 per million [21]</td></tr><tr><td>Queues</td><td>10,000 operations a day [13]</td><td>1 million a month, then $0.40 per million [12]</td></tr><tr><td>R2</td><td>10 GB-month, 1 million Class A, 10 million Class B [23]</td><td>$0.015 per GB-month, $4.50 and $0.36 per million operations [23]</td></tr><tr><td>Hyperdrive</td><td>100,000 queries a day [25]</td><td>Unlimited, no charge [25]</td></tr><tr><td>Browser Rendering</td><td>10 minutes a day [53]</td><td>$0.09 per browser-hour [16]</td></tr><tr><td>Access</td><td>Up to 50 users [30]</td><td>$7 per user per month beyond Free [30]</td></tr></tbody></table>
+<h2 id="glossary">Glossary</h2>
+<p><strong>Binding.</strong> A connection from a Worker to one resource, exposed on <code>env</code>. Replaces IAM roles and SDK clients [4].</p>
+<p><strong>Class A and Class B operations.</strong> R2&#39;s two request prices: writes and lists, and reads [23].</p>
+<p><strong>CPU time.</strong> Time the processor spends running your code. Waiting on network calls doesn&#39;t count [2].</p>
+<p><strong>Durable Object.</strong> A single, globally unique instance of a class, with its own storage [21].</p>
+<p><strong>Edge.</strong> Cloudflare&#39;s network of data centers, where Workers run near each user [48].</p>
+<p><strong>Egress.</strong> Data transferred out of a cloud to the internet. Billed per GB on AWS [33]; free on R2, Workers and D1 [1, 19, 23].</p>
+<p><strong>Hyperdrive.</strong> Connection pooling and query caching between Workers and an existing Postgres or MySQL database [25].</p>
+<p><strong>Isolate.</strong> A lightweight V8 sandbox. Workers run as isolates inside an already-running process, not as virtual machines [3].</p>
+<p><strong>Tunnel.</strong> An outbound-only connection from a private network to Cloudflare, created by <code>cloudflared</code> [28].</p>
+<p><strong>Workers Paid.</strong> Cloudflare&#39;s $5-a-month developer plan, with included usage across Workers and its data products [1].</p>
+<h2 id="references">References</h2>
+<ol><li><p>Cloudflare Docs. &quot;Workers pricing.&quot; https://developers.cloudflare.com/workers/platform/pricing/</p></li><li><p>Cloudflare Docs. &quot;Workers limits.&quot; https://developers.cloudflare.com/workers/platform/limits/</p></li><li><p>Cloudflare Docs. &quot;How Workers works.&quot; https://developers.cloudflare.com/workers/reference/how-workers-works/</p></li><li><p>Cloudflare Docs. &quot;Bindings (env).&quot; https://developers.cloudflare.com/workers/runtime-apis/bindings/</p></li><li><p>Cloudflare Docs. &quot;Workers spending limits.&quot; https://developers.cloudflare.com/workers/platform/spend-management/</p></li><li><p>Cloudflare Docs. &quot;Error 1102: Worker exceeded resource limits.&quot; https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1102/</p></li><li><p>Cloudflare. &quot;Plans and pricing.&quot; https://www.cloudflare.com/plans/</p></li><li><p>Cloudflare Docs. &quot;Turnstile plans.&quot; https://developers.cloudflare.com/turnstile/plans/</p></li><li><p>Cloudflare. &quot;Cloudflare Pages.&quot; https://pages.cloudflare.com/</p></li><li><p>Cloudflare Docs. &quot;Pages limits.&quot; https://developers.cloudflare.com/pages/platform/limits/</p></li><li><p>Cloudflare Docs. &quot;Migrate from Pages to Workers.&quot; https://developers.cloudflare.com/workers/static-assets/migrate-from-pages/</p></li><li><p>Cloudflare Docs. &quot;Queues pricing.&quot; https://developers.cloudflare.com/queues/platform/pricing/</p></li><li><p>Cloudflare Changelog. &quot;Cloudflare Queues now available on Workers Free plan.&quot; 4 February 2026. https://developers.cloudflare.com/changelog/2026-02-04-queues-free-plan/</p></li><li><p>Cloudflare Docs. &quot;Workflows pricing.&quot; https://developers.cloudflare.com/workflows/reference/pricing/</p></li><li><p>Cloudflare Docs. &quot;Containers pricing.&quot; https://developers.cloudflare.com/containers/pricing/</p></li><li><p>Cloudflare. &quot;Cloudflare rates.&quot; https://www.cloudflare.com/rates/</p></li><li><p>Cloudflare Docs. &quot;Workers KV pricing.&quot; https://developers.cloudflare.com/kv/platform/pricing/</p></li><li><p>Cloudflare Docs. &quot;Workers KV limits.&quot; https://developers.cloudflare.com/kv/platform/limits/</p></li><li><p>Cloudflare Docs. &quot;D1 pricing.&quot; https://developers.cloudflare.com/d1/platform/pricing/</p></li><li><p>Cloudflare Docs. &quot;D1 limits.&quot; https://developers.cloudflare.com/d1/platform/limits/</p></li><li><p>Cloudflare Docs. &quot;Durable Objects pricing.&quot; https://developers.cloudflare.com/durable-objects/platform/pricing/</p></li><li><p>Cloudflare Docs. &quot;Durable Objects limits.&quot; https://developers.cloudflare.com/durable-objects/platform/limits/</p></li><li><p>Cloudflare Docs. &quot;R2 pricing.&quot; https://developers.cloudflare.com/r2/pricing/</p></li><li><p>Cloudflare Docs. &quot;Use R2 with S3-compatible SDKs.&quot; https://developers.cloudflare.com/r2/get-started/s3/</p></li><li><p>Cloudflare Docs. &quot;Hyperdrive pricing.&quot; https://developers.cloudflare.com/hyperdrive/platform/pricing/</p></li><li><p>Cloudflare Docs. &quot;Hyperdrive and PlanetScale.&quot; https://developers.cloudflare.com/hyperdrive/planetscale/</p></li><li><p>Cloudflare Docs. &quot;Connect to a private database using Workers VPC.&quot; https://developers.cloudflare.com/hyperdrive/configuration/connect-to-private-database-vpc/</p></li><li><p>Cloudflare Docs. &quot;Cloudflare Tunnel.&quot; https://developers.cloudflare.com/tunnel/</p></li><li><p>Cloudflare Docs. &quot;Tunnel configuration.&quot; https://developers.cloudflare.com/tunnel/configuration/</p></li><li><p>Cloudflare. &quot;SASE / Zero Trust pricing.&quot; https://www.cloudflare.com/plans/sase-zero-trust/</p></li><li><p>AWS. &quot;AWS Lambda pricing.&quot; https://aws.amazon.com/lambda/pricing/</p></li><li><p>AWS. &quot;Amazon API Gateway pricing.&quot; https://aws.amazon.com/api-gateway/pricing/</p></li><li><p>AWS. &quot;Amazon S3 pricing.&quot; https://aws.amazon.com/s3/pricing/</p></li><li><p>AWS. &quot;AWS Global Network FAQs.&quot; https://aws.amazon.com/about-aws/global-infrastructure/global-network/faqs/</p></li><li><p>AWS. &quot;AWS announces flat-rate pricing plans for website delivery and security.&quot; November 2025. https://aws.amazon.com/about-aws/whats-new/2025/11/aws-flat-rate-pricing-plans/</p></li><li><p>AWS. &quot;Amazon CloudFront pay-as-you-go pricing.&quot; https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/</p></li><li><p>AWS. &quot;Amazon Route 53 pricing.&quot; https://aws.amazon.com/route53/pricing/</p></li><li><p>AWS. &quot;AWS WAF pricing.&quot; https://aws.amazon.com/waf/pricing/</p></li><li><p>AWS. &quot;Amazon VPC pricing.&quot; https://aws.amazon.com/vpc/pricing/</p></li><li><p>AWS. &quot;AWS VPN pricing.&quot; https://aws.amazon.com/vpn/pricing/</p></li><li><p>AWS. &quot;Amazon EventBridge pricing.&quot; https://aws.amazon.com/eventbridge/pricing/</p></li><li><p>AWS. &quot;Amazon SQS pricing.&quot; https://aws.amazon.com/sqs/pricing/</p></li><li><p>AWS. &quot;AWS Step Functions pricing.&quot; https://aws.amazon.com/step-functions/pricing/</p></li><li><p>AWS. &quot;Amazon DynamoDB on-demand pricing.&quot; https://aws.amazon.com/dynamodb/pricing/on-demand/</p></li><li><p>AWS. &quot;Amazon RDS Proxy pricing.&quot; https://aws.amazon.com/rds/proxy/pricing/</p></li><li><p>AWS. &quot;AWS Secrets Manager pricing.&quot; https://aws.amazon.com/secrets-manager/pricing/</p></li><li><p>AWS. &quot;Amazon CloudWatch pricing.&quot; https://aws.amazon.com/cloudwatch/pricing/</p></li><li><p>Cloudflare. &quot;Workers.&quot; https://www.cloudflare.com/products/workers/</p></li><li><p>Cloudflare Docs. &quot;Workers Builds: limits and pricing.&quot; https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/</p></li><li><p>AWS. &quot;CloudFront flat-rate pricing plans.&quot; Amazon CloudFront Developer Guide. https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/flat-rate-pricing-plan.html</p></li><li><p>Cloudflare Blog. &quot;Full-stack development on Cloudflare Workers.&quot; https://blog.cloudflare.com/full-stack-development-on-cloudflare-workers/</p></li><li><p>Cloudflare. &quot;Free protection and acceleration for your website.&quot; https://www.cloudflare.com/personal/</p></li><li><p>Cloudflare Docs. &quot;Browser Rendering limits.&quot; https://developers.cloudflare.com/browser-rendering/limits/</p></li><li><p>Cloudflare Blog. &quot;Workers KV: free to try, with increased limits.&quot; 16 November 2020. https://blog.cloudflare.com/workers-kv-free-tier/</p></li><li><p>Cloudflare Changelog. &quot;D1 enforces free tier daily query limits.&quot; 2026. https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/</p></li><li><p>Cloudflare Docs. &quot;Hyperdrive.&quot; https://developers.cloudflare.com/hyperdrive/</p></li></ol>

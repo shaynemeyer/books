@@ -102,7 +102,7 @@ def build_book(meta, body, out):
         sys.exit(f"{meta['slug']}: no image in img/ for diagrams {missing}")
 
     body = re.sub(r"<blockquote>(\s*<p><strong>Dig deeper)", r'<blockquote class="dig">\1', body)
-    body = re.sub(r"<blockquote>(\s*<p><strong>What this means for your app)", r'<blockquote class="app">\1', body)
+    body = re.sub(r"<blockquote>(\s*<p><strong>(?:What this means for (?:your app|your code)|What it saves you))", r'<blockquote class="app">\1', body)
     body = body.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
 
     # References get anchors; [n] citations in the text link to them.
@@ -258,6 +258,9 @@ def main():
         if not (src / "book.json").exists():
             continue
         meta = json.loads((src / "book.json").read_text())
+        if meta.get("draft"):
+            print(f"{meta['slug']}: skipped (draft)")
+            continue
         out = ROOT / meta["slug"]
         out.mkdir(exist_ok=True)
         stats = build_book(meta, (src / "export.html").read_text(), out)

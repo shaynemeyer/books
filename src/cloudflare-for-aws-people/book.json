@@ -1,0 +1,61 @@
+{
+  "slug": "cloudflare-for-aws-people",
+  "title": "Cloudflare for AWS People",
+  "full_title": "Cloudflare for AWS People: Build It for Less at the Edge",
+  "subtitle": "Build it for less at the edge",
+  "kicker": "A cost-first guide for people who already build on AWS",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-12-02",
+  "sequence": 6,
+  "description": "What Cloudflare does differently from AWS, layer by layer, and what each difference does to your bill: the edge model and bindings, DNS, CDN and security, Workers against Lambda, Cron, Queues and Workflows, Containers, KV, D1, Durable Objects, R2 and the egress question, Hyperdrive and where your database lives, Tunnel and Access, free-tier behaviour and spending limits, where AWS still wins, and a one-person studio's real setup. Every chapter ends with what it saves you.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "1e0b6e7f-ff88",
+    "callout_contains": "every operation in Class A",
+    "paragraph_after": "chapter-12-r2-and-the-egress-question",
+    "hero": {
+      "cite_num": 23,
+      "cite_label": "R2 pricing",
+      "dig_label": "what each R2 operation costs",
+      "excerpt_label": "Opening of the chapter on R2",
+      "dig_hint": "Every price links to the provider's own pricing page, checked in December 2026."
+    }
+  },
+  "theme": {
+    "type": {
+      "font": "Bricolage Grotesque",
+      "weight": "800",
+      "stretch": "100%",
+      "heading_stretch": "100%",
+      "tracking": "-.02em",
+      "cover_scale": 0.85
+    },
+    "radius": "8px",
+    "cover": {
+      "bg": "#FFF3E6",
+      "title": "#7A2E00",
+      "text": "#5C2A0A",
+      "muted": "#7A4A2A",
+      "accent": "#C2410C",
+      "line": "rgba(122,46,0,.18)",
+      "grid": "rgba(122,46,0,.06)",
+      "band": "#C2410C",
+      "band_hover": "#A93709",
+      "band_ink": "#FFFFFF",
+      "band_muted": "#FFE2CC",
+      "light": "#FFFFFF",
+      "light_ink": "#7A2E00"
+    },
+    "link": "#B23C05",
+    "link_dark": "#FF9B54",
+    "deep": "#3A1A05",
+    "stack": [
+      {"cells": ["Your users"]},
+      {"cells": ["DNS", "CDN", "WAF"]},
+      {"cells": ["Workers"]},
+      {"cells": ["KV", "D1", "R2"], "kernel": true},
+      {"cells": ["AWS", "Your servers"], "kernel": true}
+    ]
+  }
+}
