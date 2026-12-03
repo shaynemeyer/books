@@ -71,8 +71,10 @@ def colophon(meta):
                f'rel="license">CC BY 4.0</a>. <a href="{repo}">Source on GitHub</a>.')
     if "written_with" not in meta:
         return f'<footer class="licence">© {year} {author}. {licence}</footer>'
+    who = meta.get("written_with_detail", meta["written_with"])
+    noun = "AI models" if " and " in who else "an AI model"
     return (f'<footer class="licence"><p><b>How this book was made.</b> This book was written by '
-            f'{meta["written_with"]}, an AI model, under the direction of {author}, who chose the topics '
+            f'{who}, {noun}, under the direction of {author}, who chose the topics '
             'and structure and edited the result. Claims link to their sources so you can check them. '
             f'If you find an error, please <a href="{repo}/issues">report it</a>.</p>'
             f'<p>Edited by {author}, {year}. {licence}</p></footer>')

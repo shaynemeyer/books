@@ -140,7 +140,7 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 
 <footer><div class="wrap">
 <a class="brand" href="#top"><img src="assets/favicon.svg" alt="">{SITE_TITLE}</a>
-<p>Written by Claude Opus 5.5, edited by Shayne Meyer. Built with a small Python script and hosted on GitHub Pages. Books are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>, code under MIT.</p>
+<p>Written by Claude Opus 5.5 and Gemini 4 Neon, edited by Shayne Meyer. Built with a small Python script and hosted on GitHub Pages. Books are licensed under <a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>, code under MIT.</p>
 <ul><li><a href="{REPO}">Repository</a></li><li><a href="{REPO}/issues">Report a mistake</a></li><li><a href="#top">Back to top</a></li></ul>
 </div></footer>
 <script src="assets/theme.js"></script>
