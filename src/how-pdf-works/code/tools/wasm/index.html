@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>pdf-core in the browser</title>
+<style>body{font-family:system-ui,sans-serif;margin:20px}pre{background:#f4f5f7;padding:10px;border-radius:6px;font-size:13px}#status{color:#555}</style>
+<p>Choose a PDF: <input type="file" id="pick" accept="application/pdf"></p>
+<p id="status"></p>
+<pre id="out"></pre>
+<script type="module">
+  import { extractText } from "./pdf.mjs";
+  const wasm = await (await fetch("pdf_wasm.wasm")).arrayBuffer();
+  async function show(bytes) {
+    const r = await extractText(wasm, bytes);
+    document.getElementById("out").textContent = r.text;
+    document.title = `pages ${r.pages}, ${r.ms.toFixed(1)} ms`;
+    document.getElementById("status").textContent = `pdf-core in WebAssembly: ${r.pages} page(s) in ${r.ms.toFixed(1)} ms`;
+    return r;
+  }
+  window.show = show;
+  document.getElementById("pick").addEventListener("change", async (ev) => {
+    show(new Uint8Array(await ev.target.files[0].arrayBuffer()));
+  });
+</script>

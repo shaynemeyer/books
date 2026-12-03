@@ -1,0 +1,892 @@
+//! pdfx: inspect PDF files byte by byte.
+//!
+//!   pdfx info FILE
+//!   pdfx hex FILE [--offset N] [--count N]
+//!   pdfx obj FILE NUM [GEN]       object by number (Chapter 6)
+//!   pdfx obj FILE @OFFSET         object at a byte offset (Chapter 5)
+//!   pdfx xref FILE                cross-reference sections (Chapters 6 and 7)
+//!   pdfx images FILE [DIR]        list image XObjects; write them to DIR (Chapter 10)
+//!   pdfx pages FILE               page tree, boxes and labels (Chapters 12, 13)
+//!   pdfx outline FILE             bookmarks and their destinations (Chapter 13)
+//!   pdfx meta FILE                Info dictionary and XMP (Chapter 14)
+//!   pdfx tags FILE                structure tree (Chapter 15)
+//!   pdfx layers FILE              optional content groups (Chapter 16)
+//!   pdfx attachments FILE [DIR]   embedded files; write them to DIR (Chapter 16)
+//!   pdfx ops FILE PAGE [--trace]  content stream operators, or device calls (Chapter 17)
+//!   pdfx pixels FILE PAGE DIR     decode the page's images to PNG (Chapter 18)
+//!   pdfx fonts FILE PAGE          fonts on a page and how they map to text (Chapter 19)
+//!   pdfx text FILE [PAGE]         extract text, in content order (Chapter 19)
+//!   pdfx paint FILE PAGE          patterns, shadings, transparency used (Chapter 20)
+//!   pdfx annots FILE              annotations on every page (Chapter 21)
+//!   pdfx actions FILE             document, page and annotation actions (Chapter 21)
+//!   pdfx form FILE                form fields and their values (Chapter 22)
+//!   pdfx sigs FILE                check every signature (Chapter 23)
+//!   pdfx sweep FILE...            run every reader over each file; report panics (Chapter 24)
+//!   pdfx limits                   the library's resource limits (Chapter 24)
+//!   pdfx bench FILE [RUNS] [OPTS]  time each stage of reading (Chapter 25)
+//!   pdfx conform FILE [PROFILE]   PDF/A and PDF/UA claims and checks (Chapter 26)
+//!
+//! Numbers may be decimal or 0x-prefixed hex. Any command that opens a
+//! document accepts `--password PW` for encrypted files (Chapter 11).
+
+use pdf_core::{
+    find_header, find_startxref, hex, read_indirect_at, ByteSource, Document, FileSource, ObjRef, Object,
+    SectionKind, XrefEntry,
+};
+use std::process::ExitCode;
+
+/// println!, but a closed pipe (`pdfx ops f.pdf 1 | head`) ends the
+/// program quietly instead of panicking.
+macro_rules! out {
+    ($($arg:tt)*) => {{
+        use std::io::Write;
+        if writeln!(std::io::stdout(), $($arg)*).is_err() {
+            std::process::exit(0);
+        }
+    }};
+}
+use std::sync::OnceLock;
+
+static PASSWORD: OnceLock<Vec<u8>> = OnceLock::new();
+
+fn open(path: &str) -> Result<Document, pdf_core::DocError> {
+    Document::open_with_password(path, PASSWORD.get().map_or(&b""[..], Vec::as_slice))
+}
+
+type R = Result<(), Box<dyn std::error::Error>>;
+
+fn usage() -> ExitCode {
+    eprintln!(
+        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]"
+    );
+    ExitCode::from(2)
+}
+
+fn parse_num(s: &str) -> Option<u64> {
+    match s.strip_prefix("0x") {
+        Some(h) => u64::from_str_radix(h, 16).ok(),
+        None => s.parse().ok(),
+    }
+}
+
+fn info(path: &str) -> R {
+    let src = FileSource::open(path)?;
+    let header = find_header(&src)?;
+    out!("file size      {} bytes", src.len());
+    out!("header         %PDF-{} at byte {}", header.version, header.offset);
+    out!("binary marker  {}", if header.has_binary_marker { "yes" } else { "no" });
+    match find_startxref(&src) {
+        Ok(x) => out!("startxref      {x} (file byte {})", header.offset + x),
+        Err(e) => out!("startxref      not found: {e}"),
+    }
+    let doc = open(path)?;
+    out!("version        {} (header {})", doc.effective_version(), doc.version);
+    out!("sections       {}", doc.xref.sections.len());
+    out!("objects        {}", doc.xref.entries.len());
+    if let Some(r) = doc.root_ref() {
+        out!("root           {r}");
+    }
+    match &doc.security {
+        None => out!("encrypted      no"),
+        Some(h) => {
+            let p = h.permissions;
+            out!("encrypted      V {} R {}, strings {:?}, streams {:?}", h.v, h.r, h.string_method(), h.stream_method());
+            out!("               opened with the {:?} password", h.auth);
+            let yes = |b: bool| if b { "yes" } else { "no" };
+            out!(
+                "permissions    print {} (high quality {}), modify {}, copy {}, annotate {}, fill forms {}, accessibility {}, assemble {}",
+                yes(p.print()), yes(p.print_high_quality()), yes(p.modify()), yes(p.copy()),
+                yes(p.annotate()), yes(p.fill_forms()), yes(p.extract_for_accessibility()), yes(p.assemble())
+            );
+        }
+    }
+    match &doc.repaired {
+        None => out!("repaired       no"),
+        Some(rep) => {
+            out!("repaired       yes: {}", rep.reason);
+            out!("               found {} objects and {} trailer(s){}", rep.objects_found, rep.trailers_found,
+                if rep.root_guessed { "; catalog found by /Type" } else { "" });
+        }
+    }
+    Ok(())
+}
+
+fn hexdump(path: &str, offset: u64, count: u64) -> R {
+    let src = FileSource::open(path)?;
+    let bytes = src.read_vec(offset, count as usize)?;
+    print!("{}", hex::dump(&bytes, offset));
+    Ok(())
+}
+
+fn print_object(num: u32, generation: u16, span: Option<(u64, u64)>, object: &Object) {
+    match span {
+        Some((a, b)) if b > 0 => out!("{num} {generation} obj    % bytes {a}..{b}"),
+        _ => out!("{num} {generation} obj    % in an object stream"),
+    }
+    out!("{object}");
+    if let Object::Stream(s) = object {
+        out!("% {} data bytes at {}, length from {:?}", s.data.len(), s.data_offset, s.length_source);
+    }
+    out!("endobj");
+}
+
+fn obj_at(path: &str, offset: u64) -> R {
+    let src = FileSource::open(path)?;
+    let base = find_header(&src)?.offset;
+    let o = read_indirect_at(&src, base, offset, None)?;
+    print_object(o.id.num, o.id.generation, Some(o.span), &o.object);
+    Ok(())
+}
+
+fn obj_num(path: &str, num: u32, generation: u16) -> R {
+    let doc = open(path)?;
+    match doc.get_indirect(ObjRef::new(num, generation))? {
+        Some(o) => print_object(num, generation, Some(o.span), &o.object),
+        None => out!("{num} {generation} R is null: not in use in this file"),
+    }
+    Ok(())
+}
+
+fn xref(path: &str) -> R {
+    let doc = open(path)?;
+    if let Some(rep) = &doc.repaired {
+        out!("% rebuilt by scanning: {}", rep.reason);
+    }
+    for (i, s) in doc.xref.sections.iter().enumerate() {
+        let kind = match s.kind {
+            SectionKind::Table => "table",
+            SectionKind::Stream => "stream",
+        };
+        out!("section {i}: {kind} at {} with {} entries", s.offset, s.entries.len());
+        out!("  trailer {}", s.trailer);
+    }
+    out!("merged:");
+    for (n, e) in &doc.xref.entries {
+        match e {
+            XrefEntry::InUse { offset, generation } => out!("  {n:>5} {generation:>5}  in use at {offset}"),
+            XrefEntry::Compressed { stream, index } => out!("  {n:>5}     0  in object stream {stream}, index {index}"),
+            XrefEntry::Free { next, generation } => out!("  {n:>5} {generation:>5}  free, next {next}"),
+        }
+    }
+    Ok(())
+}
+
+fn images(path: &str, dir: Option<&str>) -> R {
+    use pdf_core::images::{export, identify};
+    let doc = open(path)?;
+    let nums: Vec<u32> = doc.xref.entries.keys().copied().collect();
+    for num in nums {
+        let Ok(Object::Stream(s)) = doc.get(ObjRef::new(num, 0)) else { continue };
+        let Ok(info) = identify(&doc, &s) else { continue };
+        let bpc = info.bits_per_component.map_or("?".to_string(), |b| b.to_string());
+        let comps = info.components.map_or("?".to_string(), |c| c.to_string());
+        out!(
+            "{num:>5} 0 R  {}x{}  {comps} x {bpc}-bit  {:?}  {} bytes",
+            info.width,
+            info.height,
+            info.codec,
+            info.data.len()
+        );
+        for w in &info.warnings {
+            out!("             warning: {w}");
+        }
+        if let Some(dir) = dir {
+            let (ext, bytes) = export(&info);
+            let out = std::path::Path::new(dir).join(format!("obj{num}.{ext}"));
+            std::fs::create_dir_all(dir)?;
+            std::fs::write(&out, bytes)?;
+            out!("             wrote {}", out.display());
+        }
+    }
+    Ok(())
+}
+
+fn pages_cmd(path: &str) -> R {
+    use pdf_core::nav::page_labels;
+    let doc = open(path)?;
+    let (ps, report) = pdf_core::pages::pages(&doc)?;
+    let labels = page_labels(&doc, ps.len())?;
+    for (i, p) in ps.iter().enumerate() {
+        let crop = if p.crop_box == p.media_box { String::new() } else { format!("  crop {}", p.crop_box) };
+        let rot = if p.rotate == 0 { String::new() } else { format!("  rotate {}", p.rotate) };
+        out!("{:>4}  {:<8} {}  {} x {} pt{crop}{rot}", i + 1, labels[i], p.id, p.media_box.width(), p.media_box.height());
+    }
+    for w in &report.warnings {
+        out!("warning: {w}");
+    }
+    Ok(())
+}
+
+fn outline_cmd(path: &str) -> R {
+    use pdf_core::nav::{outline, OutlineItem, Target};
+    let doc = open(path)?;
+    let (ps, _) = pdf_core::pages::pages(&doc)?;
+    fn show(items: &[OutlineItem], depth: usize, ps: &[pdf_core::pages::Page]) {
+        for it in items {
+            let to = match &it.destination {
+                Some(d) => match &d.target {
+                    Target::Page(r) => match ps.iter().position(|p| p.id == *r) {
+                        Some(i) => format!("page {} {:?}", i + 1, d.view),
+                        None => format!("{r} (not a page) {:?}", d.view),
+                    },
+                    Target::PageNumber(n) => format!("page index {n} of another file"),
+                },
+                None => it.action.as_ref().map_or("no destination".to_string(), |a| format!("action /{a}")),
+            };
+            let mark = if it.children.is_empty() { "-" } else if it.open { "v" } else { ">" };
+            out!("{}{mark} {}  -> {to}", "  ".repeat(depth), it.title.escape_debug());
+            show(&it.children, depth + 1, ps);
+        }
+    }
+    show(&outline(&doc)?, 0, &ps);
+    Ok(())
+}
+
+fn meta_cmd(path: &str) -> R {
+    use pdf_core::docinfo::{info, xmp};
+    let doc = open(path)?;
+    let i = info(&doc)?;
+    out!("Info dictionary");
+    for (k, v) in [("Title", &i.title), ("Author", &i.author), ("Subject", &i.subject), ("Keywords", &i.keywords), ("Creator", &i.creator), ("Producer", &i.producer)] {
+        if let Some(v) = v {
+            out!("  {k:<13}{v}");
+        }
+    }
+    if let Some(d) = i.creation_date {
+        out!("  {:<13}{d}", "CreationDate");
+    }
+    if let Some(d) = i.mod_date {
+        out!("  {:<13}{d}", "ModDate");
+    }
+    match xmp(&doc)? {
+        None => out!("XMP: none"),
+        Some(Err(e)) => out!("XMP: could not parse: {e}"),
+        Some(Ok(x)) => {
+            out!("XMP");
+            for p in &x.all {
+                out!("  {} {} = {}", p.ns, p.name, p.values.join(" | "));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn tags_cmd(path: &str) -> R {
+    use pdf_core::docinfo::{structure, Content};
+    let doc = open(path)?;
+    let (ps, _) = pdf_core::pages::pages(&doc)?;
+    let page_no = |r: Option<ObjRef>| r.and_then(|r| ps.iter().position(|p| p.id == r)).map_or("?".to_string(), |i| (i + 1).to_string());
+    fn show(c: &[Content], depth: usize, page_no: &dyn Fn(Option<ObjRef>) -> String) {
+        for k in c {
+            let pad = "  ".repeat(depth);
+            match k {
+                Content::Element(e) => {
+                    let mapped = e.mapped.as_ref().map(|m| format!(" (= {m})")).unwrap_or_default();
+                    let alt = e.alt.as_ref().map(|a| format!("  Alt: {a:?}")).unwrap_or_default();
+                    out!("{pad}<{}>{mapped}{alt}", e.kind);
+                    show(&e.kids, depth + 1, page_no);
+                }
+                Content::Mcid { page, mcid } => out!("{pad}marked content {mcid} on page {}", page_no(*page)),
+                Content::Object { page, obj } => out!("{pad}object {obj} on page {}", page_no(*page)),
+            }
+        }
+    }
+    match structure(&doc)? {
+        None => out!("no structure tree: the file is not tagged"),
+        Some(c) => show(&c, 0, &page_no),
+    }
+    Ok(())
+}
+
+fn layers_cmd(path: &str) -> R {
+    let doc = open(path)?;
+    for l in pdf_core::docinfo::layers(&doc)? {
+        out!("{}  {:<3} {}{}", l.id, if l.on { "on" } else { "off" }, l.name, if l.locked { "  (locked)" } else { "" });
+    }
+    Ok(())
+}
+
+fn attachments_cmd(path: &str, dir: Option<&str>) -> R {
+    let doc = open(path)?;
+    for a in pdf_core::docinfo::attachments(&doc)? {
+        let size = a.data.as_ref().map_or_else(|e| format!("error: {e}"), |d| format!("{} bytes", d.len()));
+        out!("{:?}  file {:?}  {}  {size}", a.key, a.filename, a.mime.as_deref().unwrap_or("?"));
+        if let (Some(dir), Ok(data)) = (dir, &a.data) {
+            // Use only the last path component: a name from the file must
+            // not be able to write outside DIR.
+            let name = std::path::Path::new(&a.filename).file_name().map(|n| n.to_owned()).unwrap_or_else(|| "attachment".into());
+            std::fs::create_dir_all(dir)?;
+            let out = std::path::Path::new(dir).join(name);
+            std::fs::write(&out, data)?;
+            out!("    wrote {}", out.display());
+        }
+    }
+    Ok(())
+}
+
+fn page_of(doc: &Document, n: &str) -> Result<pdf_core::pages::Page, Box<dyn std::error::Error>> {
+    let i: usize = n.parse().map_err(|_| format!("page number expected, got {n}"))?;
+    if i == 0 {
+        return Err("pages are numbered from 1".into());
+    }
+    pdf_core::pages::page(doc, i - 1)?.ok_or_else(|| format!("no page {i}").into())
+}
+
+fn report(r: &pdf_core::interp::InterpReport) {
+    for w in &r.warnings {
+        out!("warning: {w}");
+    }
+}
+
+fn ops_cmd(path: &str, page: &str, trace: bool) -> R {
+    use pdf_core::content::Item;
+    use pdf_core::interp::{Interpreter, TraceDevice};
+    let doc = open(path)?;
+    let p = page_of(&doc, page)?;
+    if trace {
+        let mut it = Interpreter::new(&doc, TraceDevice::default());
+        it.run_page(&p)?;
+        for l in &it.device.lines {
+            out!("{l}");
+        }
+        report(&it.report);
+        return Ok(());
+    }
+    let data = pdf_core::interp::page_contents(&doc, &p.dict)?;
+    let (items, rep) = pdf_core::content::parse_content(&data);
+    let mut depth = 0usize;
+    for item in &items {
+        match item {
+            Item::Op(op) => {
+                if matches!(op.operator.as_str(), "Q" | "ET" | "EMC") {
+                    depth = depth.saturating_sub(1);
+                }
+                let args: Vec<String> = op.operands.iter().map(|o| o.to_string()).collect();
+                out!("{:>7}  {}{} {}", op.at, "  ".repeat(depth), args.join(" "), op.operator);
+                if matches!(op.operator.as_str(), "q" | "BT" | "BMC" | "BDC") {
+                    depth += 1;
+                }
+            }
+            Item::InlineImage(img) => out!("{:>7}  {}BI {} ID <{} bytes> EI", img.at, "  ".repeat(depth), Object::Dictionary(img.dict.clone()), img.data.len()),
+        }
+    }
+    for w in rep.warnings {
+        out!("warning: {w}");
+    }
+    Ok(())
+}
+
+struct PixelDevice {
+    dir: std::path::PathBuf,
+    n: usize,
+    lines: Vec<String>,
+}
+
+impl pdf_core::interp::Device for PixelDevice {
+    fn draw_image(&mut self, doc: &Document, img: &pdf_core::interp::ImageSource, res: &pdf_core::Dictionary, gs: &pdf_core::interp::GraphicsState) {
+        use pdf_core::interp::ImageSource;
+        self.n += 1;
+        let name = match img {
+            ImageSource::XObject { id: Some(id), .. } => format!("img{}-obj{}", self.n, id.num),
+            _ => format!("img{}-inline", self.n),
+        };
+        match pdf_core::raster::decode(doc, img, res, gs.fill.rgb()) {
+            Ok(px) => {
+                let out = self.dir.join(format!("{name}.png"));
+                match std::fs::write(&out, pdf_core::raster::to_png(&px)) {
+                    Ok(()) => self.lines.push(format!("{name}: {}x{}{} -> {}", px.width, px.height, if px.has_alpha() { " with alpha" } else { "" }, out.display())),
+                    Err(e) => self.lines.push(format!("{name}: {e}")),
+                }
+            }
+            Err(e) => self.lines.push(format!("{name}: not decoded: {e}")),
+        }
+    }
+}
+
+fn pixels_cmd(path: &str, page: &str, dir: &str) -> R {
+    let doc = open(path)?;
+    let p = page_of(&doc, page)?;
+    std::fs::create_dir_all(dir)?;
+    let mut it = pdf_core::interp::Interpreter::new(&doc, PixelDevice { dir: dir.into(), n: 0, lines: Vec::new() });
+    it.run_page(&p)?;
+    for l in &it.device.lines {
+        out!("{l}");
+    }
+    report(&it.report);
+    Ok(())
+}
+
+/// Fonts a page can use: its own and those of the forms it draws.
+fn fonts_cmd(path: &str, page: &str) -> R {
+    use pdf_core::fonts::Font;
+    use std::rc::Rc;
+    /// Fonts in the order they are first used, with glyph counts.
+    struct Collect(Vec<(Rc<Font>, usize)>);
+    impl pdf_core::interp::Device for Collect {
+        fn show_glyph(&mut self, g: &pdf_core::interp::ShownGlyph, _gs: &pdf_core::interp::GraphicsState) {
+            match self.0.iter_mut().find(|(f, _)| Rc::ptr_eq(f, &g.font)) {
+                Some(e) => e.1 += 1,
+                None => self.0.push((g.font.clone(), 1)),
+            }
+        }
+    }
+    let doc = open(path)?;
+    let p = page_of(&doc, page)?;
+    let mut it = pdf_core::interp::Interpreter::new(&doc, Collect(Vec::new()));
+    it.run_page(&p)?;
+    for (f, count) in &it.device.0 {
+        out!("{} ({:?}), {count} glyphs shown", if f.base_font.is_empty() { "(no BaseFont)" } else { &f.base_font }, f.kind);
+        if let Some(s) = f.standard {
+            out!("    standard 14 font: {s}");
+        }
+        out!("    embedded: {}", f.embedded.as_deref().unwrap_or("no"));
+        if let Some(m) = &f.cmap {
+            out!("    encoding CMap: {}", m.name.as_deref().unwrap_or("embedded"));
+        } else {
+            out!("    encoding: {}", f.encoding_source);
+        }
+        if let Some((r, o)) = &f.cid_system_info {
+            out!("    character collection: {r}-{o}");
+        }
+        out!("    ToUnicode: {}", if f.to_unicode.is_some() { "yes" } else { "no" });
+        for w in &f.warnings {
+            out!("    warning: {w}");
+        }
+    }
+    Ok(())
+}
+
+fn text_cmd(path: &str, page: Option<&str>) -> R {
+    use pdf_core::extract::{coverage, lines, TextDevice};
+    let doc = open(path)?;
+    let list = match page {
+        Some(n) => vec![page_of(&doc, n)?],
+        None => pdf_core::pages::pages(&doc)?.0,
+    };
+    let (mut tu, mut gn, mut none) = (0, 0, 0);
+    for (i, p) in list.iter().enumerate() {
+        let mut it = pdf_core::interp::Interpreter::new(&doc, TextDevice::default());
+        it.run_page(p)?;
+        if i > 0 {
+            out!("\u{c}");
+        }
+        for l in lines(&it.device.chars) {
+            out!("{l}");
+        }
+        let c = coverage(&it.device.chars);
+        (tu, gn, none) = (tu + c.0, gn + c.1, none + c.2);
+    }
+    eprintln!("characters: {tu} from ToUnicode, {gn} from glyph names, {none} unmapped");
+    Ok(())
+}
+
+fn paint_cmd(path: &str, page: &str) -> R {
+    let doc = open(path)?;
+    let p = page_of(&doc, page)?;
+    let mut it = pdf_core::interp::Interpreter::new(&doc, pdf_core::paint::Inventory::device(&doc));
+    it.run_page(&p)?;
+    for (what, n) in &it.device.inv.items {
+        out!("{n:>5}  {what}");
+    }
+    for g in &it.device.inv.groups {
+        out!("group  {g}");
+    }
+    report(&it.report);
+    Ok(())
+}
+
+fn annots_cmd(path: &str) -> R {
+    use pdf_core::annots::{annotations, flag_names};
+    let doc = open(path)?;
+    let (pages, _) = pdf_core::pages::pages(&doc)?;
+    let mut report = pdf_core::actions::ActionReport::default();
+    for (i, p) in pages.iter().enumerate() {
+        for a in annotations(&doc, p, &mut report)? {
+            let id = a.id.map(|r| r.to_string()).unwrap_or_else(|| "direct".into());
+            let r = a.rect;
+            out!("page {}  {id:>8}  {:<10} [{:.0} {:.0} {:.0} {:.0}]{}{}", i + 1, a.subtype, r.x0, r.y0, r.x1, r.y1,
+                if a.is_markup() { "  markup" } else { "" },
+                if a.flags != 0 { format!("  flags {}", flag_names(a.flags).join(",")) } else { String::new() });
+            if let Some(c) = &a.contents {
+                out!("        contents {c:?}{}", a.author.as_ref().map(|t| format!(" by {t:?}")).unwrap_or_default());
+            }
+            if let Some(r) = a.in_reply_to {
+                out!("        in reply to {r}");
+            }
+            if !a.quad_points.is_empty() {
+                out!("        {} quadrilateral(s)", a.quad_points.len() / 8);
+            }
+            match &a.appearance {
+                Some((Some(id), _)) => out!("        appearance {id}{}", a.state.as_ref().map(|s| format!(" (state /{s})")).unwrap_or_default()),
+                Some((None, _)) => out!("        appearance (direct)"),
+                None => out!("        no appearance stream"),
+            }
+            if let Some(d) = &a.dest {
+                out!("        destination {d}");
+            }
+            if let Some(act) = &a.action {
+                for x in act.flatten() {
+                    out!("        action {x}");
+                }
+            }
+        }
+    }
+    for w in report.warnings {
+        out!("warning: {w}");
+    }
+    Ok(())
+}
+
+fn actions_cmd(path: &str) -> R {
+    let doc = open(path)?;
+    let mut report = pdf_core::actions::ActionReport::default();
+    for t in pdf_core::actions::document_actions(&doc, &mut report)? {
+        out!("{}", t.at);
+        for x in t.action.flatten() {
+            out!("    {x}");
+        }
+    }
+    for w in report.warnings {
+        out!("warning: {w}");
+    }
+    Ok(())
+}
+
+fn form_cmd(path: &str) -> R {
+    let doc = open(path)?;
+    let Some(f) = pdf_core::forms::form(&doc)? else {
+        out!("no interactive form");
+        return Ok(());
+    };
+    out!("NeedAppearances {}  SigFlags {}{}", f.need_appearances, f.sig_flags, if f.has_xfa { "  (also has XFA, not read)" } else { "" });
+    for x in &f.fields {
+        out!("{:<16} {:<10} {}{}", x.name, format!("{:?}", x.kind), x.value, if x.flags != 0 { format!("  [{}]", x.flag_names().join(" ")) } else { String::new() });
+        if !x.options.is_empty() {
+            let o: Vec<String> = x.options.iter().map(|(e, d)| if e == d { e.clone() } else { format!("{e}={d}") }).collect();
+            out!("{:<16} options {}", "", o.join(", "));
+        }
+        for w in &x.widgets {
+            let r = w.rect;
+            out!("{:<16} widget [{:.0} {:.0} {:.0} {:.0}]{}{}", "", r.x0, r.y0, r.x1, r.y1,
+                w.state.as_ref().map(|s| format!(" /AS /{s}")).unwrap_or_default(),
+                if w.on_states.is_empty() { String::new() } else { format!(" on: {}", w.on_states.join(",")) });
+            if let Some(a) = &w.action {
+                for act in a.flatten() {
+                    out!("{:<16} action {act}", "");
+                }
+            }
+        }
+        for a in &x.actions {
+            for act in a.action.flatten() {
+                out!("{:<16} {}: {act}", "", a.at);
+            }
+        }
+    }
+    if !f.calculation_order.is_empty() {
+        out!("calculation order: {}", f.calculation_order.join(", "));
+    }
+    for w in &f.warnings {
+        out!("warning: {w}");
+    }
+    Ok(())
+}
+
+fn sigs_cmd(path: &str) -> R {
+    use pdf_core::sigs::Check;
+    let doc = open(path)?;
+    let reports = pdf_core::sigs::signatures(&doc)?;
+    if reports.is_empty() {
+        out!("no signatures");
+    }
+    for r in reports {
+        out!("{}  {}  {}", r.field, r.sub_filter, r.id.map(|i| i.to_string()).unwrap_or_default());
+        out!("    signer   {}  ({})", r.signer.clone().unwrap_or_else(|| "?".into()), r.key.clone().unwrap_or_default());
+        if let Some(t) = &r.time {
+            out!("    time     {t}");
+        }
+        if let Some(reason) = &r.reason {
+            out!("    reason   {reason}");
+        }
+        if let Some(p) = r.docmdp {
+            out!("    certification signature, DocMDP P = {p}");
+        }
+        for (what, c) in &r.checks {
+            let (mark, text) = match c {
+                Check::Pass(t) => ("ok  ", t),
+                Check::Fail(t) => ("FAIL", t),
+                Check::Unknown(t) => ("??  ", t),
+            };
+            out!("    {mark} {what}: {text}");
+        }
+        for c in &r.chain {
+            out!("    cert {c}");
+        }
+        for (n, what) in &r.later_objects {
+            out!("    changed later: object {n} ({what})");
+        }
+        out!("    => {}", if r.intact() { "intact: signed bytes unchanged and the signature verifies (trust not checked)" } else { "NOT INTACT" });
+    }
+    Ok(())
+}
+
+/// Run `exercise::everything` over each file, catching panics, and print
+/// one line per file. Exit status 1 if anything panicked.
+fn sweep_cmd(paths: &[String]) -> R {
+    use std::panic;
+    // Keep the default hook from printing a backtrace per panic; record the
+    // message and where it happened instead.
+    let last = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let hook_last = last.clone();
+    panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
+        let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+        *hook_last.lock().unwrap() = format!("{msg} at {at}");
+    }));
+    let budget = pdf_core::exercise::Budget::default();
+    let mut panics = 0;
+    for path in paths {
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) => {
+                out!("error   {path}: {e}");
+                continue;
+            }
+        };
+        let result = panic::catch_unwind(|| {
+            let t = std::time::Instant::now();
+            let doc = Document::from_source(Box::new(pdf_core::MemSource::new(bytes)));
+            doc.map(|d| (d.repaired.is_some(), pdf_core::exercise::everything(&d, &budget))).map_err(|e| (e.to_string(), t.elapsed()))
+        });
+        match result {
+            Ok(Ok((repaired, s))) => out!(
+                "ok      {:>8.1} ms  pages {:>4}  objects {:>6} ({} bad)  chars {:>7}  images {:>3}  annots {:>3}  fields {:>3}  sigs {}{}  {path}",
+                s.elapsed.as_secs_f64() * 1000.0, s.pages, s.objects, s.object_errors, s.chars, s.images, s.annotations, s.fields, s.signatures,
+                if repaired { "  repaired" } else { "" }
+            ),
+            Ok(Err((e, t))) => out!("no-open {:>8.1} ms  {e}  {path}", t.as_secs_f64() * 1000.0),
+            Err(_) => {
+                panics += 1;
+                out!("PANIC   {}  {path}", last.lock().unwrap());
+            }
+        }
+    }
+    let _ = panic::take_hook();
+    if panics > 0 {
+        return Err(format!("{panics} file(s) panicked").into());
+    }
+    Ok(())
+}
+
+/// Time the stages of reading a file: open (header and cross-reference
+/// table), every object, the page tree, the text of every page, and
+/// `exercise::everything`. Each stage is run RUNS times on a fresh
+/// Document and the median is printed, with the reads made from the source.
+fn bench_cmd(path: &str, rest: &[String]) -> R {
+    use std::time::Instant;
+    let mut runs = 5usize;
+    let mut cache = true;
+    let mut threads = 1usize;
+    let mut from_file = false;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--no-cache" => cache = false,
+            "--file" => from_file = true,
+            "--threads" => {
+                i += 1;
+                threads = rest.get(i).and_then(|t| t.parse().ok()).ok_or("--threads needs a number")?;
+            }
+            n => runs = n.parse().map_err(|_| format!("not a number: {n}"))?,
+        }
+        i += 1;
+    }
+    let bytes: std::sync::Arc<[u8]> = std::fs::read(path)?.into();
+    let fresh = || -> Result<(Document, pdf_core::Counters), Box<dyn std::error::Error>> {
+        let c = pdf_core::Counters::new(pdf_core::MemSource::new(bytes.clone()));
+        let mut d = if from_file { Document::open(path)? } else { Document::from_source(Box::new(c.clone()))? };
+        d.set_object_cache(cache);
+        Ok((d, c))
+    };
+    type Stage = fn(&Document, usize) -> usize;
+    let stages: [(&str, Stage); 5] = [
+        ("open", |_, _| 0),
+        ("every object", |d, _| d.xref.entries.keys().filter(|&&n| d.get(pdf_core::ObjRef::new(n, 0)).is_ok()).count()),
+        ("page tree", |d, _| pdf_core::pages::pages(d).map(|p| p.0.len()).unwrap_or(0)),
+        ("text of every page", |d, threads| text_all(d, threads)),
+        ("everything", |d, _| {
+            let b = pdf_core::exercise::Budget { max_pages: usize::MAX, max_objects: usize::MAX, decode_images: true };
+            pdf_core::exercise::everything(d, &b).chars
+        }),
+    ];
+    out!(
+        "{path}: {} bytes, median of {runs} runs, object cache {}, {threads} thread(s), read from {}",
+        bytes.len(),
+        if cache { "on" } else { "off" },
+        if from_file { "the file (reads not counted)" } else { "memory" }
+    );
+    out!("{:<20} {:>10} {:>10} {:>12} {:>10}", "stage", "ms", "reads", "bytes read", "result");
+    for (name, f) in stages {
+        let mut times = Vec::new();
+        let mut last = (0, 0, 0);
+        for _ in 0..runs {
+            let t = Instant::now();
+            let (d, c) = fresh()?;
+            let opened = t.elapsed();
+            let before = c.get();
+            let t = Instant::now();
+            let n = f(&d, threads);
+            let el = if name == "open" { opened } else { t.elapsed() };
+            let after = c.get();
+            last = if name == "open" { (before.0, before.1, 0) } else { (after.0 - before.0, after.1 - before.1, n) };
+            times.push(el.as_secs_f64() * 1000.0);
+        }
+        times.sort_by(f64::total_cmp);
+        out!("{:<20} {:>10.2} {:>10} {:>12} {:>10}", name, times[times.len() / 2], last.0, last.1, last.2);
+    }
+    Ok(())
+}
+
+/// Extract every page's text, on `threads` threads. A Document is not
+/// shared between threads (it uses RefCell for its caches); each thread
+/// opens its own over the same bytes, which MemSource shares through an
+/// Arc, and takes every n-th page.
+fn text_all(doc: &Document, threads: usize) -> usize {
+    let one = |d: &Document, pages: &[pdf_core::pages::Page], skip: usize, step: usize| -> usize {
+        pages
+            .iter()
+            .skip(skip)
+            .step_by(step)
+            .map(|p| {
+                let mut it = pdf_core::interp::Interpreter::new(d, pdf_core::extract::TextDevice::default());
+                let _ = it.run_page(p);
+                it.device.chars.len()
+            })
+            .sum()
+    };
+    let Ok((pages, _)) = pdf_core::pages::pages(doc) else { return 0 };
+    if threads <= 1 {
+        return one(doc, &pages, 0, 1);
+    }
+    let bytes: std::sync::Arc<[u8]> = doc.source().read_vec(0, doc.source().len() as usize).unwrap_or_default().into();
+    std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|t| {
+                let bytes = bytes.clone();
+                s.spawn(move || {
+                    let Ok(d) = Document::from_source(Box::new(pdf_core::MemSource::new(bytes))) else { return 0 };
+                    let Ok((pages, _)) = pdf_core::pages::pages(&d) else { return 0 };
+                    one(&d, &pages, t, threads)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap_or(0)).sum()
+    })
+}
+
+fn limits_cmd() -> R {
+    for l in pdf_core::limits::ALL {
+        out!("{:<20} {:>12}  {:<10} {}", l.name, l.value, l.module, l.what);
+    }
+    Ok(())
+}
+
+fn conform_cmd(path: &str, profile: Option<&str>) -> R {
+    use pdf_core::conformance::{check, claims, Outcome, Profile};
+    let doc = open(path)?;
+    let c = claims(&doc)?;
+    let show = |o: &Option<String>| o.clone().unwrap_or_else(|| "-".into());
+    out!("claims   PDF/A part {} conformance {} rev {};  PDF/UA part {} rev {}", show(&c.pdfa_part), show(&c.pdfa_conformance), show(&c.pdfa_rev), show(&c.pdfua_part), show(&c.pdfua_rev));
+    let profiles = match profile {
+        Some(p) => vec![Profile::from_name(p).ok_or_else(|| format!("unknown profile {p}"))?],
+        None => c.profiles(),
+    };
+    if profiles.is_empty() {
+        out!("no claim pdf-core can check (it checks PDF/A-2, PDF/A-4, PDF/UA-1 and PDF/UA-2)");
+    }
+    for p in profiles {
+        let r = check(&doc, p)?;
+        let failed = r.failed().count();
+        out!("{}: {} rules checked, {} failed", p.name(), r.findings.len(), failed);
+        for f in &r.findings {
+            let mark = if f.outcome == Outcome::Pass { "ok  " } else { "FAIL" };
+            out!("  {mark} {:<14} {}", f.rule, f.requirement);
+            for d in &f.detail {
+                out!("         {:<14} {d}", "");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(i) = args.iter().position(|a| a == "--password") {
+        if i + 1 >= args.len() {
+            return usage();
+        }
+        let pw = args.remove(i + 1);
+        args.remove(i);
+        let _ = PASSWORD.set(pw.into_bytes());
+    }
+    let result = match args.first().map(String::as_str) {
+        Some("info") if args.len() == 2 => info(&args[1]),
+        Some("xref") if args.len() == 2 => xref(&args[1]),
+        Some("images") if args.len() == 2 || args.len() == 3 => images(&args[1], args.get(2).map(String::as_str)),
+        Some("pages") if args.len() == 2 => pages_cmd(&args[1]),
+        Some("outline") if args.len() == 2 => outline_cmd(&args[1]),
+        Some("meta") if args.len() == 2 => meta_cmd(&args[1]),
+        Some("tags") if args.len() == 2 => tags_cmd(&args[1]),
+        Some("layers") if args.len() == 2 => layers_cmd(&args[1]),
+        Some("attachments") if args.len() == 2 || args.len() == 3 => attachments_cmd(&args[1], args.get(2).map(String::as_str)),
+        Some("ops") if args.len() == 3 => ops_cmd(&args[1], &args[2], false),
+        Some("ops") if args.len() == 4 && args[3] == "--trace" => ops_cmd(&args[1], &args[2], true),
+        Some("pixels") if args.len() == 4 => pixels_cmd(&args[1], &args[2], &args[3]),
+        Some("fonts") if args.len() == 3 => fonts_cmd(&args[1], &args[2]),
+        Some("text") if args.len() == 2 || args.len() == 3 => text_cmd(&args[1], args.get(2).map(String::as_str)),
+        Some("paint") if args.len() == 3 => paint_cmd(&args[1], &args[2]),
+        Some("annots") if args.len() == 2 => annots_cmd(&args[1]),
+        Some("actions") if args.len() == 2 => actions_cmd(&args[1]),
+        Some("form") if args.len() == 2 => form_cmd(&args[1]),
+        Some("sigs") if args.len() == 2 => sigs_cmd(&args[1]),
+        Some("sweep") if args.len() >= 2 => sweep_cmd(&args[1..]),
+        Some("limits") if args.len() == 1 => limits_cmd(),
+        Some("bench") if args.len() >= 2 => bench_cmd(&args[1], &args[2..]),
+        Some("conform") if args.len() == 2 || args.len() == 3 => conform_cmd(&args[1], args.get(2).map(String::as_str)),
+        Some("hex") if args.len() >= 2 => {
+            let (mut offset, mut count) = (0, 256);
+            let mut rest = args[2..].iter();
+            while let Some(flag) = rest.next() {
+                let value = rest.next().and_then(|v| parse_num(v));
+                match (flag.as_str(), value) {
+                    ("--offset", Some(v)) => offset = v,
+                    ("--count", Some(v)) => count = v,
+                    _ => return usage(),
+                }
+            }
+            hexdump(&args[1], offset, count)
+        }
+        Some("obj") if args.len() == 3 && args[2].starts_with('@') => match parse_num(&args[2][1..]) {
+            Some(off) => obj_at(&args[1], off),
+            None => return usage(),
+        },
+        Some("obj") if args.len() == 3 || args.len() == 4 => {
+            let num = parse_num(&args[2]).and_then(|n| u32::try_from(n).ok());
+            let generation = match args.get(3) {
+                Some(g) => parse_num(g).and_then(|g| u16::try_from(g).ok()),
+                None => Some(0),
+            };
+            match (num, generation) {
+                (Some(n), Some(g)) => obj_num(&args[1], n, g),
+                _ => return usage(),
+            }
+        }
+        _ => return usage(),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("pdfx: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

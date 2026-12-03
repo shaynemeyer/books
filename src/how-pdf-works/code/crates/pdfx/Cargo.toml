@@ -1,0 +1,10 @@
+[package]
+name = "pdfx"
+description = "Inspect PDF files byte by byte"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+pdf-core = { path = "../pdf-core" }

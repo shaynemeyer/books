@@ -1,0 +1,57 @@
+# Fuzz targets for pdf-core (Chapter 24). Run with cargo-fuzz:
+#   cargo +nightly fuzz run document
+# This is a separate workspace so the main workspace stays on stable Rust.
+[package]
+name = "pdf-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pdf-core = { path = "../crates/pdf-core" }
+
+[workspace]
+members = ["."]
+
+# num-bigint is slow without optimisation, as in the main workspace.
+[profile.dev.package.num-bigint]
+opt-level = 3
+
+[[bin]]
+name = "document"
+path = "fuzz_targets/document.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "objects"
+path = "fuzz_targets/objects.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "filters"
+path = "fuzz_targets/filters.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "content"
+path = "fuzz_targets/content.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cms"
+path = "fuzz_targets/cms.rs"
+test = false
+doc = false
+bench = false

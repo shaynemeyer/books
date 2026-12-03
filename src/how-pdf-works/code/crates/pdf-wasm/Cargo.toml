@@ -1,0 +1,14 @@
+[package]
+name = "pdf-wasm"
+description = "pdf-core as a WebAssembly module with a C-style interface (Chapter 25)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pdf-core = { path = "../pdf-core" }
