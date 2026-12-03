@@ -215,6 +215,16 @@ struct TestOpensslSigner {
     key_path: PathBuf,
 }
 
+fn openssl_bin() -> &'static str {
+    #[cfg(windows)]
+    {
+        if std::path::Path::new(r"C:\Program Files\Git\usr\bin\openssl.exe").exists() {
+            return r"C:\Program Files\Git\usr\bin\openssl.exe";
+        }
+    }
+    "openssl"
+}
+
 impl Signer for TestOpensslSigner {
     fn algorithm(&self) -> SignAlgorithm {
         self.alg
@@ -224,7 +234,7 @@ impl Signer for TestOpensslSigner {
     }
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
         use std::io::Write;
-        let mut child = Command::new("openssl")
+        let mut child = Command::new(openssl_bin())
             .args(["dgst", "-sha256", "-sign", self.key_path.to_str().unwrap()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -243,7 +253,7 @@ impl Signer for TestOpensslSigner {
 fn make_temp_cert(alg: SignAlgorithm, cn: &str, dir: &std::path::Path) -> TestOpensslSigner {
     let key_path = dir.join(format!("{cn}.key"));
     let cert_path = dir.join(format!("{cn}.pem"));
-    let mut cmd = Command::new("openssl");
+    let mut cmd = Command::new(openssl_bin());
     match alg {
         SignAlgorithm::RsaSha256 => {
             cmd.args([

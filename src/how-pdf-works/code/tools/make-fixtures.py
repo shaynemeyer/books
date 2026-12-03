@@ -54,7 +54,11 @@ def objstm():
 def objstm_startxref():
     # The same damage as damaged-startxref.pdf, in a file whose objects
     # mostly live in an object stream and whose trailer is an xref stream.
-    return replace_once(objstm(), b"startxref\n3666", b"startxref\n3000")
+    import re
+    data = objstm()
+    out, n = re.subn(rb"startxref\n\d+", b"startxref\n3000", data, count=1)
+    assert n == 1, "startxref not found in objstm()"
+    return out
 
 
 def objstm_truncated():
@@ -478,7 +482,7 @@ def chrome_tagged_pdf():
 <p>A <a href="https://pdfa.org/">link to the PDF Association</a>.</p>
 <h2 style="break-before:page">Second page</h2><p>More text.</p></body></html>"""
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        b = p.chromium.launch(args=["--no-sandbox"])
         page = b.new_page()
         page.set_content(html)
         data = page.pdf(tagged=True, outline=True, format="A4")

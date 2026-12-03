@@ -3,7 +3,7 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/claude/diagrams/out")
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "how-pdf-works/img")
 OUT.mkdir(parents=True, exist_ok=True)
 
 CSS = """
@@ -33,11 +33,11 @@ def step(n, title, body, cls=""):
             f'<div style="flex:none;width:24px;height:24px;border-radius:50%;background:#2f6fde;color:#fff;font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center">{n}</div>'
             f'<div><span class="b">{title}</span><br><span class="s">{body}</span></div></div>')
 
-exec(open('/home/claude/diagrams/part7_defs.py').read())
+exec(open(Path(__file__).resolve().parent / 'part7_defs.py').read())
 import os
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        b = await p.chromium.launch(args=["--no-sandbox"])
         pg = await b.new_page(device_scale_factor=2, viewport={"width": 720, "height": 900})
         for wid, body in D.items():
             await pg.set_content(f"<html><head><style>{CSS}</style></head><body><div id='d'>{body}</div></body></html>")

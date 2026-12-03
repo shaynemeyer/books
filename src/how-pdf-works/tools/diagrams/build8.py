@@ -12,7 +12,7 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/claude/diagrams/out")
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "how-pdf-works/img")
 OUT.mkdir(parents=True, exist_ok=True)
 REND = sys.argv[2] if len(sys.argv) > 2 else "/tmp/rend8"
 

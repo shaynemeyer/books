@@ -2,7 +2,7 @@ import asyncio
 from playwright.async_api import async_playwright
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(executable_path="/usr/bin/google-chrome",args=["--no-sandbox","--allow-file-access-from-files"])
+        b=await p.chromium.launch(args=["--no-sandbox","--allow-file-access-from-files"])
         pg=await b.new_page(viewport={"width":1280,"height":900})
         await pg.goto("file:///tmp/buildrepo/how-pdf-works/index.html"); await pg.wait_for_timeout(800)
         for i,id in enumerate(["123-the-page-tree","152-what-an-element-points-to"]):

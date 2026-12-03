@@ -288,7 +288,7 @@ body{font-family:'DejaVu Sans',sans-serif;margin:40px}
 <p>Greek: Ωμέγα. Chinese: 中文.</p>
 </body></html>"""
     with sync_playwright() as pw:
-        b = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        b = pw.chromium.launch(args=["--no-sandbox"])
         page = b.new_page()
         page.set_content(html)
         data = page.pdf(format="A4", print_background=True)

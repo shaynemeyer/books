@@ -1,4 +1,5 @@
-# Move this file to .github/workflows/ci.yml when the code gets its own repository.
+# Standalone CI template for when the code gets its own repository.
+# In the books monorepo, the active workflow is `.github/workflows/how-pdf-works-ci.yml`.
 name: ci
 on: [push, pull_request]
 
@@ -11,24 +12,37 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable
+      - name: Expose Git OpenSSL on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: echo "C:\Program Files\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: rustup update stable --no-self-update
       - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo run -p pdfx -- info crates/pdf-core/tests/fixtures/simple-2.0.pdf
 
-  # Chapter 25: pdf-core must keep building for WebAssembly.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.85.0 --profile minimal --no-self-update
+      - run: cargo +1.85.0 test --workspace
+
+  # Chapter 25: pdf-core must keep building and running in WebAssembly.
   wasm:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable && rustup target add wasm32-unknown-unknown
+      - run: rustup update stable --no-self-update && rustup target add wasm32-unknown-unknown
       - run: cargo build -p pdf-wasm --release --target wasm32-unknown-unknown
+      - run: node tools/wasm/run-node.mjs target/wasm32-unknown-unknown/release/pdf_wasm.wasm crates/pdf-core/tests/fixtures/simple-2.0.pdf
 
-  # Chapter 24: build the fuzz targets and run each briefly (not yet run in CI).
+  # Chapter 24: build the fuzz targets and run each briefly.
   fuzz:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install nightly && cargo install cargo-fuzz
+      - run: rustup toolchain install nightly --no-self-update && cargo install cargo-fuzz
       - run: pip install pypdf && python3 tools/make-seeds.py
       - run: |
           cd fuzz

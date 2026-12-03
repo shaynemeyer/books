@@ -3,7 +3,7 @@ import asyncio, sys
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/claude/diagrams/out")
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "how-pdf-works/img")
 OUT.mkdir(parents=True, exist_ok=True)
 
 CSS = """
@@ -225,7 +225,7 @@ D["d4e81b37-6a5f"] = """<h1>Three checks on every change</h1>
 
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+        b = await p.chromium.launch(args=["--no-sandbox"])
         pg = await b.new_page(device_scale_factor=2, viewport={"width": 720, "height": 900})
         for wid, body in D.items():
             await pg.set_content(f"<html><head><style>{CSS}</style></head><body><div id='d'>{body}</div></body></html>")

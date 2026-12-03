@@ -16,7 +16,7 @@ State at the end of Volume 1 (December 3, 2026). All 9 Parts and 33 chapters of 
 | Test files and their generators | `code/crates/pdf-core/tests/fixtures/`, `code/tools/make-fixtures.py`, `part6_fixtures.py`, `part7_fixtures.py`, `part8_fixtures.py` |
 | Fuzz targets (Chapter 24) | `code/fuzz/` (own workspace; seeds from `code/tools/make-seeds.py`, dictionary `fuzz/pdf.dict`) |
 | Part VIII tools | `code/tools/differential.py` (pdfx vs qpdf vs pdfinfo), `check-rule-ids.py` (rule numbers vs veraPDF profiles), `tools/wasm/` (Node and Chrome runners) |
-| CI workflow (not installed yet) | `code/ci.yml`; belongs in `.github/workflows/` |
+| CI workflow (installed) | `.github/workflows/how-pdf-works-ci.yml` (standalone copy in `code/ci.yml`) |
 
 Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-By, Claude-Session) to commits. Do not commit or push.
 
@@ -59,8 +59,8 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 ## Diagrams
 
-- `tools/diagrams/buildN.py` renders Part N's figures from `partN_defs.py` with Playwright and Chrome, 1344 px wide at 2x. Run `python3 buildN.py <outdir>`.
-- The scripts were written for the cloud workspace: `buildN.py` execs `/home/claude/diagrams/partN_defs.py` and calls `/usr/bin/google-chrome`, and `part6_defs.py` and `part7_defs.py` embed Poppler renderings from `/tmp/rend/` (made with `pdftoppm -r 110 -png <fixture> /tmp/rend/<prefix>`). Adjust these paths when reusing them.
+- `tools/diagrams/buildN.py` renders Part N's figures from `partN_defs.py` (1344 px wide at 2x). Run `python3 buildN.py <outdir>`. `build9a.py` and `build9b.py` support both Playwright and headless Chrome fallback.
+- `part6_defs.py` and `part7_defs.py` embed Poppler renderings from `/tmp/rend/` (made with `pdftoppm -r 110 -png <fixture> /tmp/rend/<prefix>`).
 - Shared CSS classes: `box`, `acc` (blue), `green`, `warm` (orange), `grey`, `b`, `s`, `mono`, `row`, `col`, `lbl`, `arrow`, `c`; helpers `fb()`, `step()`, `img()`.
 - `screenshot.py` screenshots sections of a built copy of the site to check figures in place.
 
@@ -80,8 +80,9 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 ## Open items
 
-- Install the CI workflow (now with wasm and fuzz jobs) and get Windows, macOS and Rust 1.85 runs.
-- Run veraPDF on `conform.pdf` and `conform-broken.pdf` and compare with `pdfx conform` (veraPDF could not be downloaded in the cloud workspace).
+- CI workflow is installed in `.github/workflows/how-pdf-works-ci.yml` (Ubuntu/macOS/Windows matrix, Rust 1.85 MSRV check, Clippy, and `pdf-wasm` + Node test); first cross-platform run will trigger on push.
+- `pdf-wasm` (`wasm32-unknown-unknown`, 701 KB release binary) built and tested in Node on macOS (`pages 1, 5.7 ms`).
+- Run veraPDF on `conform.pdf` and `conform-broken.pdf` and compare with `pdfx conform` (requires a JDK + veraPDF install; not installed on this Mac yet).
 - Check cargo-fuzz on Windows (its README says no; the Rust Fuzz Book has a Windows page).
 - `issue15893_reduced.pdf` (pdf.js): RC4, damaged; pdf-core rejects the empty password. Not investigated.
 - Repair could skip a stray token inside a dictionary, as Poppler does for issue22011 page 40 (careful: Corkami-style parser differentials).

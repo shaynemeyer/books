@@ -4,6 +4,8 @@ Technical books, free to read in the browser, hosted on GitHub Pages.
 
 | Book | Folder |
 | --- | --- |
+| How PDF Works: Reading and Writing the PDF Format in Rust | [`how-pdf-works/`](how-pdf-works/) |
+| Cloudflare for AWS People | [`cloudflare-for-aws-people/`](cloudflare-for-aws-people/) |
 | Get to Know Linux: Kernel, Runtime and Security for App Developers | [`get-to-know-linux/`](get-to-know-linux/) |
 | How Windows Works: Kernel, Runtime and Security for App Developers | [`how-windows-works/`](how-windows-works/) |
 | iOS Internals: Kernel, Runtime and Security for App Developers | [`ios-internals/`](ios-internals/) |
@@ -67,6 +69,7 @@ In the GitHub repo: Settings → Pages → Build and deployment → Source: **De
 
 ## License
 
-- Book content (`src/`, the generated book pages and `<slug>/img/`): [CC BY 4.0](LICENSE-content)
-- Code (`tools/`, `assets/*.css`, `assets/*.js`): [MIT](LICENSE)
+- Book content (`src/*/export.html`, `src/*/book.json`, the generated book pages and `<slug>/img/`): [CC BY 4.0](LICENSE-content)
+- Code (`tools/`, `assets/*.css`, `assets/*.js`, `src/how-pdf-works/code/`): [MIT](LICENSE)
 - Fonts in `assets/fonts/`: SIL Open Font License, see the licence files there
+- Test fixtures in `src/how-pdf-works/code/crates/pdf-core/tests/fixtures/`: see [its README](src/how-pdf-works/code/crates/pdf-core/tests/fixtures/README.md)
