@@ -38,6 +38,7 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 ## Rules for writing
 
+- **Use US English everywhere**: book prose, headings, diagram labels, code identifiers, and comments (`color`, `serializing`, `behavior`, `defense`, `license`, `normalized`, `gray`, `center`, `labeled`). Only keep `.grey` / `.licence` where they are existing CSS class names.
 - Every claim cites a source that was opened and read. If it cannot be verified, say so or leave it out. Label the library's own choices (limits, heuristics) as such.
 - Main sources: the hellowac transcription of ISO 32000-1 (`https://hellowac.github.io/pdf-std-zh-cn/iso32000/c<clause>/s<section>`, annexes as `a1`...), and the PDF 2.0 errata (`https://pdf-issues.pdfa.org/32000-2-2020/clauseNN.html`; source repo `pdf-association/pdf-issues`, files `docs/32000-2-2020/clauseNN.md`). The Arlington model (`pdf-association/arlington-pdf-model`) for table numbers.
 - Check behavior against second opinions and say which: qpdf 11.9.0, Poppler 24.02.0 (pdfinfo, pdfimages, pdftotext, pdftoppm, pdfsig), pypdf 6.17.0, pyHanko 0.38.2, OpenSSL 3.0.13, Chrome for Testing 158 through Playwright 1.63.0.
