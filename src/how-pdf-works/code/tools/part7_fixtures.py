@@ -62,14 +62,14 @@ def form_pdf(write_pdf):
     p = Pdf()
     helv = b"/Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
     zadb = b"/ZaDb << /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>"
-    fields = ["name", "email", "comments", "agree", "colour", "country", "toppings", "submit", "reset", "total", "sig"]
+    fields = ["name", "email", "comments", "agree", "color", "country", "toppings", "submit", "reset", "total", "sig"]
     p.add("catalog", b"<< /Type /Catalog /Pages " + p.ref("pages") + b" /AcroForm << /Fields [" + b" ".join(p.ref(f) for f in fields)
           + b"] /DA (/Helv 0 Tf 0 g) /DR << /Font << " + helv + b" " + zadb + b" >> >> /CO [" + p.ref("total") + b"] /SigFlags 1 >> >>")
     widgets = ["first", "last", "email", "comments", "agree", "red", "green", "blue", "country", "toppings", "submit", "reset", "total", "sig"]
     p.add("pages", b"<< /Type /Pages /Kids [" + p.ref("page") + b"] /Count 1 >>")
     p.add("page", b"<< /Type /Page /Parent " + p.ref("pages") + b" /MediaBox [0 0 612 792] /Contents " + p.ref("content")
           + b" /Resources << /Font << " + helv + b" >> >> /Annots [" + b" ".join(p.ref(w) for w in widgets) + b"] >>")
-    labels = [(720, "First name"), (690, "Last name"), (660, "Email"), (630, "Comments"), (560, "I agree"), (530, "Colour"), (500, "Country"), (470, "Toppings"), (380, "Total"), (330, "Signature")]
+    labels = [(720, "First name"), (690, "Last name"), (660, "Email"), (630, "Comments"), (560, "I agree"), (530, "Color"), (500, "Country"), (470, "Toppings"), (380, "Total"), (330, "Signature")]
     p.add("content", _stream(b"", b"".join(b"BT /Helv 10 Tf 72 %d Td (%s) Tj ET\n" % (y, t.encode()) for y, t in labels)))
     W = lambda rect, parent, extra=b"": b"<< /Type /Annot /Subtype /Widget /Rect [%s] /P " % rect + p.ref("page") + (b" /Parent " + p.ref(parent) if parent else b"") + b" /F 4 " + extra + b" >>"
     # A non-terminal field "name" with two text kids: name.first, name.last.
@@ -83,10 +83,10 @@ def form_pdf(write_pdf):
     p.add("ap_check", _stream(b"/Type /XObject /Subtype /Form /BBox [0 0 14 14] /Resources << /Font << " + zadb + b" >> >>", b"BT /ZaDb 12 Tf 1 2 Td (4) Tj ET"))
     p.add("ap_off", _stream(b"/Type /XObject /Subtype /Form /BBox [0 0 14 14]", b""))
     # A radio group: the field owns three widgets; /V names the on one.
-    p.add("colour", b"<< /T (colour) /FT /Btn /Ff 49152 /V /green /Kids [" + p.ref("red") + b" " + p.ref("green") + b" " + p.ref("blue") + b"] >>")
+    p.add("color", b"<< /T (color) /FT /Btn /Ff 49152 /V /green /Kids [" + p.ref("red") + b" " + p.ref("green") + b" " + p.ref("blue") + b"] >>")
     for i, c in enumerate(["red", "green", "blue"]):
         state = b"/" + c.encode() if c == "green" else b"/Off"
-        p.add(c, W(b"%d 525 %d 539" % (180 + 40 * i, 194 + 40 * i), "colour", b"/AS " + state + b" /AP << /N << /" + c.encode() + b" " + p.ref("ap_dot") + b" /Off " + p.ref("ap_off") + b" >> >>"))
+        p.add(c, W(b"%d 525 %d 539" % (180 + 40 * i, 194 + 40 * i), "color", b"/AS " + state + b" /AP << /N << /" + c.encode() + b" " + p.ref("ap_dot") + b" /Off " + p.ref("ap_off") + b" >> >>"))
     p.add("ap_dot", _stream(b"/Type /XObject /Subtype /Form /BBox [0 0 14 14]", b"0 g 7 7 m 11 7 l 11 11 7 11 7 11 c 3 11 3 7 3 7 c 3 3 7 3 7 3 c 11 3 11 7 11 7 c f"))
     p.add("country", W(b"180 495 400 511", None, b"/T (country) /FT /Ch /Ff 131072 /Opt [[(NZ) (New Zealand)] [(UK) (United Kingdom)] [(US) (United States)]] /V (UK)"))
     p.add("toppings", W(b"180 420 400 480", None, b"/T (toppings) /FT /Ch /Ff 2097152 /Opt [(Cheese) (Olives) (Basil)] /V [(Cheese) (Basil)] /I [0 2]"))

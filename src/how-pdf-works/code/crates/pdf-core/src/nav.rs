@@ -157,7 +157,7 @@ fn level(doc: &Document, mut next: Option<ObjRef>, depth: usize, seen: &mut Hash
 // ----------------------------------------------------------- page labels
 
 /// The label of every page, from the /PageLabels number tree. Pages before
-/// the first range (a damaged tree) are labelled with their number.
+/// the first range (a damaged tree) are labeled with their number.
 pub fn page_labels(doc: &Document, page_count: usize) -> Result<Vec<String>, DocError> {
     let catalog = doc.catalog()?;
     let Some(tree) = catalog.get("PageLabels").cloned() else {

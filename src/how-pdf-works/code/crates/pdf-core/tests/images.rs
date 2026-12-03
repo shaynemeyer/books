@@ -13,7 +13,7 @@ fn image(file: &str, num: u32) -> ImageInfo {
 }
 
 #[test]
-fn jpeg_with_a_calibrated_colour_space() {
+fn jpeg_with_a_calibrated_color_space() {
     let info = image("image-bpc-2.0.pdf", 6);
     assert_eq!(info.codec, Codec::Jpeg);
     assert_eq!((info.width, info.height, info.components), (72, 72, Some(3)));

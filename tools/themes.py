@@ -1,12 +1,12 @@
 """Per-book look and feel, read from the "theme" block in each book.json.
 
-A theme sets the cover colours, the display typeface, the link colour and the
+A theme sets the cover colors, the display typeface, the link color and the
 architecture stack drawn on the book's library cover. Colour pairs were chosen
 to pass WCAG AA (4.5:1 for text). Books without a theme keep the default indigo.
 """
 import html
 
-# Dark-mode page colours shared by every themed book; only the accent changes.
+# Dark-mode page colors shared by every themed book; only the accent changes.
 DARK = {"--paper": "#111315", "--page": "#181A1D", "--ink": "#E6E7EA", "--graphite": "#A7ACB4",
         "--rule": "#2B2F35", "--hover": "#23262B", "--code-bg": "#22252A", "--code-ink": "#E2E4E8",
         "--zebra": "#1C1F23", "--muted-num": "#7F858E", "--heading": "#EDEEF0"}
@@ -21,7 +21,7 @@ FONTS = {
 
 
 def _mix(a, b, t):
-    """Blend colour a into colour b; t is the share of a."""
+    """Blend color a into color b; t is the share of a."""
     ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
     cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join("%02X" % round(x * t + y * (1 - t)) for x, y in zip(ca, cb))
@@ -47,7 +47,7 @@ def cover_vars(theme):
 
 
 def book_style(theme):
-    """A <style> block for a book page: cover colours, type, links, and dark mode."""
+    """A <style> block for a book page: cover colors, type, links, and dark mode."""
     if not theme:
         return ""
     link, link_dark, deep = theme["link"], theme["link_dark"], theme["deep"]

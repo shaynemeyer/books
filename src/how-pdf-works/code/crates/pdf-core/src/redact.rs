@@ -59,9 +59,9 @@ impl From<WriteError> for RedactError {
 pub struct Redaction {
     pub page_index: usize,
     pub rect: Rect,
-    /// Fill colour of the replacement box (default black `[0.0, 0.0, 0.0]`).
+    /// Fill color of the replacement box (default black `[0.0, 0.0, 0.0]`).
     pub fill_rgb: [f64; 3],
-    /// Optional white label centred inside the redaction box (e.g. `"REDACTED"`).
+    /// Optional white label centered inside the redaction box (e.g. `"REDACTED"`).
     pub label: Option<String>,
 }
 
@@ -675,7 +675,7 @@ fn redact_single_page(
     }
     kept.append(&mut path_buf);
 
-    // Serialise clean surviving stream + append opaque redaction rectangles.
+    // Serialize clean surviving stream + append opaque redaction rectangles.
     let mut out_stream = Vec::new();
     for item in &kept {
         write_item(item, &mut out_stream)?;

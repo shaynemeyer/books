@@ -18,13 +18,13 @@ def img(path, crop=None, width=628):
     im.save(buf, "PNG")
     return f'<img style="width:{width}px;border:1px solid #cfd3d9;border-radius:6px;display:block" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
-def bars(rows, unit, maxv, colour="#2f6fde", label_w=150, note_w=150):
-    """rows: (label, value, note, colour or None)."""
+def bars(rows, unit, maxv, color="#2f6fde", label_w=150, note_w=150):
+    """rows: (label, value, note, color or None)."""
     out = ""
     for lbl, v, note, c in rows:
         w = max(2, round(210 * v / maxv))
         out += (f'<div class="row" style="gap:8px;align-items:center;margin:3px 0"><div class="s" style="flex:none;width:{label_w}px;text-align:right">{lbl}</div>'
-                f'<div style="flex:none;width:{w}px;height:16px;border-radius:3px;background:{c or colour}"></div>'
+                f'<div style="flex:none;width:{w}px;height:16px;border-radius:3px;background:{c or color}"></div>'
                 f'<div class="mono s" style="flex:1;white-space:nowrap;font-size:11px">{note}</div></div>')
     return out
 
@@ -39,7 +39,7 @@ def table(head, rows, widths=None):
     return f'<table style="border-collapse:collapse;width:100%">{"<tr>" + th + "</tr>"}{tr}</table>'
 
 # ============================================================ Chapter 24
-D["652767e2-790f"] = """<h1>What a hostile file can do, and the defence against each</h1>
+D["652767e2-790f"] = """<h1>What a hostile file can do, and the defense against each</h1>
 <div class="col" style="gap:8px">""" + "".join(
     f'<div class="row" style="gap:8px">{fb(t, s, c, "flex:1")}{RIGHT}{fb(dt, ds, "green", "flex:1.15")}</div>' for t, s, c, dt, ds in [
         ("A panic", "an index past the end, unwrap on None, a string sliced inside a character", "warm", "Return errors; find panics first", "fuzzing and mutation tests; catch_unwind only in test tools, never as error handling"),
@@ -56,7 +56,7 @@ limits = [
     ("pages, trees, nav", [("PAGE_TREE_DEPTH", "64"), ("TREE_DEPTH", "64"), ("OUTLINE_DEPTH", "64")]),
     ("docinfo, xmp", [("STRUCTURE_DEPTH", "256"), ("XMP_DEPTH", "64"), ("XMP_NODES", "100,000")]),
     ("forms, actions", [("FIELD_DEPTH", "32"), ("ACTIONS", "1,000")]),
-    ("colour, functions", [("COLOUR_SPACE_DEPTH", "6"), ("FUNCTION_DEPTH", "8")]),
+    ("color, functions", [("COLOR_SPACE_DEPTH", "6"), ("FUNCTION_DEPTH", "8")]),
     ("interp", [("SAVE_DEPTH", "256"), ("CONTENT_NESTING", "32"), ("OPERATORS", "10,000,000")]),
 ]
 D["4e36cd94-4ac7"] = """<h1>Every limit in pdf-core, by module (src/limits.rs)</h1>
@@ -71,7 +71,7 @@ D["79cf657a-256b"] = """<h1>The libFuzzer loop</h1>
  <div class="col" style="flex:1;gap:6px">""" + fb("Crash, timeout, or out of memory", "a panic; longer than -timeout; more than -rss_limit_mb", "warm") + DOWN + fb("Write the input to disk", "fuzz/artifacts/&lt;target&gt;/crash-&lt;sha1&gt;, timeout-…, oom-…", "warm mono") + DOWN + fb("Keep it as a test", "tests/fixtures/fuzz/, replayed by cargo test", "green") + """</div>
 </div>"""
 
-layers = ["lexer, parser", "xref, repair, document", "filters, predictors", "content interpreter", "fonts, text", "images, colour", "annots, forms, actions", "structure, XMP, nav", "CMS, X.509"]
+layers = ["lexer, parser", "xref, repair, document", "filters, predictors", "content interpreter", "fonts, text", "images, color", "annots, forms, actions", "structure, XMP, nav", "CMS, X.509"]
 reach = {"document": [1, 1, 1, 1, 1, 1, 1, 1, 1], "objects": [1, 0, 0, 0, 0, 0, 0, 0, 0], "filters": [0, 0, 1, 0, 0, 0, 0, 0, 0], "content": [1, 0, 0, 1, 1, 1, 0, 0, 0], "cms": [0, 0, 0, 0, 0, 0, 0, 0, 1]}
 D["d818ee9e-69ba"] = """<h1>Five fuzz targets, and the layers each one reaches</h1>
 <table style="border-collapse:collapse;width:100%"><tr><th></th>""" + "".join(f'<th class="mono" style="font-size:12px;padding:4px 6px">{t}</th>' for t in reach) + "</tr>" + "".join(
@@ -154,7 +154,7 @@ D["c4aa8fc5-2672"] = """<h1>One Document per thread, over one shared buffer</h1>
 <div class="s">On a 2-core machine. Each thread opens the file and fills its own caches, so two threads are not twice as fast.</div>"""
 
 D["96e9d6e5-0cf4"] = """<h1>Three ways to read a file, on book.pdf</h1>
-<div class="row" style="gap:10px;align-items:stretch">""" + fb("MemSource", "the whole file in memory, shared through an Arc. Open 5.1 ms; text 550 ms.", "acc", "flex:1") + fb("FileSource", "a positioned read from the open file whenever the parser asks. Open 8.3 ms; text 561 ms.", "acc", "flex:1") + fb("Memory map (memmap2)", "the file looks like a slice. Not adopted: if the file changes while mapped, using the map is undefined behaviour.", "warm", "flex:1") + """</div>
+<div class="row" style="gap:10px;align-items:stretch">""" + fb("MemSource", "the whole file in memory, shared through an Arc. Open 5.1 ms; text 550 ms.", "acc", "flex:1") + fb("FileSource", "a positioned read from the open file whenever the parser asks. Open 8.3 ms; text 561 ms.", "acc", "flex:1") + fb("Memory map (memmap2)", "the file looks like a slice. Not adopted: if the file changes while mapped, using the map is undefined behavior.", "warm", "flex:1") + """</div>
 <div class="box grey s" style="margin-top:10px">After the first read, the operating system's file cache holds the file anyway, so reading from it costs a system call per read: 2 per cent here. An editor's file is the one most likely to change underneath it.</div>"""
 
 D["5246c3bf-16dd"] = """<h1>pdf-core as a WebAssembly module</h1>
@@ -211,7 +211,7 @@ D["68d881de-abf4"] = """<h1>conform.pdf, as Poppler draws it, and its structure 
 <div class="row" style="gap:12px;align-items:flex-start">
  <div style="flex:none">""" + img(f"{REND}/conform-1.png", (0, 0, 910, 600), 330) + """</div>
  <div class="col" style="flex:1;gap:5px">""" + fb("Document", "", "grey") + '<div style="margin-left:18px" class="col">' + fb("H1 · MCID 0", "“Conformance”", "acc") + fb("P · MCID 1", "the paragraph", "acc") + fb("Figure · MCID 2", "/Alt (A blue square)", "acc") + fb("Link · MCID 3 + OBJR", "the text and the link annotation, /Contents set", "acc") + """</div>
-  """ + fb("Artifact", "the grey bar: marked, not tagged", "grey") + fb("Also", "PDF 2.0 header, /ID, no Info; XMP with dc:title, pdfaid 4/2020, pdfuaid 2/2024; sRGB output intent; DejaVu Sans subset with ToUnicode; /Lang, /DisplayDocTitle, /Tabs /S", "green") + """</div>
+  """ + fb("Artifact", "the gray bar: marked, not tagged", "grey") + fb("Also", "PDF 2.0 header, /ID, no Info; XMP with dc:title, pdfaid 4/2020, pdfuaid 2/2024; sRGB output intent; DejaVu Sans subset with ToUnicode; /Lang, /DisplayDocTitle, /Tabs /S", "green") + """</div>
 </div>"""
 
 faults = [("no /ID", "6.1.3-1", ""), ("an Info dictionary", "6.1.3-4, 6.1.3-5", ""), ("Helvetica, not embedded", "6.2.10.4.1-1", "8.4.5.5.1-1"), ("that text not tagged", "", "8.2.2-1"),

@@ -75,7 +75,7 @@ impl Device for Sink {
     }
     fn shade(&mut self, doc: &Document, shading: &crate::object::Object, _gs: &GraphicsState) {
         if let Ok(s) = crate::paint::Shading::load(doc, shading) {
-            let _ = s.colour_at(0.5, 0.5);
+            let _ = s.color_at(0.5, 0.5);
         }
     }
 }

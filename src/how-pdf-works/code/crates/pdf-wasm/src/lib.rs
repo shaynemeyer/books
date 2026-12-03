@@ -66,7 +66,7 @@ pub fn text_of(bytes: Vec<u8>) -> Result<(usize, String), String> {
 /// Open the PDF at `ptr` and extract its text into the result buffer.
 ///
 /// # Safety
-/// `ptr` must point to `len` initialised bytes written by the host.
+/// `ptr` must point to `len` initialized bytes written by the host.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn pdf_extract_text(ptr: *const u8, len: usize) -> i32 {
     let bytes = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();

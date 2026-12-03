@@ -6,10 +6,10 @@
 //! Chapters 6 to 8: cross-reference data, documents and repair.
 //! Chapters 9 to 11: filters, image codecs and encryption.
 //! Chapters 12 to 16: the document level.
-//! Chapters 17 to 20: content streams, colour, images, fonts and text.
+//! Chapters 17 to 20: content streams, color, images, fonts and text.
 //! Chapters 21 to 23: annotations, actions, forms and signatures.
 //! Chapters 24 to 26: hardening, performance and conformance checks.
-//! Chapters 27 to 29: serialising, incremental saves and page operations.
+//! Chapters 27 to 29: serializing, incremental saves and page operations.
 //! Chapters 30 to 33: fonts for writing, annotations, forms, appearances, signing and redaction.
 
 pub mod actions;
@@ -18,7 +18,7 @@ pub mod annots;
 pub mod appearance;
 pub mod cmap;
 pub mod cms;
-pub mod colour;
+pub mod color;
 pub mod conformance;
 pub mod content;
 pub mod encodings;

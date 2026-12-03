@@ -88,15 +88,15 @@ fn form_fields_match_qpdf() {
     let doc = open("form.pdf");
     let f = form(&doc).unwrap().unwrap();
     let names: Vec<&str> = f.fields.iter().map(|x| x.name.as_str()).collect();
-    assert_eq!(names, ["name.first", "name.last", "email", "comments", "agree", "colour", "country", "toppings", "submit", "reset", "total", "sig"]);
+    assert_eq!(names, ["name.first", "name.last", "email", "comments", "agree", "color", "country", "toppings", "submit", "reset", "total", "sig"]);
     let field = |n: &str| f.fields.iter().find(|x| x.name == n).unwrap();
     assert_eq!(field("name.first").value, Value::Text("Ada".into()));
     assert_eq!(field("name.first").kind, FieldKind::Text); // /FT inherited from "name"
     assert_eq!(field("name.last").flag_names(), ["Required"]);
     assert_eq!(field("comments").flag_names(), ["Multiline"]);
     assert_eq!(field("agree").value, Value::Name("Yes".into()));
-    let colour = field("colour");
-    assert_eq!((colour.kind.clone(), colour.value.clone(), colour.widgets.len()), (FieldKind::Radio, Value::Name("green".into()), 3));
+    let color = field("color");
+    assert_eq!((color.kind.clone(), color.value.clone(), color.widgets.len()), (FieldKind::Radio, Value::Name("green".into()), 3));
     assert_eq!(field("country").options[1], ("UK".into(), "United Kingdom".into()));
     assert_eq!(field("toppings").value, Value::List(vec!["Cheese".into(), "Basil".into()]));
     assert_eq!(field("toppings").selected, vec![0, 2]);

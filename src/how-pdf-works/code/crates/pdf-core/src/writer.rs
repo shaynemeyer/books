@@ -1,4 +1,4 @@
-//! Chapters 27 and 28: serialising PDF objects, writing a complete file
+//! Chapters 27 and 28: serializing PDF objects, writing a complete file
 //! (classic cross-reference tables, cross-reference streams and object
 //! streams), and appending incremental saves.
 
@@ -19,7 +19,7 @@ use std::io::{self, Write};
 pub const OBJSTM_MAX_OBJECTS: usize = 100;
 
 /// Four high-bit bytes placed on the comment line after `%PDF-X.Y` so tools
-/// recognise the file as binary (ISO 32000-2 §7.5.2).
+/// recognize the file as binary (ISO 32000-2 §7.5.2).
 const BINARY_MARKER: &[u8] = b"%\xE2\xE3\xCF\xD3\n";
 
 #[derive(Debug)]
@@ -160,9 +160,9 @@ impl<W: Write> Write for CountingWriter<W> {
     }
 }
 
-// --------------------------------------------------- binary-safe serialiser
+// --------------------------------------------------- binary-safe serializer
 
-/// Serialise any PDF object to `out` in valid PDF syntax.
+/// Serialize any PDF object to `out` in valid PDF syntax.
 ///
 /// Unlike `Object::fmt`, this writes exact binary stream bytes and guarantees
 /// that every stream dictionary has a direct integer `/Length` matching its
@@ -1090,7 +1090,7 @@ pub fn add_page(
 }
 
 /// Build the Chapter 27 demonstration PDF 2.0 document from scratch: one US
-/// Letter page with a framed header, a colour swatch, and Helvetica text.
+/// Letter page with a framed header, a color swatch, and Helvetica text.
 pub fn build_sample_document() -> Result<Document, DocError> {
     let mut doc = Document::new("2.0");
     let f1 = add_standard_font(&mut doc, "Helvetica-Bold");
@@ -1114,7 +1114,7 @@ pub fn build_sample_document() -> Result<Document, DocError> {
         .set_fill_rgb(0.118, 0.106, 0.094)
         .text("F1", 22.0, 72.0, 706.0, "Built from Scratch with pdf-core")
         .set_fill_rgb(0.35, 0.31, 0.28)
-        .text("F2", 12.0, 72.0, 680.0, "Chapter 27: serialising objects, cross-reference streams and object streams.")
+        .text("F2", 12.0, 72.0, 680.0, "Chapter 27: serializing objects, cross-reference streams and object streams.")
         .set_fill_rgb(0.118, 0.106, 0.094)
         .text("F2", 11.0, 72.0, 624.0, "Every byte in this PDF 2.0 file was emitted by pdf_core::writer:")
         .text("F3", 10.5, 88.0, 600.0, "1. %PDF-2.0 header and 4-byte binary marker")

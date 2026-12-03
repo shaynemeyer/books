@@ -16,7 +16,7 @@ endobj
 << /Type /Annot /Subtype /Widget /Rect [180 555 194 569] /P 14 0 R /F 4 /T (agree) /FT /Btn /V /Yes /AS /Yes /MK << /CA (4) >> /AP << /N << /Yes 21 0 R /Off 22 0 R >> >> >>
 endobj
 6 0 obj
-<< /T (colour) /FT /Btn /Ff 49152 /V /green /Kids [18 0 R 19 0 R 20 0 R] >>
+<< /T (color) /FT /Btn /Ff 49152 /V /green /Kids [18 0 R 19 0 R 20 0 R] >>
 endobj
 7 0 obj
 << /Type /Annot /Subtype /Widget /Rect [180 495 400 511] /P 14 0 R /F 4 /T (country) /FT /Ch /Ff 131072 /Opt [[(NZ) (New Zealand)] [(UK) (United Kingdom)] [(US) (United States)]] /V (UK) >>
@@ -43,14 +43,14 @@ endobj
 << /Type /Page /Parent 1 0 R /MediaBox [0 0 612 792] /Contents 15 0 R /Resources << /Font << /Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> /Annots [16 0 R 17 0 R 3 0 R 4 0 R 5 0 R 18 0 R 19 0 R 20 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R] >>
 endobj
 15 0 obj
-<<  /Length 414 >>
+<<  /Length 413 >>
 stream
 BT /Helv 10 Tf 72 720 Td (First name) Tj ET
 BT /Helv 10 Tf 72 690 Td (Last name) Tj ET
 BT /Helv 10 Tf 72 660 Td (Email) Tj ET
 BT /Helv 10 Tf 72 630 Td (Comments) Tj ET
 BT /Helv 10 Tf 72 560 Td (I agree) Tj ET
-BT /Helv 10 Tf 72 530 Td (Colour) Tj ET
+BT /Helv 10 Tf 72 530 Td (Color) Tj ET
 BT /Helv 10 Tf 72 500 Td (Country) Tj ET
 BT /Helv 10 Tf 72 470 Td (Toppings) Tj ET
 BT /Helv 10 Tf 72 380 Td (Total) Tj ET
@@ -100,25 +100,25 @@ xref
 0000000275 00000 n
 0000000446 00000 n
 0000000634 00000 n
-0000000725 00000 n
-0000000930 00000 n
-0000001118 00000 n
-0000001322 00000 n
-0000001466 00000 n
-0000001722 00000 n
-0000001831 00000 n
-0000002196 00000 n
-0000002504 00000 n
-0000002971 00000 n
-0000003118 00000 n
-0000003253 00000 n
-0000003410 00000 n
-0000003571 00000 n
-0000003729 00000 n
-0000003952 00000 n
-0000004050 00000 n
+0000000724 00000 n
+0000000929 00000 n
+0000001117 00000 n
+0000001321 00000 n
+0000001465 00000 n
+0000001721 00000 n
+0000001830 00000 n
+0000002195 00000 n
+0000002503 00000 n
+0000002969 00000 n
+0000003116 00000 n
+0000003251 00000 n
+0000003408 00000 n
+0000003569 00000 n
+0000003727 00000 n
+0000003950 00000 n
+0000004048 00000 n
 trailer
 << /Size 24 /Root 13 0 R /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>
 startxref
-4231
+4229
 %%EOF

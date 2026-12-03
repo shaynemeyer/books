@@ -140,7 +140,7 @@ impl fmt::Display for PdfDate {
 
 // ------------------------------------------------------------- rectangles
 
-/// A rectangle in default user space, normalised so that x0 <= x1 and
+/// A rectangle in default user space, normalized so that x0 <= x1 and
 /// y0 <= y1: the file may give any two opposite corners.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
@@ -210,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn rectangles_are_normalised() {
+    fn rectangles_are_normalized() {
         let r = Rect::from_object(&Object::Array(vec![Object::Integer(612), Object::Integer(792), Object::Integer(0), Object::Real(0.0)])).unwrap();
         assert_eq!((r.x0, r.y0, r.x1, r.y1), (0.0, 0.0, 612.0, 792.0));
     }

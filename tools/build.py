@@ -65,19 +65,19 @@ def byline(meta):
 
 
 def colophon(meta):
-    """Footer: how the book was made (if AI-written), credit and licence."""
+    """Footer: how the book was made (if AI-written), credit and license."""
     year, author, repo = meta["date"][:4], meta["author"], meta["repo"]
-    licence = ('Text and diagrams licensed under <a href="https://creativecommons.org/licenses/by/4.0/" '
-               f'rel="license">CC BY 4.0</a>. <a href="{repo}">Source on GitHub</a>.')
+    license_html = ('Text and diagrams licensed under <a href="https://creativecommons.org/licenses/by/4.0/" '
+                    f'rel="license">CC BY 4.0</a>. <a href="{repo}">Source on GitHub</a>.')
     if "written_with" not in meta:
-        return f'<footer class="licence">© {year} {author}. {licence}</footer>'
+        return f'<footer class="licence">© {year} {author}. {license_html}</footer>'
     who = meta.get("written_with_detail", meta["written_with"])
     noun = "AI models" if " and " in who else "an AI model"
     return (f'<footer class="licence"><p><b>How this book was made.</b> This book was written by '
             f'{who}, {noun}, under the direction of {author}, who chose the topics '
             'and structure and edited the result. Claims link to their sources so you can check them. '
             f'If you find an error, please <a href="{repo}/issues">report it</a>.</p>'
-            f'<p>Edited by {author}, {year}. {licence}</p></footer>')
+            f'<p>Edited by {author}, {year}. {license_html}</p></footer>')
 
 
 def build_book(meta, body, out):

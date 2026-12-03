@@ -47,7 +47,7 @@ pub struct Annotation {
     pub name: Option<String>,
     pub flags: i64,
     /// /C: 0 (transparent), 1, 3 or 4 components.
-    pub colour: Vec<f64>,
+    pub color: Vec<f64>,
     /// /AS: the appearance state, for annotations with several.
     pub state: Option<String>,
     /// The normal appearance stream that /AS selects, if any.
@@ -127,7 +127,7 @@ pub fn read_annotation(doc: &Document, id: Option<ObjRef>, d: Dictionary, report
         contents: text_of(r("Contents")?.as_ref()),
         name: text_of(r("NM")?.as_ref()),
         flags: r("F")?.and_then(|o| o.as_i64()).unwrap_or(0),
-        colour: nums(r("C")?.as_ref()),
+        color: nums(r("C")?.as_ref()),
         state,
         appearance,
         dest,

@@ -19,7 +19,7 @@ ICON = {
 
 
 def _cover(meta, cls=""):
-    """A book cover: the book's own architecture stack over its title, in the book's colours."""
+    """A book cover: the book's own architecture stack over its title, in the book's colors."""
     theme = meta.get("theme")
     words = "<br>".join(html.escape(w) for w in meta["title"].split(" ", 1))
     style = f' style="{inline_vars(theme)}"' if theme else ""

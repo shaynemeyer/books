@@ -101,13 +101,13 @@ fn type3_glyphs_run_their_procedures() {
 }
 
 #[test]
-fn colour_spaces_layers_and_forms() {
+fn color_spaces_layers_and_forms() {
     let doc = open("graphics.pdf");
     let p = page(&doc, 0).unwrap().unwrap();
     let mut it = Interpreter::new(&doc, TraceDevice::default());
     it.run_page(&p).unwrap();
     let l = &it.device.lines;
-    let fill = |colour: &str, at: &str| l.iter().any(|x| x.starts_with(&format!("fill NonZero {colour}")) && x.contains(at));
+    let fill = |color: &str, at: &str| l.iter().any(|x| x.starts_with(&format!("fill NonZero {color}")) && x.contains(at));
     assert!(fill("#0080ff", "M200.0,690.0")); // Indexed, entry 1
     assert!(fill("#ff8080", "M260.0,690.0")); // Separation 0.5 -> CMYK 0 .5 .5 0
     assert!(fill("#cc4dff", "M320.0,690.0")); // DeviceN, PostScript function
@@ -152,8 +152,8 @@ fn image_samples() {
     assert_eq!(im[4], [K, [128, 128, 128, 255]]); // 16-bit 0x8000
     assert_eq!(im[5], [K, [0, 255, 255, 255]]); // CMYK, naive conversion
     assert_eq!(im[6][..4], [[255, 0, 0, 0]; 4]); // stencil: 1 bits unpainted
-    assert_eq!(im[6][4..], [[255, 0, 0, 255]; 4]); // 0 bits in the fill colour
-    assert_eq!(im[7], [[0, 0, 255, 0], [0, 255, 0, 255]]); // colour key masks pure blue
+    assert_eq!(im[6][4..], [[255, 0, 0, 255]; 4]); // 0 bits in the fill color
+    assert_eq!(im[7], [[0, 0, 255, 0], [0, 255, 0, 255]]); // color key masks pure blue
     assert_eq!(im[8], [[255, 0, 0, 0], [0, 0, 255, 255]]); // explicit /Mask
     assert_eq!(im[9], [[255, 0, 0, 0], [0, 0, 255, 128]]); // /SMask
     assert_eq!(im[10], [W]); // Lab L*=100
@@ -162,7 +162,7 @@ fn image_samples() {
 }
 
 #[test]
-fn paint_inventory_and_shading_colours() {
+fn paint_inventory_and_shading_colors() {
     let doc = open("graphics.pdf");
     let p = page(&doc, 2).unwrap().unwrap();
     let mut it = Interpreter::new(&doc, Inventory::device(&doc));
@@ -173,8 +173,8 @@ fn paint_inventory_and_shading_colours() {
         "sh: function-based in DeviceRGB",
         "sh: free-form triangle mesh in DeviceRGB",
         "pattern /PRad: shading: radial in DeviceRGB",
-        "pattern /PTile: tiling, coloured, spacing type 1, step 20 x 20",
-        "pattern /PUncol: tiling, uncoloured, spacing type 1, step 20 x 20",
+        "pattern /PTile: tiling, colored, spacing type 1, step 20 x 20",
+        "pattern /PUncol: tiling, uncolored, spacing type 1, step 20 x 20",
         "soft mask (Luminosity)",
         "blend mode Screen",
         "constant alpha 0.6",
@@ -190,15 +190,15 @@ fn paint_inventory_and_shading_colours() {
         Shading::load(&doc, d.as_dict().unwrap().get(name).unwrap()).unwrap()
     };
     let ax = sh("ShAx");
-    assert_eq!(ax.colour_at(72.0, 0.0), Some([1.0, 0.0, 0.0]));
-    assert_eq!(ax.colour_at(122.0, 0.0), Some([1.0, 0.5, 0.0]));
-    assert_eq!(ax.colour_at(172.0, 0.0), Some([1.0, 1.0, 0.0]));
-    assert_eq!(ax.colour_at(400.0, 0.0), Some([0.0, 0.0, 1.0])); // /Extend
+    assert_eq!(ax.color_at(72.0, 0.0), Some([1.0, 0.0, 0.0]));
+    assert_eq!(ax.color_at(122.0, 0.0), Some([1.0, 0.5, 0.0]));
+    assert_eq!(ax.color_at(172.0, 0.0), Some([1.0, 1.0, 0.0]));
+    assert_eq!(ax.color_at(400.0, 0.0), Some([0.0, 0.0, 1.0])); // /Extend
     // The function-based shading samples a 2x2 grid over a 100 pt square.
     let f = sh("ShFn");
-    assert_eq!(f.colour_at(320.0, 500.0), Some([1.0, 0.0, 0.0]));
-    assert_eq!(f.colour_at(420.0, 600.0), Some([1.0, 1.0, 0.0]));
-    assert_eq!(f.colour_at(10.0, 10.0), None);
+    assert_eq!(f.color_at(320.0, 500.0), Some([1.0, 0.0, 0.0]));
+    assert_eq!(f.color_at(420.0, 600.0), Some([1.0, 1.0, 0.0]));
+    assert_eq!(f.color_at(10.0, 10.0), None);
 }
 
 #[test]

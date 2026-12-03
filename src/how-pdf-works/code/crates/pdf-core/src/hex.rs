@@ -1,7 +1,7 @@
 //! A canonical hex dump: offset, sixteen bytes in hex, then the same bytes as
 //! printable ASCII. Same output on every operating system.
 
-/// Format `bytes`, labelling the first byte with `base_offset`.
+/// Format `bytes`, labeling the first byte with `base_offset`.
 pub fn dump(bytes: &[u8], base_offset: u64) -> String {
     let mut out = String::new();
     for (row, chunk) in bytes.chunks(16).enumerate() {

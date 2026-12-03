@@ -156,7 +156,7 @@ fn filling_acroform_and_generating_appearances() {
     set_text_field(&mut doc, "email", "grace@navy.mil", &opts).unwrap();
     set_text_field(&mut doc, "comments", "Updated multiline comment\nSecond line with wrapping", &opts).unwrap();
     set_checkbox(&mut doc, "agree", false, &opts).unwrap();
-    set_radio(&mut doc, "colour", "red", &opts).unwrap();
+    set_radio(&mut doc, "color", "red", &opts).unwrap();
     set_choice(&mut doc, "country", &["US"], &opts).unwrap();
     set_choice(&mut doc, "toppings", &["Cheese", "Olives"], &opts).unwrap();
 
@@ -167,7 +167,7 @@ fn filling_acroform_and_generating_appearances() {
         Err(FormEditError::TooLong { max_len: 40, actual: 45, .. })
     ));
     assert!(matches!(
-        set_radio(&mut doc, "colour", "purple", &opts),
+        set_radio(&mut doc, "color", "purple", &opts),
         Err(FormEditError::InvalidOption { .. })
     ));
 
@@ -185,14 +185,14 @@ fn filling_acroform_and_generating_appearances() {
     assert_eq!(by_name("name.first").value, Value::Text("Grace".into()));
     assert_eq!(by_name("name.last").value, Value::Text("Hopper".into()));
     assert_eq!(by_name("agree").value, Value::Name("Off".into()));
-    assert_eq!(by_name("colour").value, Value::Name("red".into()));
+    assert_eq!(by_name("color").value, Value::Name("red".into()));
     assert_eq!(by_name("country").value, Value::Text("US".into()));
     assert_eq!(by_name("toppings").value, Value::List(vec!["Cheese".into(), "Olives".into()]));
 
     // Confirm radio sibling widgets have exact /AS states.
-    let colour = by_name("colour");
-    let active: Vec<_> = colour.widgets.iter().filter(|w| w.state.as_deref() == Some("red")).collect();
-    let off: Vec<_> = colour.widgets.iter().filter(|w| w.state.as_deref() == Some("Off")).collect();
+    let color = by_name("color");
+    let active: Vec<_> = color.widgets.iter().filter(|w| w.state.as_deref() == Some("red")).collect();
+    let off: Vec<_> = color.widgets.iter().filter(|w| w.state.as_deref() == Some("Off")).collect();
     assert_eq!(active.len(), 1);
     assert_eq!(off.len(), 2);
 

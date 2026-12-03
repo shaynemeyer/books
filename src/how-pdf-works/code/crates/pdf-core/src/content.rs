@@ -64,7 +64,7 @@ pub const OPERATORS: &[(&str, Option<usize>)] = &[
     ("Tj", Some(1)), ("TJ", Some(1)), ("'", Some(1)), ("\"", Some(3)),
     // Type 3 fonts
     ("d0", Some(2)), ("d1", Some(6)),
-    // colour
+    // color
     ("CS", Some(1)), ("cs", Some(1)), ("SC", None), ("SCN", None), ("sc", None), ("scn", None),
     ("G", Some(1)), ("g", Some(1)), ("RG", Some(3)), ("rg", Some(3)), ("K", Some(4)), ("k", Some(4)),
     // shading, XObjects, inline images

@@ -10,7 +10,7 @@ rust-version = "1.85"
 license = "MIT"
 version = "0.1.0"
 
-# Big-integer arithmetic is very slow unoptimised; signature checks in the
+# Big-integer arithmetic is very slow unoptimized; signature checks in the
 # tests and in debug builds of pdfx would take seconds.
 [profile.dev.package.num-bigint]
 opt-level = 3

@@ -1,11 +1,11 @@
 //! Chapter 20: patterns, shadings and transparency. This module reads the
-//! dictionaries and evaluates what can be evaluated without a rasteriser:
-//! the colour of an axial or radial shading at a point, a function-based
+//! dictionaries and evaluates what can be evaluated without a rasterizer:
+//! the color of an axial or radial shading at a point, a function-based
 //! shading at a point, and the separable blend modes. Painting them onto
 //! pixels is Volume 2's job. `Inventory` is a device that lists every
 //! pattern, shading, soft mask and transparency group a page uses.
 
-use crate::colour::ColourSpace;
+use crate::color::ColorSpace;
 use crate::content::Matrix;
 use crate::document::Document;
 use crate::functions::Function;
@@ -37,7 +37,7 @@ pub const SHADING_TYPES: [&str; 7] = [
 #[derive(Debug, Clone)]
 pub struct Shading {
     pub kind: i64,
-    pub space: ColourSpace,
+    pub space: ColorSpace,
     pub function: Option<Function>,
     pub coords: Vec<f64>,
     pub domain: Vec<f64>,
@@ -62,7 +62,7 @@ impl Shading {
         if !(1..=7).contains(&kind) {
             return Err(format!("ShadingType {kind} is not 1 to 7"));
         }
-        let space = ColourSpace::load(doc, &r("ColorSpace").ok_or("shading has no /ColorSpace")?, None)?;
+        let space = ColorSpace::load(doc, &r("ColorSpace").ok_or("shading has no /ColorSpace")?, None)?;
         let function = match d.get("Function") {
             Some(f) => Some(Function::load(doc, f)?),
             None if kind <= 3 => return Err(format!("shading type {kind} needs /Function")),
@@ -87,14 +87,14 @@ impl Shading {
         SHADING_TYPES[(self.kind - 1) as usize]
     }
 
-    fn colour(&self, t: f64) -> Option<[f64; 3]> {
+    fn color(&self, t: f64) -> Option<[f64; 3]> {
         let comps = self.function.as_ref()?.eval(&[t]);
         Some(self.space.to_rgb(&comps))
     }
 
-    /// The colour at a point in shading space, or None where nothing is
-    /// painted. Types 1 to 3 only; mesh shadings need a rasteriser.
-    pub fn colour_at(&self, x: f64, y: f64) -> Option<[f64; 3]> {
+    /// The color at a point in shading space, or None where nothing is
+    /// painted. Types 1 to 3 only; mesh shadings need a rasterizer.
+    pub fn color_at(&self, x: f64, y: f64) -> Option<[f64; 3]> {
         match self.kind {
             1 => {
                 // Matrix maps the domain to shading space; invert it.
@@ -116,7 +116,7 @@ impl Shading {
                 // x' from ISO 32000-1 8.7.4.5.3.
                 let s = (dx * (x - x0) + dy * (y - y0)) / len2;
                 let s = self.extend_s(s)?;
-                self.colour(self.domain[0] + (self.domain[1] - self.domain[0]) * s)
+                self.color(self.domain[0] + (self.domain[1] - self.domain[0]) * s)
             }
             3 => {
                 let [x0, y0, r0, x1, y1, r1] = <[f64; 6]>::try_from(self.coords.get(..6)?).ok()?;
@@ -146,7 +146,7 @@ impl Shading {
                         continue;
                     }
                     if let Some(s) = self.extend_s(s) {
-                        return self.colour(self.domain[0] + (self.domain[1] - self.domain[0]) * s);
+                        return self.color(self.domain[0] + (self.domain[1] - self.domain[0]) * s);
                     }
                 }
                 None
@@ -214,7 +214,7 @@ impl Pattern {
         match self {
             Pattern::Tiling { paint_type, tiling_type, x_step, y_step, .. } => format!(
                 "tiling, {}, spacing type {tiling_type}, step {x_step} x {y_step}",
-                if *paint_type == 2 { "uncoloured" } else { "coloured" }
+                if *paint_type == 2 { "uncolored" } else { "colored" }
             ),
             Pattern::Shading { shading, has_ext_gstate, .. } => {
                 format!("shading: {} in {}{}", shading.name(), shading.space.family(), if *has_ext_gstate { ", with ExtGState" } else { "" })
@@ -234,7 +234,7 @@ fn hard_light(cb: f64, cs: f64) -> f64 {
 }
 
 /// A separable blend function B(cb, cs) from ISO 32000-1 Table 136, per
-/// colour component in 0..=1. None for unknown or non-separable modes.
+/// color component in 0..=1. None for unknown or non-separable modes.
 pub fn blend(mode: &str, cb: f64, cs: f64) -> Option<f64> {
     Some(match mode {
         "Normal" | "Compatible" => cs,
@@ -362,9 +362,9 @@ impl Device for InventoryDevice<'_> {
             return;
         }
         let flag = |k: &str| g.get(k) == Some(&Object::Boolean(true));
-        let cs = g.get("CS").and_then(|c| ColourSpace::load(self.doc, c, None).ok()).map(|c| c.family().to_string()).unwrap_or_else(|| "inherited".into());
+        let cs = g.get("CS").and_then(|c| ColorSpace::load(self.doc, c, None).ok()).map(|c| c.family().to_string()).unwrap_or_else(|| "inherited".into());
         self.inv.groups.push(format!(
-            "{} group, colour space {cs}, isolated {}, knockout {}",
+            "{} group, color space {cs}, isolated {}, knockout {}",
             id.map(|i| i.to_string()).unwrap_or_else(|| "direct".into()),
             flag("I"),
             flag("K")
@@ -396,7 +396,7 @@ mod tests {
     fn axial(extend: [bool; 2]) -> Shading {
         Shading {
             kind: 2,
-            space: ColourSpace::DeviceGray,
+            space: ColorSpace::DeviceGray,
             function: Some(Function::Exponential { domain: vec![0.0, 1.0], range: None, c0: vec![0.0], c1: vec![1.0], n: 1.0 }),
             coords: vec![0.0, 0.0, 100.0, 0.0],
             domain: vec![0.0, 1.0],
@@ -409,21 +409,21 @@ mod tests {
     }
 
     #[test]
-    fn axial_colours() {
+    fn axial_colors() {
         let s = axial([false, true]);
-        assert_eq!(s.colour_at(25.0, 40.0), Some([0.25; 3]));
-        assert_eq!(s.colour_at(-5.0, 0.0), None);
-        assert_eq!(s.colour_at(150.0, 0.0), Some([1.0; 3]));
+        assert_eq!(s.color_at(25.0, 40.0), Some([0.25; 3]));
+        assert_eq!(s.color_at(-5.0, 0.0), None);
+        assert_eq!(s.color_at(150.0, 0.0), Some([1.0; 3]));
     }
 
     #[test]
-    fn radial_colours() {
+    fn radial_colors() {
         let mut s = axial([false, false]);
         s.kind = 3;
         s.coords = vec![0.0, 0.0, 0.0, 0.0, 0.0, 100.0];
-        let c = s.colour_at(30.0, 40.0).unwrap(); // distance 50
+        let c = s.color_at(30.0, 40.0).unwrap(); // distance 50
         assert!((c[0] - 0.5).abs() < 1e-9);
-        assert_eq!(s.colour_at(100.0, 100.0), None);
+        assert_eq!(s.color_at(100.0, 100.0), None);
     }
 
     #[test]

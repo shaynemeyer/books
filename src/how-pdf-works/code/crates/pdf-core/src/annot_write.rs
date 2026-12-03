@@ -118,7 +118,7 @@ pub fn add_text_note(
     rect: Rect,
     author: &str,
     contents: &str,
-    colour: [f64; 3],
+    color: [f64; 3],
     with_popup: bool,
     mod_date: Option<&str>,
 ) -> Result<ObjRef, AnnotEditError> {
@@ -131,7 +131,7 @@ pub fn add_text_note(
     d.insert(Name::new("Name"), Object::Name(Name::new("Comment")));
     d.insert(
         Name::new("C"),
-        Object::Array(colour.iter().map(|&v| Object::Real(v)).collect()),
+        Object::Array(color.iter().map(|&v| Object::Real(v)).collect()),
     );
     d.insert(Name::new("NM"), encode_pdf_text(&format!("note-{}", note_ref.num)));
     if let Some(m) = mod_date {
@@ -171,7 +171,7 @@ pub fn add_text_markup(
     rects: &[Rect],
     author: &str,
     contents: &str,
-    colour: [f64; 3],
+    color: [f64; 3],
 ) -> Result<ObjRef, AnnotEditError> {
     if !matches!(subtype, "Highlight" | "Underline" | "StrikeOut") {
         return Err(AnnotEditError::Invalid(format!("unsupported text markup subtype {subtype}")));
@@ -207,7 +207,7 @@ pub fn add_text_markup(
     if !contents.is_empty() {
         d.insert(Name::new("Contents"), encode_pdf_text(contents));
     }
-    d.insert(Name::new("C"), Object::Array(colour.iter().map(|&v| Object::Real(v)).collect()));
+    d.insert(Name::new("C"), Object::Array(color.iter().map(|&v| Object::Real(v)).collect()));
     d.insert(Name::new("NM"), encode_pdf_text(&format!("{subtype}-{}", annot_ref.num)));
     attach_ap(doc, &mut d);
 
@@ -223,7 +223,7 @@ pub fn add_freetext(
     rect: Rect,
     contents: &str,
     da: &str,
-    border_colour: [f64; 3],
+    border_color: [f64; 3],
 ) -> Result<ObjRef, AnnotEditError> {
     let page_ref = page_ref_at(doc, page_index)?;
     let annot_ref = doc.alloc();
@@ -232,7 +232,7 @@ pub fn add_freetext(
     d.insert(Name::new("DA"), Object::String(PdfString::literal(da.as_bytes())));
     d.insert(
         Name::new("C"),
-        Object::Array(border_colour.iter().map(|&v| Object::Real(v)).collect()),
+        Object::Array(border_color.iter().map(|&v| Object::Real(v)).collect()),
     );
     d.insert(Name::new("NM"), encode_pdf_text(&format!("freetext-{}", annot_ref.num)));
     attach_ap(doc, &mut d);
@@ -289,7 +289,7 @@ pub fn add_ink(
     strokes: &[Vec<(f64, f64)>],
     author: &str,
     contents: &str,
-    colour: [f64; 3],
+    color: [f64; 3],
 ) -> Result<ObjRef, AnnotEditError> {
     if strokes.is_empty() || strokes.iter().all(|s| s.len() < 2) {
         return Err(AnnotEditError::Invalid("ink annotation needs at least one stroke with 2 points".into()));
@@ -318,7 +318,7 @@ pub fn add_ink(
     if !contents.is_empty() {
         d.insert(Name::new("Contents"), encode_pdf_text(contents));
     }
-    d.insert(Name::new("C"), Object::Array(colour.iter().map(|&v| Object::Real(v)).collect()));
+    d.insert(Name::new("C"), Object::Array(color.iter().map(|&v| Object::Real(v)).collect()));
     attach_ap(doc, &mut d);
     doc.set(annot_ref, Object::Dictionary(d));
     attach_to_page(doc, page_ref, annot_ref)?;

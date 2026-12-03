@@ -1,14 +1,14 @@
 //! Chapter 18: turning image samples into pixels. An image is a grid of
 //! samples, `BitsPerComponent` bits each, rows padded to whole bytes
-//! (8.9.3). The Decode array maps each sample into its colour space's
-//! range, and the colour space turns that into a colour. Masks add
-//! transparency: a stencil (/ImageMask), a colour-key range (/Mask array),
+//! (8.9.3). The Decode array maps each sample into its color space's
+//! range, and the color space turns that into a color. Masks add
+//! transparency: a stencil (/ImageMask), a color-key range (/Mask array),
 //! an explicit mask image (/Mask stream) or a soft mask (/SMask).
 //!
 //! This module decodes images whose data is not in an image codec (DCT,
 //! JPX, JBIG2, CCITT): those need their own decoders (Volume 2).
 
-use crate::colour::ColourSpace;
+use crate::color::ColorSpace;
 use crate::document::Document;
 use crate::filters::{decode_partial, filter_chain};
 use crate::functions::interpolate;
@@ -60,7 +60,7 @@ fn samples(dict: &Dictionary, data: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Decode an image to pixels. `fill` is the current fill colour as RGB,
+/// Decode an image to pixels. `fill` is the current fill color as RGB,
 /// used to paint stencil masks.
 pub fn decode(doc: &Document, image: &ImageSource, resources: &Dictionary, fill: [f64; 3]) -> Result<Pixels, String> {
     let (dict, data): (&Dictionary, &[u8]) = match image {
@@ -87,37 +87,37 @@ fn decode_dict(doc: &Document, dict: &Dictionary, data: &[u8], resources: &Dicti
     let max = ((1u32 << bpc) - 1) as f64;
 
     if is_mask {
-        // A sample of 0 paints with the current colour, unless Decode is [1 0].
+        // A sample of 0 paints with the current color, unless Decode is [1 0].
         let inverted = decode_arr.as_deref().is_some_and(|d| d.len() >= 2 && d[0] > d[1]);
         let stride = width.div_ceil(8);
-        let colour = crate::colour::to_bytes(fill);
+        let color = crate::color::to_bytes(fill);
         let mut rgba = Vec::with_capacity(width * height * 4);
         for y in 0..height {
             let row = raw.get(y * stride..).unwrap_or(&[]);
             for x in 0..width {
                 let painted = (sample(row, x, 1) == 0) != inverted;
-                rgba.extend_from_slice(&[colour[0], colour[1], colour[2], if painted { 255 } else { 0 }]);
+                rgba.extend_from_slice(&[color[0], color[1], color[2], if painted { 255 } else { 0 }]);
             }
         }
         return Ok(Pixels { width, height, rgba });
     }
 
     let cs_obj = get(doc, dict, "ColorSpace").ok_or("image has no /ColorSpace")?;
-    let cs = ColourSpace::load(doc, &cs_obj, Some(resources))?;
+    let cs = ColorSpace::load(doc, &cs_obj, Some(resources))?;
     let n = cs.components();
     if n == 0 {
-        return Err("image colour space has no components".into());
+        return Err("image color space has no components".into());
     }
     let decode = decode_arr.filter(|d| d.len() == 2 * n).unwrap_or_else(|| cs.default_decode(bpc as u32));
     let stride = (width * n * bpc).div_ceil(8);
     // Short data is tolerated: missing samples read as zero.
-    let colour_key: Option<Vec<i64>> = match get(doc, dict, "Mask") {
+    let color_key: Option<Vec<i64>> = match get(doc, dict, "Mask") {
         Some(Object::Array(a)) => Some(a.iter().filter_map(Object::as_i64).collect()),
         _ => None,
     };
-    // Indexed images with few colours: convert each index once.
+    // Indexed images with few colors: convert each index once.
     let palette: Option<Vec<[u8; 3]>> = match &cs {
-        ColourSpace::Indexed { hival, .. } => Some((0..=*hival).map(|i| crate::colour::to_bytes(cs.to_rgb(&[i as f64]))).collect()),
+        ColorSpace::Indexed { hival, .. } => Some((0..=*hival).map(|i| crate::color::to_bytes(cs.to_rgb(&[i as f64]))).collect()),
         _ => None,
     };
     let mut rgba = Vec::with_capacity(width * height * 4);
@@ -132,10 +132,10 @@ fn decode_dict(doc: &Document, dict: &Dictionary, data: &[u8], resources: &Dicti
             }
             let rgb = match &palette {
                 Some(p) => p[(comps[0].round().max(0.0) as usize).min(p.len() - 1)],
-                None => crate::colour::to_bytes(cs.to_rgb(&comps)),
+                None => crate::color::to_bytes(cs.to_rgb(&comps)),
             };
-            // Colour key masking compares the samples before decoding (8.9.6.4).
-            let masked = colour_key.as_ref().is_some_and(|k| k.len() >= 2 * n && (0..n).all(|c| k[2 * c] <= raw_s[c] as i64 && raw_s[c] as i64 <= k[2 * c + 1]));
+            // Color key masking compares the samples before decoding (8.9.6.4).
+            let masked = color_key.as_ref().is_some_and(|k| k.len() >= 2 * n && (0..n).all(|c| k[2 * c] <= raw_s[c] as i64 && raw_s[c] as i64 <= k[2 * c + 1]));
             rgba.extend_from_slice(&[rgb[0], rgb[1], rgb[2], if masked { 0 } else { 255 }]);
         }
     }
@@ -167,7 +167,7 @@ fn decode_dict(doc: &Document, dict: &Dictionary, data: &[u8], resources: &Dicti
     Ok(px)
 }
 
-/// Multiply in a mask of another size, sampled nearest-neighbour.
+/// Multiply in a mask of another size, sampled nearest-neighbor.
 fn apply_alpha(px: &mut Pixels, a: &[u8], mw: usize, mh: usize) {
     for y in 0..px.height {
         let my = y * mh / px.height;

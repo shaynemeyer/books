@@ -30,7 +30,7 @@ D["aa6ef4ed-3977"] = """<h1>An annotation: a rectangle on the page, with its own
     ("/NM, /M", "a name unique on the page; last-modified date"),
     ("/F", "flags (Figure 21.2)"),
     ("/AP, /AS", "appearance streams /N /R /D; /AS picks a state"),
-    ("/C, /Border", "colour (0, 1, 3 or 4 numbers); border"),
+    ("/C, /Border", "color (0, 1, 3 or 4 numbers); border"),
     ("/A, /AA", "an action; additional actions by trigger"),
     ("/OC", "a layer that can hide it")], "acc") + """</div>
 </div>"""
@@ -95,7 +95,7 @@ D["293eed23-0bb8"] = """<h1>The field tree in form.pdf</h1>
  <div style="align-self:center;width:420px">""" + tnode("/AcroForm", "/Fields [11 roots] · /DA (/Helv 0 Tf 0 g) · /DR · /CO [total] · /SigFlags 1", "acc") + """</div>
  <div class="row" style="gap:8px;align-items:flex-start">
   <div class="col" style="flex:1.2;gap:5px">""" + tnode("name", "/T (name) /FT /Tx — a non-terminal field", "grey") + """<div class="row" style="gap:5px">""" + tnode("first", "/T (first) /V (Ada): name.first", "green") + tnode("last", "/T (last) /Ff 2: name.last", "green") + """</div><div class="s">FT comes down from name; the kids are field and widget in one dictionary.</div></div>
-  <div class="col" style="flex:1.2;gap:5px">""" + tnode("colour", "/FT /Btn /Ff 49152 (Radio + NoToggleToOff) /V /green", "grey") + """<div class="row" style="gap:5px">""" + "".join(tnode(c, f"widget, /AS /{a}", "warm") for c, a in [("red", "Off"), ("green", "green"), ("blue", "Off")]) + """</div><div class="s">One field, three widgets with no /T: one value.</div></div>
+  <div class="col" style="flex:1.2;gap:5px">""" + tnode("color", "/FT /Btn /Ff 49152 (Radio + NoToggleToOff) /V /green", "grey") + """<div class="row" style="gap:5px">""" + "".join(tnode(c, f"widget, /AS /{a}", "warm") for c, a in [("red", "Off"), ("green", "green"), ("blue", "Off")]) + """</div><div class="s">One field, three widgets with no /T: one value.</div></div>
   <div class="col" style="flex:1;gap:5px">""" + tnode("email", "/T /FT /Tx /MaxLen 40 /Rect … /Subtype /Widget", "green") + """<div class="s">A field with one widget, merged into one dictionary.</div></div>
  </div>
 </div>
@@ -114,7 +114,7 @@ D["0265299b-9861"] = """<h1>Field types and their flags</h1>
 D["cee6e3e9-7994"] = """<h1>Button and choice values</h1>
 <div class="row" style="gap:12px;align-items:flex-start">
  <div class="col" style="flex:1;gap:6px"><div class="lbl">Check box: agree</div>
-  """ + fb("/V /Yes · /AS /Yes", "the value is a name; the widget's /AS picks the appearance", "acc mono") + fb("/AP /N &lt;&lt; /Yes … /Off … &gt;&gt;", "one stream per state; Off is the off state", "mono") + """<div class="lbl" style="margin-top:4px">Radio group: colour</div>""" + fb("/V /green", "the on state of the selected widget; the others are /Off. When /V and /AS disagree, /AS decides the appearance (PDF 2.0 errata)", "warm") + """</div>
+  """ + fb("/V /Yes · /AS /Yes", "the value is a name; the widget's /AS picks the appearance", "acc mono") + fb("/AP /N &lt;&lt; /Yes … /Off … &gt;&gt;", "one stream per state; Off is the off state", "mono") + """<div class="lbl" style="margin-top:4px">Radio group: color</div>""" + fb("/V /green", "the on state of the selected widget; the others are /Off. When /V and /AS disagree, /AS decides the appearance (PDF 2.0 errata)", "warm") + """</div>
  <div class="col" style="flex:1;gap:6px"><div class="lbl">Combo box: country</div>
   """ + fb("/Opt [[(NZ) (New Zealand)] [(UK) (United Kingdom)] …]", "pairs: export value, then the text shown", "mono") + fb("/V (UK)", "the export value is stored", "acc mono") + """<div class="lbl" style="margin-top:4px">List box: toppings (MultiSelect)</div>""" + fb("/V [(Cheese) (Basil)] · /I [0 2]", "an array of values, and the selected indexes in /Opt, ascending", "warm mono") + """</div>
 </div>"""
@@ -129,7 +129,7 @@ D["a1d82ef9-bfd8"] = """<h1>Three readings of the same forms</h1>
 <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:4px;font-size:12px">""" + "".join(
     f'<div class="box {"grey b" if r == 0 else ""}" style="padding:5px 8px">{c}</div>' for r, row in enumerate([
         ("", "pdf-core", "qpdf --json", "pypdf"),
-        ("form.pdf fields", "12 terminal fields", "14 entries: one per widget, so colour 3 times", "—"),
+        ("form.pdf fields", "12 terminal fields", "14 entries: one per widget, so color 3 times", "—"),
         ("country /Opt pairs", "(UK, United Kingdom) …", "choices: [] for pairs", "—"),
         ("toppings /V", "[Cheese, Basil]", "[u:Cheese, u:Basil]", "—"),
         ("ReportLab radio kids", "widgets (no /T)", "—", "fields: name, subscribe, size, language"),

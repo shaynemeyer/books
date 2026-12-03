@@ -93,7 +93,7 @@ impl TrueTypeFont {
             ));
         }
         if sfnt != [0x00, 0x01, 0x00, 0x00] && sfnt != b"true" {
-            return Err(FontWriteError::InvalidFont("unrecognised SFNT signature".into()));
+            return Err(FontWriteError::InvalidFont("unrecognized SFNT signature".into()));
         }
 
         let num_tables = read_u16(data, 4).unwrap_or(0) as usize;

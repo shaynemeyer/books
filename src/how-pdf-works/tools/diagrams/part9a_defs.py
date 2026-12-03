@@ -18,13 +18,13 @@ def img(path, crop=None, width=628):
     im.save(buf, "PNG")
     return f'<img style="width:{width}px;border:1px solid #cfd3d9;border-radius:6px;display:block" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
-def bars(rows, maxv, colour="#2f6fde", label_w=140):
+def bars(rows, maxv, color="#2f6fde", label_w=140):
     out = ""
     for lbl, v, note, c in rows:
         w = max(4, round(180 * v / maxv))
         out += (f'<div class="row" style="gap:8px;align-items:center;margin:4px 0">'
                 f'<div class="s" style="flex:none;width:{label_w}px;text-align:right">{lbl}</div>'
-                f'<div style="flex:none;width:{w}px;height:16px;border-radius:3px;background:{c or colour}"></div>'
+                f'<div style="flex:none;width:{w}px;height:16px;border-radius:3px;background:{c or color}"></div>'
                 f'<div class="mono s" style="flex:1;font-size:11px">{note}</div></div>')
     return out
 

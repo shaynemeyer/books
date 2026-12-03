@@ -17,10 +17,10 @@ Technical books, free to read in the browser, hosted on GitHub Pages.
 ```
 index.html              library page (generated)
 assets/                 shared by every book
-  book.css, book.js     book page styles and behaviour
+  book.css, book.js     book page styles and behavior
   library.css           library page styles
   fonts/                Source Serif 4, Archivo, JetBrains Mono, and the book display faces
-                        Fraunces, Roboto Flex, Bricolage Grotesque (SIL OFL, licences included)
+                        Fraunces, Roboto Flex, Bricolage Grotesque (SIL OFL, licenses included)
   favicon.svg
 <slug>/                 one folder per book
   index.html            the book (generated)
@@ -29,7 +29,7 @@ src/<slug>/             what a book is built from
   book.json             title, subtitle, author, date, description, and the
                         excerpts shown on the library page (showcase);
                         optional written_with names the AI model that wrote it;
-                        optional theme sets the book's colours, display font and
+                        optional theme sets the book's colors, display font and
                         the architecture stack drawn on its cover
   export.html           HTML export of the book's Claude Doc
 tools/build.py          builds every book, then the library page
@@ -71,5 +71,5 @@ In the GitHub repo: Settings → Pages → Build and deployment → Source: **De
 
 - Book content (`src/*/export.html`, `src/*/book.json`, the generated book pages and `<slug>/img/`): [CC BY 4.0](LICENSE-content)
 - Code (`tools/`, `assets/*.css`, `assets/*.js`, `src/how-pdf-works/code/`): [MIT](LICENSE)
-- Fonts in `assets/fonts/`: SIL Open Font License, see the licence files there
+- Fonts in `assets/fonts/`: SIL Open Font License, see the license files there
 - Test fixtures in `src/how-pdf-works/code/crates/pdf-core/tests/fixtures/`: see [its README](src/how-pdf-works/code/crates/pdf-core/tests/fixtures/README.md)

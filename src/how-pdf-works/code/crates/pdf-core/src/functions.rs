@@ -1,5 +1,5 @@
-//! Chapter 18: functions (ISO 32000-1, 7.10). Colour spaces use them as
-//! tint transforms; shadings use them to turn a parameter into a colour.
+//! Chapter 18: functions (ISO 32000-1, 7.10). Color spaces use them as
+//! tint transforms; shadings use them to turn a parameter into a color.
 //! Four kinds: sampled (0), exponential (2), stitching (3) and the small
 //! PostScript calculator (4).
 

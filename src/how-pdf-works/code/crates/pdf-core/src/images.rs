@@ -50,7 +50,7 @@ pub struct ImageInfo {
     pub height: u32,
     /// From the dictionary. Optional for JPX images, which carry their own.
     pub bits_per_component: Option<u32>,
-    /// Colour components, worked out from /ColorSpace when possible.
+    /// Color components, worked out from /ColorSpace when possible.
     pub components: Option<u32>,
     pub image_mask: bool,
     pub codec: Codec,
@@ -109,8 +109,8 @@ pub fn identify(doc: &Document, s: &Stream) -> Result<ImageInfo, ImageError> {
     Ok(info)
 }
 
-/// The number of colour components a colour space has, for the common
-/// cases. Chapter 18 covers colour spaces properly.
+/// The number of color components a color space has, for the common
+/// cases. Chapter 18 covers color spaces properly.
 pub fn color_components(doc: &Document, cs: &Object) -> Option<u32> {
     let cs = doc.resolve(cs).ok()?;
     match &cs {
@@ -142,7 +142,7 @@ pub fn color_components(doc: &Document, cs: &Object) -> Option<u32> {
 
 // -------------------------------------------------------------- sniffing
 
-/// Recognise a codec from the first bytes of its data. JBIG2 data embedded
+/// Recognize a codec from the first bytes of its data. JBIG2 data embedded
 /// in PDF and CCITT fax data have no signature, so they are never found.
 pub fn sniff(data: &[u8]) -> Option<Codec> {
     const JP2_SIGNATURE: &[u8] = b"\x00\x00\x00\x0cjP  \r\n\x87\n";
@@ -224,7 +224,7 @@ fn check_against_codec(info: &mut ImageInfo) {
                 ));
             }
             if info.components.is_some_and(|c| c != h.components as u32) {
-                info.warnings.push(format!("JPEG has {} components, the colour space {}", h.components, info.components.unwrap()));
+                info.warnings.push(format!("JPEG has {} components, the color space {}", h.components, info.components.unwrap()));
             }
         } else {
             info.warnings.push("no JPEG frame header found".into());
@@ -258,7 +258,7 @@ pub fn export(info: &ImageInfo) -> (&'static str, Vec<u8>) {
     }
 }
 
-/// Netpbm files for the simple cases: 8-bit grey (P5) and 8-bit RGB (P6).
+/// Netpbm files for the simple cases: 8-bit gray (P5) and 8-bit RGB (P6).
 fn raw_to_pnm(info: &ImageInfo) -> Option<(&'static str, Vec<u8>)> {
     let (magic, ext) = match (info.bits_per_component?, info.components?) {
         (8, 1) => ("P5", "pgm"),

@@ -24,13 +24,13 @@ pub struct DefaultAppearance {
     pub font: String,
     /// Point size; `0.0` means auto-size to fit the widget rectangle.
     pub size: f64,
-    /// Raw PDF colour operator snippet (e.g. `"0 g"` or `"0 0 1 rg"`).
-    pub colour_ops: String,
+    /// Raw PDF color operator snippet (e.g. `"0 g"` or `"0 0 1 rg"`).
+    pub color_ops: String,
 }
 
 impl Default for DefaultAppearance {
     fn default() -> Self {
-        Self { font: "Helv".into(), size: 0.0, colour_ops: "0 g".into() }
+        Self { font: "Helv".into(), size: 0.0, color_ops: "0 g".into() }
     }
 }
 
@@ -51,7 +51,7 @@ impl DefaultAppearance {
                 }
                 "g" if op.operands.len() == 1 => {
                     if let Some(v) = op.operands[0].as_f64() {
-                        out.colour_ops = format!("{v:.4} g");
+                        out.color_ops = format!("{v:.4} g");
                     }
                 }
                 "rg" if op.operands.len() == 3 => {
@@ -60,7 +60,7 @@ impl DefaultAppearance {
                         op.operands[1].as_f64(),
                         op.operands[2].as_f64(),
                     ) {
-                        out.colour_ops = format!("{r:.4} {g:.4} {b:.4} rg");
+                        out.color_ops = format!("{r:.4} {g:.4} {b:.4} rg");
                     }
                 }
                 "k" if op.operands.len() == 4 => {
@@ -70,7 +70,7 @@ impl DefaultAppearance {
                         op.operands[2].as_f64(),
                         op.operands[3].as_f64(),
                     ) {
-                        out.colour_ops = format!("{c:.4} {m:.4} {y:.4} {k:.4} k");
+                        out.color_ops = format!("{c:.4} {m:.4} {y:.4} {k:.4} k");
                     }
                 }
                 _ => {}
@@ -178,7 +178,7 @@ fn write_pdf_literal(buf: &mut Vec<u8>, bytes: &[u8]) {
     buf.push(b')');
 }
 
-fn colour_cmd(comps: &[f64], stroke: bool) -> Option<String> {
+fn color_cmd(comps: &[f64], stroke: bool) -> Option<String> {
     match comps.len() {
         1 => Some(format!("{:.4} {}", comps[0], if stroke { "G" } else { "g" })),
         3 => Some(format!(
@@ -306,11 +306,11 @@ fn wrap_lines(base_font: &str, text: &str, size: f64, max_w: f64) -> Vec<String>
 }
 
 fn draw_box_frame(buf: &mut Vec<u8>, w: f64, h: f64, bg: &[f64], bc: &[f64], bw: f64) {
-    if let Some(cmd) = colour_cmd(bg, false) {
+    if let Some(cmd) = color_cmd(bg, false) {
         let _ = writeln!(buf, "q {cmd} 0 0 {w:.2} {h:.2} re f Q");
     }
     if bw > 0.0 {
-        if let Some(cmd) = colour_cmd(bc, true) {
+        if let Some(cmd) = color_cmd(bc, true) {
             let half = bw / 2.0;
             let _ = writeln!(
                 buf,
@@ -380,7 +380,7 @@ pub fn generate_text_field_ap(
     let _ = writeln!(buf, "{pad:.2} {pad:.2} {inner_w:.2} {inner_h:.2} re W n");
     let _ = writeln!(buf, "BT");
     let _ = writeln!(buf, "/{} {size:.2} Tf", da.font);
-    let _ = writeln!(buf, "{}", da.colour_ops);
+    let _ = writeln!(buf, "{}", da.color_ops);
 
     if comb {
         let cells = max_len.unwrap() as usize;
@@ -469,7 +469,7 @@ pub fn generate_listbox_ap(
         if is_sel {
             let _ = writeln!(buf, "q 0.18 0.43 0.87 rg {pad:.2} {y_bot:.2} {:.2} {row_h:.2} re f Q", (w - 2.0 * pad).max(1.0));
         }
-        let text_col = if is_sel { "1 g" } else { &da.colour_ops };
+        let text_col = if is_sel { "1 g" } else { &da.color_ops };
         let baseline = y_bot + (row_h - size * 0.72) / 2.0;
         let _ = write!(buf, "BT /{} {size:.2} Tf {text_col} {:.2} {baseline:.2} Td ", da.font, pad + 2.0);
         write_pdf_literal(&mut buf, &encode_winansi(display));
@@ -946,11 +946,11 @@ mod tests {
         let da = DefaultAppearance::parse("/Helv 11.5 Tf 0 0 1 rg");
         assert_eq!(da.font, "Helv");
         assert_eq!(da.size, 11.5);
-        assert_eq!(da.colour_ops, "0.0000 0.0000 1.0000 rg");
+        assert_eq!(da.color_ops, "0.0000 0.0000 1.0000 rg");
 
         let auto = DefaultAppearance::parse("/Cour 0 Tf 0.2 g");
         assert_eq!(auto.font, "Cour");
         assert_eq!(auto.size, 0.0);
-        assert_eq!(auto.colour_ops, "0.2000 g");
+        assert_eq!(auto.color_ops, "0.2000 g");
     }
 }

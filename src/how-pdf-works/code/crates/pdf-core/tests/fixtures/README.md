@@ -2,7 +2,7 @@
 
 These seven files come from the PDF Association's PDF 2.0 examples
 (https://github.com/pdf-association/pdf20examples) and are used under the
-Creative Commons Attribution-ShareAlike 4.0 International licence
+Creative Commons Attribution-ShareAlike 4.0 International license
 (https://creativecommons.org/licenses/by-sa/4.0/). They were renamed only.
 
 | File here | Original name |
@@ -19,7 +19,7 @@ Creative Commons Attribution-ShareAlike 4.0 International licence
 
 The files below are made by `tools/make-fixtures.py`. Those made from
 `simple-2.0.pdf` or `utf8-annotation-2.0.pdf` are adaptations of CC BY-SA 4.0
-works and carry the same licence.
+works and carry the same license.
 Run `python3 tools/make-fixtures.py --check` to confirm the committed bytes
 still match the script.
 
@@ -49,7 +49,7 @@ script keeps them unless run with `--force`; `--check` only confirms that
 qpdf still decrypts them. The tests compare the file keys `pdf-core`
 computes with the keys `qpdf --show-encryption-key` printed for these copies.
 | `text-fonts.pdf` | written by `tools/part6_fixtures.py`: one page of text in five fonts (Helvetica with no widths; Times-Roman with a `/Differences` array; a Type 3 font; two Type 0 fonts using a subset of DejaVu Sans, one with Identity-H and one with its own CMap) and every text operator; `pdftotext -raw` (Poppler 24.02.0) gives the same text | Chapters 17 and 19 |
-| `graphics.pdf` | written by `tools/part6_fixtures.py`: page 1 paths, eight colour spaces, clipping, alpha, layers and forms that draw each other; page 2 thirteen images covering every bit depth, Decode arrays and all four kinds of mask; page 3 shadings, patterns, a soft mask and a transparency group; qpdf --check must accept it | Chapters 17, 18 and 20 |
+| `graphics.pdf` | written by `tools/part6_fixtures.py`: page 1 paths, eight color spaces, clipping, alpha, layers and forms that draw each other; page 2 thirteen images covering every bit depth, Decode arrays and all four kinds of mask; page 3 shadings, patterns, a soft mask and a transparency group; qpdf --check must accept it | Chapters 17, 18 and 20 |
 | `chrome-graphics.pdf` | an HTML page with CSS gradients, opacity, a blend mode and text in Latin, Greek and Chinese, printed by headless Chrome (Chrome for Testing 158) through Playwright | Chapters 19 and 20 |
 | `annots-actions.pdf` | written by `tools/part7_fixtures.py`: fourteen annotations (five links with different actions, a note with a pop-up and a reply, FreeText, Highlight, Square, Ink, and a Hidden and a NoView one), an open action whose `/Next` loops, catalog and page additional actions and a JavaScript name tree | Chapter 21 |
 | `form.pdf` | written by `tools/part7_fixtures.py`: an AcroForm with a non-terminal field, text fields, a check box, a radio group, combo and list boxes, submit and reset buttons, a calculated field and an empty signature field; qpdf --json's acroform output agrees with it | Chapter 22 |
@@ -57,7 +57,7 @@ computes with the keys `qpdf --show-encryption-key` printed for these copies.
 | `signed-rsa.pdf`, `signed-ec.pdf`, `signed-certified.pdf`, `signed-then-updated.pdf`, `signed-tampered.pdf`, `signing-ca.pem` | `form.pdf` signed by pyHanko 0.38.2 with keys made by OpenSSL 3.0.13 for each rebuild (an RSA signer certified by a test CA, and a self-signed P-256 key): adbe.pkcs7.detached, ETSI.CAdES.detached, a DocMDP P = 1 certification, an incremental update after signing, and one byte changed inside the signed range. Kept unless rebuilt with `--force`. pdfsig, `openssl cms -verify` and pyHanko agree on every verdict. The keys are not kept; the CA certificate is | Chapter 23 |
 | `conform.pdf` | written by `tools/part8_fixtures.py`: a PDF 2.0 page meant to pass every PDF/A-4 and PDF/UA-2 rule pdf-core checks (embedded DejaVu Sans subset, sRGB output intent, XMP claims, structure tree, artifacts). Not checked with veraPDF | Chapter 26 |
 | `conform-broken.pdf` | the same page with planted faults: no /ID, an Info dictionary, unembedded untagged Helvetica, an interpolated image, a flagless Launch link outside the structure tree, no /Alt, /Lang, /Tabs or dc:title, /DisplayDocTitle false, /NeedAppearances true, wrong identification values | Chapter 26 |
-| `DejaVuSans.ttf` | DejaVu Sans 2.37 (unmodified static TrueType font, Bitstream Vera / public domain licence in `DEJAVU-LICENSE.txt`); used to test pure-Rust TrueType parsing, composite-glyph subsetting and Type 0 Unicode embedding | Chapter 30 |
+| `DejaVuSans.ttf` | DejaVu Sans 2.37 (unmodified static TrueType font, Bitstream Vera / public domain license in `DEJAVU-LICENSE.txt`); used to test pure-Rust TrueType parsing, composite-glyph subsetting and Type 0 Unicode embedding | Chapter 30 |
 
 `fuzz/` holds inputs that crashed a fuzz target (Chapter 24), named after
 the target: `cms-time-not-utf8.der` (a certificate date that is not ASCII),
@@ -65,7 +65,7 @@ the target: `cms-time-not-utf8.der` (a certificate date that is not ASCII),
 `objects-rounding-edge.txt` (the input that showed the round-trip oracle's
 tolerance was too tight). `tests/hardening.rs` replays them.
 
-`text-fonts.pdf`, `conform.pdf` and `conform-broken.pdf` embed a subset of DejaVu Sans. Its licence (the Bitstream
-Vera licence; the DejaVu changes are public domain) allows redistribution
+`text-fonts.pdf`, `conform.pdf` and `conform-broken.pdf` embed a subset of DejaVu Sans. Its license (the Bitstream
+Vera license; the DejaVu changes are public domain) allows redistribution
 with the notice, which is in `DEJAVU-LICENSE.txt`. `graphics.pdf` and the two conform files embed an sRGB ICC profile generated by
 Pillow (LittleCMS).

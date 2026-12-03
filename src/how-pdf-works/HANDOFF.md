@@ -40,7 +40,7 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 - Every claim cites a source that was opened and read. If it cannot be verified, say so or leave it out. Label the library's own choices (limits, heuristics) as such.
 - Main sources: the hellowac transcription of ISO 32000-1 (`https://hellowac.github.io/pdf-std-zh-cn/iso32000/c<clause>/s<section>`, annexes as `a1`...), and the PDF 2.0 errata (`https://pdf-issues.pdfa.org/32000-2-2020/clauseNN.html`; source repo `pdf-association/pdf-issues`, files `docs/32000-2-2020/clauseNN.md`). The Arlington model (`pdf-association/arlington-pdf-model`) for table numbers.
-- Check behaviour against second opinions and say which: qpdf 11.9.0, Poppler 24.02.0 (pdfinfo, pdfimages, pdftotext, pdftoppm, pdfsig), pypdf 6.17.0, pyHanko 0.38.2, OpenSSL 3.0.13, Chrome for Testing 158 through Playwright 1.63.0.
+- Check behavior against second opinions and say which: qpdf 11.9.0, Poppler 24.02.0 (pdfinfo, pdfimages, pdftotext, pdftoppm, pdfsig), pypdf 6.17.0, pyHanko 0.38.2, OpenSSL 3.0.13, Chrome for Testing 158 through Playwright 1.63.0.
 - Don't copy the Leanpub "Mastering PDF Parsing" book. No PDF libraries in pdf-core; pure-Rust helper crates are fine.
 - Shayne is a visual learner: plenty of figures, including Poppler renderings of the test files.
 - Mermaid (if used): no `\n` in labels, no "1." list syntax in edge labels.
@@ -48,7 +48,7 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 ## Code
 
 - Rust 2024, `rust-version = 1.85`, tested on Rust 1.97 (Linux) and Rust 1.100 (macOS) so far. Check new dependencies' MSRV (`cargo metadata`, `rust_version` field): the current p256 pulls in crates needing 1.87, which is why P-256 is hand-written.
-- Dependencies: flate2, md-5 0.11, sha2 0.11, aes 0.9.2, sha1 0.11, num-bigint 0.4 (optimised in dev builds via the workspace `Cargo.toml`).
+- Dependencies: flate2, md-5 0.11, sha2 0.11, aes 0.9.2, sha1 0.11, num-bigint 0.4 (optimized in dev builds via the workspace `Cargo.toml`).
 - 178 tests (177 in `pdf-core`, 1 in `pdf-wasm`), `cargo clippy --workspace --all-targets` clean. Zero new crate dependencies were added in Part IX (same 6 pure-Rust direct crates, MSRV ≤ 1.85, permissive licenses only). Each Part has an integration test file (`tests/content.rs` for VI, `tests/interactive.rs` for VII, `tests/hardening.rs`, `performance.rs` and `conformance.rs` for VIII, `tests/writing.rs` for IX-A, `tests/writing_part9b.rs` for IX-B) and a "damaged input never panics" test.
 - Crates: `pdf-core`, `pdfx`, `pdf-wasm` (WebAssembly C-style exports). `fuzz/` is excluded from the workspace.
 - `limits.rs` holds every resource limit; add new ones there (a test checks `limits::ALL` lists them all).

@@ -67,13 +67,13 @@ D["c4f81d06-6ab2"] = """<h1>RunLength and the TIFF predictor</h1>
  <div class="arrow" style="align-self:center">→</div><div class="box green mono c" style="flex:2.4">a b z z z</div>
 </div>
 <div class="row s" style="gap:4px;margin-top:4px"><div style="flex:2.1">1: copy the next 2 bytes</div><div style="flex:1.4">254: repeat next byte 257−254 = 3 times</div><div style="flex:.7">128: end</div><div style="flex:2.6"></div></div>
-<div class="lbl" style="margin:16px 0 6px">TIFF Predictor 2, one colour, 8 bits: each sample is stored as the difference from its left neighbour</div>
+<div class="lbl" style="margin:16px 0 6px">TIFF Predictor 2, one color, 8 bits: each sample is stored as the difference from its left neighbor</div>
 <div class="row" style="gap:4px;align-items:center">
  <div class="box acc mono c" style="flex:1">10</div><div class="box acc mono c" style="flex:1">+1</div><div class="box acc mono c" style="flex:1">+1</div><div class="box acc mono c" style="flex:1">−1 (FF)</div>
  <div class="arrow">→</div>
  <div class="box green mono c" style="flex:1">10</div><div class="box green mono c" style="flex:1">11</div><div class="box green mono c" style="flex:1">12</div><div class="box green mono c" style="flex:1">11</div>
 </div>
-<div class="s" style="margin-top:8px">With /Colors 3, "left neighbour" means the same colour component one pixel back: red from red, green from green. Sums wrap modulo 2<sup>BitsPerComponent</sup>. Smooth images become runs of small numbers, which Flate or LZW then compress well.</div>"""
+<div class="s" style="margin-top:8px">With /Colors 3, "left neighbor" means the same color component one pixel back: red from red, green from green. Sums wrap modulo 2<sup>BitsPerComponent</sup>. Smooth images become runs of small numbers, which Flate or LZW then compress well.</div>"""
 
 # ------------------------------------------------------------- codec hand-off
 def crow(name, filt, sig, out, cls="green"):
@@ -86,19 +86,19 @@ D["d2a96c31-8f47"] = """<h1>Image codecs: identify, check, hand off</h1>
  crow("JPEG 2000", "/JPXDecode", "00 00 00 0C 6A 50 20 20 0D 0A 87 0A, or FF 4F FF 51", ".jp2 or .j2k, as it is") + \
  crow("JBIG2", "/JBIG2Decode", "no signature: the file header is left out", "the raw segments; shared ones are in /JBIG2Globals", "warm") + \
  crow("CCITT fax", "/CCITTFaxDecode", "no signature", ".tif: a TIFF header built from /DecodeParms") + \
- crow("none", "general filters only", "samples", ".ppm or .pgm for 8-bit RGB or grey") + \
+ crow("none", "general filters only", "samples", ".ppm or .pgm for 8-bit RGB or gray") + \
 """</div>
 <div class="s" style="margin-top:10px">JPEG and JPEG 2000 data are complete files, so the codec can be checked against the dictionary: <span class="mono">pdf-core</span> reads the JPEG frame header and warns if its size or component count disagrees with /Width, /Height or /ColorSpace. Every export except JBIG2, which has no test file here, was compared with Poppler's pdfimages.</div>"""
 
 # ------------------------------------------------------------- JPEG markers
 mk = [("FF D8", "SOI", "start of image", "grey"), ("FF E1", "APP1", "Exif, 24 bytes", ""), ("FF EC", "APP12", "Ducky, 17 bytes", ""),
-      ("FF EE", "APP14", "Adobe, 14 bytes: transform 1", "warm"), ("FF DB", "DQT", "quantisation tables", ""),
+      ("FF EE", "APP14", "Adobe, 14 bytes: transform 1", "warm"), ("FF DB", "DQT", "quantization tables", ""),
       ("FF C0", "SOF0", "baseline: 8-bit, 72 × 72, 3 components", "acc"), ("FF C4", "DHT", "Huffman tables", ""), ("FF DA", "SOS", "start of scan: compressed data follows", "grey")]
 D["e6b3f028-51ca"] = """<h1>Walking the markers of a DCTDecode stream</h1>
 <div class="col" style="gap:4px">""" + "".join(
     f'<div class="row" style="gap:6px"><div class="box mono c {c}" style="flex:.8;padding:6px">{m}</div><div class="box b c {c}" style="flex:.7;padding:6px">{n}</div><div class="box s {c}" style="flex:3;padding:6px">{d}</div></div>'
     for m, n, d, c in mk) + """</div>
-<div class="s" style="margin-top:10px">Object 6 of PDF 2.0 image with BPC.pdf, 1,466 bytes. Each marker after SOI is followed by a two-byte length, so a reader can skip from one to the next until it reaches a start-of-frame (SOF) marker. The APP14 transform byte tells a JPEG decoder how the colours were coded, and it overrides the PDF's /ColorTransform.</div>"""
+<div class="s" style="margin-top:10px">Object 6 of PDF 2.0 image with BPC.pdf, 1,466 bytes. Each marker after SOI is followed by a two-byte length, so a reader can skip from one to the next until it reaches a start-of-frame (SOF) marker. The APP14 transform byte tells a JPEG decoder how the colors were coded, and it overrides the PDF's /ColorTransform.</div>"""
 
 # ------------------------------------------------------------- TIFF wrapper
 D["f15c7a94-2d03"] = """<h1>Wrapping CCITT data in a TIFF file</h1>

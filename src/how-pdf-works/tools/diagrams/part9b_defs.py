@@ -18,13 +18,13 @@ def img(path, crop=None, width=628):
     im.save(buf, "PNG")
     return f'<img style="width:{width}px;border:1px solid #cfd3d9;border-radius:6px;display:block" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
-def bars(rows, maxv, colour="#2f6fde", label_w=135):
+def bars(rows, maxv, color="#2f6fde", label_w=135):
     out = ""
     for lbl, v, note, c in rows:
         w = max(4, round(180 * v / maxv))
         out += (f'<div class="row" style="gap:8px;align-items:center;margin:4px 0">'
                 f'<div class="s" style="flex:none;width:{label_w}px;text-align:right">{lbl}</div>'
-                f'<div style="flex:none;width:{w}px;height:16px;border-radius:3px;background:{c or colour}"></div>'
+                f'<div style="flex:none;width:{w}px;height:16px;border-radius:3px;background:{c or color}"></div>'
                 f'<div class="mono s" style="flex:1;font-size:11px">{note}</div></div>')
     return out
 
@@ -108,8 +108,8 @@ D["5d8c133a-e864"] = f"""<h1>Annotations added in three incremental saves, rende
 # ============================================================ Chapter 32
 D["09afdce4-7a42"] = """<h1>How /AP /N appearance streams replace /NeedAppearances</h1>
 <div class="row" style="gap:8px;align-items:stretch">""" + \
-fb("1. Inherit &amp; parse /DA", "Widget /DA → parent field → /AcroForm /DA.<br>Parse /Font, size (0 = auto-fit), and colour (g / rg / k).", "acc", "flex:1") + RIGHT + \
-fb("2. Frame, clip &amp; layout", "Paint /MK /BG and /BC + /BS border; clip inside padding; wrap multiline or centre single-line using Standard 14 widths.", "acc", "flex:1.15") + RIGHT + \
+fb("1. Inherit &amp; parse /DA", "Widget /DA → parent field → /AcroForm /DA.<br>Parse /Font, size (0 = auto-fit), and color (g / rg / k).", "acc", "flex:1") + RIGHT + \
+fb("2. Frame, clip &amp; layout", "Paint /MK /BG and /BC + /BS border; clip inside padding; wrap multiline or center single-line using Standard 14 widths.", "acc", "flex:1.15") + RIGHT + \
 fb("3. Emit /Tx Form XObject", "/Type /XObject /Subtype /Form with /BBox [0 0 w h], /Tx BMC … EMC, Flate-compressed; clear /NeedAppearances.", "green", "flex:1") + """
 </div>
 <div class="box warm s" style="margin-top:10px"><b>PDF 2.0 rule:</b> ISO 32000-2 removes <code>/NeedAppearances</code>. Viewers draw <code>/AP /N</code> directly — updating <code>/V</code> without regenerating <code>/AP /N</code> leaves stale pixels on screen.</div>"""
@@ -128,7 +128,7 @@ D["943ca047-6b8b"] = f"""<h1>form.pdf before and after pdfx fill-form (rendered 
 
 D["d985f526-d437"] = """<h1>Appearance stream recipes across widget and annotation types</h1>
 <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">""" + \
-fb("Text, Comb &amp; Combo fields", "<code>/Tx BMC</code> clipped box; left/centre/right <code>/Q</code> alignment; auto-size when <code>Tf</code> is 0; multiline word wrap; evenly spaced cells for comb fields.", "acc") + \
+fb("Text, Comb &amp; Combo fields", "<code>/Tx BMC</code> clipped box; left/center/right <code>/Q</code> alignment; auto-size when <code>Tf</code> is 0; multiline word wrap; evenly spaced cells for comb fields.", "acc") + \
 fb("List boxes (/FT /Ch)", "Draws every <code>/Opt</code> row top-to-bottom and fills selected rows with a blue highlight bar and white text.", "acc") + \
 fb("Checkboxes &amp; Radio buttons", "Emits both on-state and <code>/Off</code> streams: stroked checkmark or 4-segment cubic Bézier circle + dot — no external symbol font required.", "green") + \
 fb("Highlights, Notes &amp; Signatures", "<code>/ExtGState</code> (<code>/BM /Multiply</code>, <code>/ca 0.45</code>) over <code>/QuadPoints</code>; vector sticky-note icon; green-framed signature stamp.", "warm") + """

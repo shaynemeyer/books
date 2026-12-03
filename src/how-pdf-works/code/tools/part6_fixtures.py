@@ -1,7 +1,7 @@
 """Part VI fixtures (Chapters 17 to 20), written by hand so that every
 operator, font and image is known. Imported by make-fixtures.py.
 
-text-fonts.pdf embeds a subset of DejaVu Sans (Bitstream Vera licence, see
+text-fonts.pdf embeds a subset of DejaVu Sans (Bitstream Vera license, see
 DejaVu's LICENSE) made with fontTools; graphics.pdf embeds an sRGB ICC
 profile made by Pillow's ImageCms.
 """
@@ -106,7 +106,7 @@ def text_fonts_pdf(write_pdf):
     p.add("f2", b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /FirstChar 1 /LastChar 4 /Widths [556 444 500 722] /FontDescriptor "
           + p.ref("fd2") + b" /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [1 /f_i /quotedblleft /uni20AC /A.swash] >> >>")
     p.add("fd2", b"<< /Type /FontDescriptor /FontName /Times-Roman /Flags 34 /FontBBox [-168 -218 1000 898] /ItalicAngle 0 /Ascent 683 /Descent -217 /CapHeight 662 /StemV 84 >>")
-    # F3: a Type 3 font: a black square (d1, uncoloured) and a red triangle (d0).
+    # F3: a Type 3 font: a black square (d1, uncolored) and a red triangle (d0).
     p.add("f3", b"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << /uni25A0 "
           + p.ref("sq") + b" /uni25B2 " + p.ref("tri") + b" >> /Encoding << /Type /Encoding /Differences [65 /uni25A0 /uni25B2] >> /FirstChar 65 /LastChar 66 /Widths [1100 1100] /Resources << >> >>")
     p.add("sq", _stream(b"", b"1000 0 0 0 1000 1000 d1 1 0 0 rg 0 0 1000 1000 re f"))
@@ -197,7 +197,7 @@ def graphics_pdf(write_pdf):
     p.add("l1", b"<< /Type /OCG /Name (Hidden layer) >>")
     p.add("l2", b"<< /Type /OCG /Name (Visible layer) >>")
 
-    # ---- page 1: paths, colour spaces, clipping, alpha, layers, forms
+    # ---- page 1: paths, color spaces, clipping, alpha, layers, forms
     p.add("pg1", b"<< /Type /Page /Parent " + p.ref("pages") + b" /Contents " + p.ref("c1") + b" /Resources << /ColorSpace << /CSI "
           + p.ref("csI") + b" /CSSep " + p.ref("csSep") + b" /CSN " + p.ref("csN") + b" /CSLab [/Lab << /WhitePoint [0.9505 1 1.089] >>] /CSICC [/ICCBased "
           + p.ref("icc") + b"] >> /ExtGState << /GSalpha << /Type /ExtGState /ca 0.5 /CA 0.5 /BM /Multiply >> >> /Properties << /L1 " + p.ref("l1") + b" /L2 "

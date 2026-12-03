@@ -172,7 +172,7 @@ pub fn rotate_page(doc: &mut Document, page_index: usize, delta_degrees: i64) ->
 }
 
 /// Set page `page_index` (0-based) to an explicit clockwise rotation in
-/// `{0, 90, 180, 270}` (any multiple of 90 is normalised).
+/// `{0, 90, 180, 270}` (any multiple of 90 is normalized).
 pub fn set_page_rotation(doc: &mut Document, page_index: usize, degrees: i64) -> Result<i64, PageOpError> {
     if degrees % 90 != 0 {
         return Err(PageOpError::InvalidRotation(degrees));
@@ -295,7 +295,7 @@ struct ObjectCopier<'a> {
     dst: &'a mut Document,
     /// Map from source `ObjRef` to allocated destination `ObjRef`.
     map: HashMap<ObjRef, ObjRef>,
-    /// All source page `ObjRef`s in `src` (so we can recognise cross-page
+    /// All source page `ObjRef`s in `src` (so we can recognize cross-page
     /// references to pages that were NOT selected).
     all_src_pages: HashSet<ObjRef>,
     /// Subset of `all_src_pages` being imported in this call.

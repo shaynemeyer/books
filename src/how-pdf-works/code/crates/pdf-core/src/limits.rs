@@ -30,8 +30,8 @@ pub const XMP_NODES: usize = 100_000;
 pub const FIELD_DEPTH: usize = 32;
 /// Actions reached through /Next chains from one starting point (actions).
 pub const ACTIONS: usize = 1000;
-/// Colour spaces nested in each other: Indexed over ICCBased over ... (colour).
-pub const COLOUR_SPACE_DEPTH: usize = 6;
+/// Color spaces nested in each other: Indexed over ICCBased over ... (color).
+pub const COLOR_SPACE_DEPTH: usize = 6;
 /// Functions nested in stitching and array functions (functions).
 pub const FUNCTION_DEPTH: usize = 8;
 /// q without Q (interp).
@@ -63,7 +63,7 @@ pub const ALL: &[Limit] = &[
     Limit { name: "XMP_NODES", value: XMP_NODES as u64, module: "xmp", what: "XML nodes in one XMP packet" },
     Limit { name: "FIELD_DEPTH", value: FIELD_DEPTH as u64, module: "forms", what: "levels of the field tree" },
     Limit { name: "ACTIONS", value: ACTIONS as u64, module: "actions", what: "actions reached from one starting point" },
-    Limit { name: "COLOUR_SPACE_DEPTH", value: COLOUR_SPACE_DEPTH as u64, module: "colour", what: "colour spaces nested in each other" },
+    Limit { name: "COLOR_SPACE_DEPTH", value: COLOR_SPACE_DEPTH as u64, module: "color", what: "color spaces nested in each other" },
     Limit { name: "FUNCTION_DEPTH", value: FUNCTION_DEPTH as u64, module: "functions", what: "functions nested in each other" },
     Limit { name: "SAVE_DEPTH", value: SAVE_DEPTH as u64, module: "interp", what: "q without a matching Q" },
     Limit { name: "CONTENT_NESTING", value: CONTENT_NESTING as u64, module: "interp", what: "forms, patterns and glyph procedures inside each other" },

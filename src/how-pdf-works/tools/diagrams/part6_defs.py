@@ -46,7 +46,7 @@ fams = [
     ("Text positioning", "Td TD Tm T*", 4, "green"),
     ("Text showing", "Tj TJ ' \"", 4, "green"),
     ("Type 3 fonts", "d0 d1", 2, "green"),
-    ("Colour", "CS cs SC SCN sc scn G g RG rg K k", 12, "warm"),
+    ("Color", "CS cs SC SCN sc scn G g RG rg K k", 12, "warm"),
     ("Shading patterns", "sh", 1, "warm"),
     ("Inline images", "BI ID EI", 3, "grey"),
     ("XObjects", "Do", 1, "grey"),
@@ -57,7 +57,7 @@ D["9d33fba8-814f"] = """<h1>The 73 operators of Annex A, by family</h1>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">""" + "".join(
     f'<div class="box {c}" style="padding:6px 10px;display:flex;justify-content:space-between;gap:8px"><span><span class="b" style="font-size:12.5px">{n}</span><br><span class="mono" style="font-size:11.5px">{ops}</span></span><span class="s" style="align-self:center">{k}</span></div>'
     for n, ops, k, c in fams) + """</div>
-<div class="s" style="margin-top:8px">Blue: paths (Chapter 17). Green: text (Chapter 19). Orange: colour and shading (Chapters 18 and 20). Grey: the rest. The counts add up to 73.</div>"""
+<div class="s" style="margin-top:8px">Blue: paths (Chapter 17). Green: text (Chapter 19). Orange: color and shading (Chapters 18 and 20). Gray: the rest. The counts add up to 73.</div>"""
 
 D["6548b0fe-164c"] = """<h1>One interpreter, many devices</h1>
 <div class="row" style="align-items:center">
@@ -94,7 +94,7 @@ D["485546ed-7aef"] = """<h1>q saves the whole graphics state; Q puts it back</h1
   <div class="lbl">The state that is saved (Table 52 initial values)</div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">""" + "".join(
     f'<div class="box {c}" style="padding:4px 8px;font-size:12px"><span class="b">{k}</span> <span class="s">{v}</span></div>' for k, v, c in [
-        ("CTM", "identity here", "acc"), ("clip", "whole page", "acc"), ("stroke colour", "DeviceGray 0", "warm"), ("fill colour", "DeviceGray 0", "warm"),
+        ("CTM", "identity here", "acc"), ("clip", "whole page", "acc"), ("stroke color", "DeviceGray 0", "warm"), ("fill color", "DeviceGray 0", "warm"),
         ("line width", "1.0", ""), ("cap / join", "0 / 0", ""), ("miter limit", "10.0", ""), ("dash", "solid", ""),
         ("rendering intent", "RelativeColorimetric", ""), ("blend mode", "Normal", "warm"), ("alpha CA / ca", "1.0", "warm"), ("soft mask", "None", "warm"),
         ("text state", "Tc Tw 0, Tz 100, TL 0, Tr 0, Ts 0", "green"), ("font, size", "none: Tf must come first", "green")]) + """</div>
@@ -109,7 +109,7 @@ D["3b706bea-5087"] = """<h1>A path is built, painted, and only then clips</h1>
         ("72 500 200 100 re", "add a closed rectangle to the current path", "acc"),
         ("W", "mark the path as the next clip; nothing changes yet", "warm"),
         ("n", "end the path: paint nothing, then intersect the clip with it", "warm"),
-        ("0 0.5 0 rg", "colour for what follows", ""),
+        ("0 0.5 0 rg", "color for what follows", ""),
         ("50 480 300 150 re f", "filled, but only inside the clip", "green")])) + """</div>
 <div class="row" style="margin-top:12px">
  <div class="box grey" style="flex:1"><span class="b">Construction</span><br><span class="s mono">m l c v y h re</span><br><span class="s">v: first control point = current point. y: second control point = end point. re = m, three l, h.</span></div>
@@ -144,7 +144,7 @@ D["e214ba72-db02"] = """<h1>Marked content, and the layer that is switched off</
 D["f2a367cf-4cd2"] = """<h1>graphics.pdf page 1, drawn by Poppler's pdftoppm</h1>
 <div class="row" style="gap:12px;align-items:flex-start">
  <div style="flex:none">""" + img("/tmp/rend/g-1.png", (90, 60, 790, 770), 390) + """</div>
- <div class="col" style="flex:1;gap:5px">""" + fb("Top row", "DeviceRGB with a red stroke; Indexed; Separation; DeviceN; Lab; ICCBased", "") + fb("Second row", "a green rectangle clipped to 200 × 100; red at alpha 0.5 with Multiply", "") + fb("Curve", "c, v and y with a [6 3] dash", "") + fb("Bottom row", "only the yellow square: the green one is on the hidden layer", "") + fb("Grey and red", "Fm1 and Fm2; the third level is refused", "") + """
+ <div class="col" style="flex:1;gap:5px">""" + fb("Top row", "DeviceRGB with a red stroke; Indexed; Separation; DeviceN; Lab; ICCBased", "") + fb("Second row", "a green rectangle clipped to 200 × 100; red at alpha 0.5 with Multiply", "") + fb("Curve", "c, v and y with a [6 3] dash", "") + fb("Bottom row", "only the yellow square: the green one is on the hidden layer", "") + fb("Gray and red", "Fm1 and Fm2; the third level is refused", "") + """
  <div class="s">Poppler converts the Separation's CMYK differently from pdf-core's simple formula (Chapter 18); everything else matches the trace.</div></div>
 </div>"""
 
@@ -153,16 +153,16 @@ def fam(title, items, cls):
     return f'<div class="col" style="flex:1;gap:5px"><div class="box {cls} c b">{title}</div>' + "".join(
         f'<div class="box" style="padding:5px 8px"><span class="b mono" style="font-size:12px">{n}</span> <span class="s">{c}</span><br><span class="s">{d}</span></div>' for n, c, d in items) + "</div>"
 
-D["9f3283f2-6420"] = """<h1>Colour space families</h1>
+D["9f3283f2-6420"] = """<h1>Color space families</h1>
 <div class="row" style="gap:8px;align-items:flex-start">""" + fam("Device", [
     ("DeviceGray", "1", "starts at 0 (black)"), ("DeviceRGB", "3", "starts at 0 0 0"), ("DeviceCMYK", "4", "starts at 0 0 0 1")], "acc") + fam("CIE-based", [
     ("CalGray", "1", "gray with a white point and gamma"), ("CalRGB", "3", "RGB with a matrix"), ("Lab", "3", "L* 0 to 100; a*, b* in /Range"), ("ICCBased", "1, 3 or 4", "an ICC profile; /Alternate if unsupported")], "green") + fam("Special", [
-    ("Indexed", "1", "index into a table in a base space"), ("Separation", "1", "one named ink; tint transform to an alternate"), ("DeviceN", "n", "several inks; one function for all"), ("Pattern", "0 or n", "paint with a pattern; uncoloured tiling takes n")], "warm") + """</div>
-<div class="s" style="margin-top:8px">CIE-based spaces start at 0, or at the nearest value in range. Separation and DeviceN start at tint 1.0. Indexed starts at index 0. G, RG and K set the space and the colour at once; CS and cs set only the space, and its initial colour.</div>"""
+    ("Indexed", "1", "index into a table in a base space"), ("Separation", "1", "one named ink; tint transform to an alternate"), ("DeviceN", "n", "several inks; one function for all"), ("Pattern", "0 or n", "paint with a pattern; uncolored tiling takes n")], "warm") + """</div>
+<div class="s" style="margin-top:8px">CIE-based spaces start at 0, or at the nearest value in range. Separation and DeviceN start at tint 1.0. Indexed starts at index 0. G, RG and K set the space and the color at once; CS and cs set only the space, and its initial color.</div>"""
 
 def sw(hexc, label, sub):
     return f'<div class="col" style="gap:3px;align-items:center;flex:1"><div style="width:58px;height:40px;border-radius:6px;border:1px solid #cfd3d9;background:{hexc}"></div><div class="s c mono" style="font-size:10.5px">{label}</div><div class="s c" style="font-size:10.5px">{sub}</div></div>'
-D["4d227eae-5d63"] = """<h1>Every colour space ends in RGB for a screen</h1>
+D["4d227eae-5d63"] = """<h1>Every color space ends in RGB for a screen</h1>
 <div class="col" style="gap:6px">""" + "".join(
     f'<div class="row" style="gap:6px;align-items:center"><div class="box mono" style="flex:1.2;padding:5px 8px;font-size:11.5px">{a}</div>{RIGHT}<div class="box s" style="flex:2;padding:5px 8px">{b}</div>{RIGHT}<div style="flex:none;width:46px;height:30px;border-radius:5px;border:1px solid #cfd3d9;background:{h}"></div><div class="mono s" style="width:60px">{h}</div></div>'
     for a, b, h in [
@@ -171,7 +171,7 @@ D["4d227eae-5d63"] = """<h1>Every colour space ends in RGB for a screen</h1>
         ("/CSN 0.2 0.7 sc", "DeviceN: PostScript function { 1 exch sub exch 1 exch sub exch 1 } → RGB .8 .3 1", "#cc4dff"),
         ("/CSLab 50 20 −30 sc", "Lab → XYZ (two stages of 8.6.5.4) → linear sRGB → sRGB curve", "#7f6daa"),
         ("/CSICC 0 .5 1 sc", "ICCBased: the profile is not applied; its /Alternate DeviceRGB is", "#0080ff")]) + """</div>
-<div class="s" style="margin-top:8px">The values are pdf-core's, from the trace of graphics.pdf page 1. scikit-image's lab2rgb gives the same Lab result. The CMYK formula is the simplest one, not a colour-managed conversion.</div>"""
+<div class="s" style="margin-top:8px">The values are pdf-core's, from the trace of graphics.pdf page 1. scikit-image's lab2rgb gives the same Lab result. The CMYK formula is the simplest one, not a color-managed conversion.</div>"""
 
 def mini_svg(paths, w=150, h=90):
     return f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect x="0.5" y="0.5" width="{w-1}" height="{h-1}" fill="#fff" stroke="#cfd3d9" rx="6"/>{paths}</svg>'
@@ -184,14 +184,14 @@ D["77130af4-56b7"] = """<h1>Four kinds of function</h1>
     f'<div class="col" style="flex:1;gap:4px;align-items:center">{svg}<div class="b" style="font-size:12.5px">{t}</div><div class="s c">{d}</div></div>'
     for svg, t, d in [(t0, "Type 0: sampled", "a grid of samples; multilinear interpolation"), (t2, "Type 2: exponential", "one input; C0 to C1"),
                       (t3, "Type 3: stitching", "one input; subdomains, each its own function"), (t4, "Type 4: calculator", "PostScript subset: numbers, booleans, if, ifelse")]) + """</div>
-<div class="box grey s" style="margin-top:10px">All four clip inputs to /Domain and outputs to /Range. Type 0 maps each input through /Encode into the sample grid and each output through /Decode. A shading or tint transform may also give an array of one-output functions, one per colour component.</div>"""
+<div class="box grey s" style="margin-top:10px">All four clip inputs to /Domain and outputs to /Range. Type 0 maps each input through /Encode into the sample grid and each output through /Decode. A shading or tint transform may also give an array of one-output functions, one per color component.</div>"""
 
 bits = "".join(f'<span class="mono" style="display:inline-block;width:38px;text-align:center;padding:3px 0;margin:1px;border-radius:4px;background:{c}">{b}</span>' for b, c in [("00", "#fde2e0"), ("01", "#e2f3e6"), ("10", "#e2ebfb"), ("11", "#eeeeee")])
-D["3843ebe8-ec98"] = """<h1>From packed samples to colours</h1>
+D["3843ebe8-ec98"] = """<h1>From packed samples to colors</h1>
 <div class="col" style="gap:8px">
  <div class="row" style="align-items:center;gap:8px"><div class="box mono" style="padding:6px 10px">0x1B = 0001 1011</div>""" + RIGHT + f"""<div class="box" style="padding:6px 10px">{bits}<br><span class="s">four 2-bit samples, most significant bits first</span></div>{RIGHT}
  <div class="row" style="gap:4px">""" + "".join(f'<div style="width:34px;height:34px;border-radius:5px;border:1px solid #cfd3d9;background:{c}"></div>' for c in ["#ff0000", "#00ff00", "#0000ff", "#ffffff"]) + """</div></div>
- <div class="row" style="gap:8px">""" + fb("Rows", "each row starts on a byte boundary: width × components × bits, rounded up to whole bytes", "acc", "flex:1") + fb("Decode", "y = Dmin + x × (Dmax − Dmin) / (2^bits − 1). Default [0 1] per component; Indexed [0 2^bits−1]", "acc", "flex:1.3") + fb("Colour space", "then turns the components into a colour; Indexed images convert each table entry once", "acc", "flex:1") + """</div>
+ <div class="row" style="gap:8px">""" + fb("Rows", "each row starts on a byte boundary: width × components × bits, rounded up to whole bytes", "acc", "flex:1") + fb("Decode", "y = Dmin + x × (Dmax − Dmin) / (2^bits − 1). Default [0 1] per component; Indexed [0 2^bits−1]", "acc", "flex:1.3") + fb("Color space", "then turns the components into a color; Indexed images convert each table entry once", "acc", "flex:1") + """</div>
  <div class="row" style="gap:8px">""" + fb("Im4: Decode [1 0 1 0 1 0]", "red and green samples come out cyan and magenta", "warm", "flex:1") + fb("Im5: 16 bits", "0x8000 → 128 of 255", "warm", "flex:1") + fb("Short data", "missing samples read as zero, a choice of this library", "grey", "flex:1") + """</div>
 </div>
 <div class="s" style="margin-top:8px">Image space puts (0, 0) at the top left; the image fills the unit square of user space, so cm sets its size and place. The pixels pdf-core produces are top row first, like PNG.</div>"""
@@ -202,11 +202,11 @@ def px(c, a=255):
 D["bdc6cf87-a013"] = """<h1>Four ways to make part of an image transparent</h1>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">""" + "".join(
     f'<div class="box {c}"><span class="b">{t}</span><br><span class="s">{d}</span><div class="row" style="gap:4px;margin-top:6px">{pix}</div></div>' for t, d, c, pix in [
-        ("/ImageMask true (stencil)", "1-bit, no colour space. A 0 sample paints the current fill colour; a 1 leaves the page alone. Decode [1 0] swaps them. Im7: 0b11110000 with red set.", "acc", "".join(px("#ff0000", a) for a in [0, 0, 0, 0, 255, 255, 255, 255])),
-        ("/Mask [min max …] (colour key)", "a range per component, compared with the raw samples before Decode. Im8 masks pure blue.", "acc", px("#0000ff", 0) + px("#00ff00")),
+        ("/ImageMask true (stencil)", "1-bit, no color space. A 0 sample paints the current fill color; a 1 leaves the page alone. Decode [1 0] swaps them. Im7: 0b11110000 with red set.", "acc", "".join(px("#ff0000", a) for a in [0, 0, 0, 0, 255, 255, 255, 255])),
+        ("/Mask [min max …] (color key)", "a range per component, compared with the raw samples before Decode. Im8 masks pure blue.", "acc", px("#0000ff", 0) + px("#00ff00")),
         ("/Mask stream (explicit mask)", "a separate stencil image; may have a different size. Im9: 0b10 → first pixel masked.", "warm", px("#ff0000", 0) + px("#0000ff")),
         ("/SMask (soft mask image)", "a DeviceGray image whose gray is the alpha. Overrides /Mask and the graphics state's soft mask. Im10: 0x00, 0x80.", "warm", px("#ff0000", 0) + px("#0000ff", 128))]) + """</div>
-<div class="s" style="margin-top:8px">Pixels are drawn over a checkerboard to show alpha. The colour samples and the mask images match what pdfimages writes for the same objects; how the masks combine follows Table 89.</div>"""
+<div class="s" style="margin-top:8px">Pixels are drawn over a checkerboard to show alpha. The color samples and the mask images match what pdfimages writes for the same objects; how the masks combine follows Table 89.</div>"""
 
 D["3d287eac-bc73"] = """<h1>One CMYK image, two conversions</h1>
 <div class="row" style="gap:14px;align-items:center">
@@ -293,13 +293,13 @@ D["517d22e3-c637"] = """<h1>Glyphs in, lines out</h1>
 <div class="s" style="margin-top:6px">Left: Poppler's rendering. The invisible line (Tr 3) is extracted but not drawn; Poppler's substitute for Times-Roman has no € or A.swash, but the text is still known.</div>"""
 
 # ============================================================ Chapter 20
-D["701d20d9-77de"] = """<h1>Three ways to paint something that is not one colour</h1>
+D["701d20d9-77de"] = """<h1>Three ways to paint something that is not one color</h1>
 <div class="row" style="gap:8px;align-items:stretch">""" + "".join(
     f'<div class="col box {c}" style="flex:1;gap:4px"><span class="b">{t}</span><span class="mono" style="font-size:11.5px">{code}</span><span class="s">{d}</span></div>' for t, code, d, c in [
-        ("sh operator", "q … re W n /ShAx sh Q", "paints a shading over the whole clip; the current colour is not used", "acc"),
+        ("sh operator", "q … re W n /ShAx sh Q", "paints a shading over the whole clip; the current color is not used", "acc"),
         ("Shading pattern", "/Pattern cs /PRad scn … f", "a shading used as a paint: whatever is filled or stroked shows the gradient", "warm"),
-        ("Tiling pattern", "/Pattern cs /PTile scn … f", "a small cell, repeated every XStep × YStep; coloured (PaintType 1) or uncoloured (2)", "green")]) + """</div>
-<div class="row" style="gap:8px;margin-top:8px">""" + fb("Pattern matrix", "maps pattern space to the default space of the pattern's parent content stream, not to the CTM in force when it is used", "grey", "flex:1.4") + fb("Uncoloured tiling", "[/Pattern /DeviceRGB] as the colour space; scn gives the colour, then the pattern name", "grey", "flex:1") + "</div>"
+        ("Tiling pattern", "/Pattern cs /PTile scn … f", "a small cell, repeated every XStep × YStep; colored (PaintType 1) or uncolored (2)", "green")]) + """</div>
+<div class="row" style="gap:8px;margin-top:8px">""" + fb("Pattern matrix", "maps pattern space to the default space of the pattern's parent content stream, not to the CTM in force when it is used", "grey", "flex:1.4") + fb("Uncolored tiling", "[/Pattern /DeviceRGB] as the color space; scn gives the color, then the pattern name", "grey", "flex:1") + "</div>"
 
 def shade_svg(kind):
     if kind == 1:
@@ -317,12 +317,12 @@ def shade_svg(kind):
 D["8392494a-4c26"] = """<h1>The seven shading types</h1>
 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">""" + "".join(
     f'<div class="box c" style="padding:6px">{shade_svg(k)}<br><span class="b" style="font-size:12px">{k}. {n}</span><br><span class="s">{d}</span></div>' for k, n, d in [
-        (1, "Function-based", "colour = f(x, y) over /Domain, placed by /Matrix"), (2, "Axial", "colour along a line, /Extend past the ends"),
-        (3, "Radial", "between two circles; later circles cover earlier"), (4, "Free-form triangles", "vertices with colours; flags join triangles"),
-        (5, "Lattice triangles", "a grid of vertices, /VerticesPerRow"), (6, "Coons patches", "12 control points: four curved edges; colours at the corners"),
+        (1, "Function-based", "color = f(x, y) over /Domain, placed by /Matrix"), (2, "Axial", "color along a line, /Extend past the ends"),
+        (3, "Radial", "between two circles; later circles cover earlier"), (4, "Free-form triangles", "vertices with colors; flags join triangles"),
+        (5, "Lattice triangles", "a grid of vertices, /VerticesPerRow"), (6, "Coons patches", "12 control points: four curved edges; colors at the corners"),
         (7, "Tensor-product patches", "16 control points; type 6 is its special case")]) + """<div class="box grey s" style="padding:8px">Types 1 to 3 are dictionaries with a /Function. Types 4 to 7 are streams of packed vertex data: /BitsPerCoordinate, /BitsPerComponent, /BitsPerFlag, /Decode. pdf-core evaluates 1 to 3 at any point and lists 4 to 7.</div></div>"""
 
-D["b41d13dc-1eff"] = """<h1>Axial and radial: from a point to a colour</h1>
+D["b41d13dc-1eff"] = """<h1>Axial and radial: from a point to a color</h1>
 <div class="row" style="gap:12px">
  <div class="col" style="flex:1;gap:6px">
   <svg width="300" height="120" viewBox="0 0 300 120"><defs><linearGradient id="g"><stop offset="0" stop-color="#e53935"/><stop offset=".5" stop-color="#fdd835"/><stop offset="1" stop-color="#1e5bb3"/></linearGradient></defs>
@@ -334,7 +334,7 @@ D["b41d13dc-1eff"] = """<h1>Axial and radial: from a point to a colour</h1>
  </div>
  <div class="col" style="flex:1;gap:6px">
   <svg width="300" height="120" viewBox="0 0 300 120"><circle cx="150" cy="60" r="55" fill="#2e7d32" opacity=".15" stroke="#2e7d32"/><circle cx="150" cy="60" r="30" fill="none" stroke="#2e7d32" stroke-dasharray="3 3"/><circle cx="150" cy="60" r="3"/><circle cx="176" cy="75" r="3" fill="#2f6fde"/><text x="180" y="78" font-size="10" fill="#2f6fde">p</text><text x="155" y="20" font-size="10">r1</text></svg>
-  <div class="box mono acc" style="font-size:11.5px">centre and radius move linearly with s;<br>solve |p − c(s)| = r(s), take the largest s</div>
+  <div class="box mono acc" style="font-size:11.5px">center and radius move linearly with s;<br>solve |p − c(s)| = r(s), take the largest s</div>
   <div class="s">A quadratic in s. The largest root wins because later circles are painted over earlier ones. /Extend decides what happens outside 0 to 1.</div>
  </div>
 </div>"""
@@ -347,7 +347,7 @@ def blend_py(mode, cb, cs):
             "SoftLight": cb - (1 - 2 * cs) * cb * (1 - cb) if cs <= .5 else cb + (2 * cs - 1) * ((((16 * cb - 12) * cb + 4) * cb if cb <= .25 else math.sqrt(cb)) - cb),
             "Difference": abs(cb - cs), "Exclusion": cb + cs - 2 * cb * cs}[mode]
 def blend_strip(mode):
-    src = (0.95, 0.72, 0.02)  # the source colour, #f2b705
+    src = (0.95, 0.72, 0.02)  # the source color, #f2b705
     stops = []
     for i in range(11):
         cb = i / 10
@@ -360,7 +360,7 @@ D["0a4e5bb9-dab8"] = """<h1>The separable blend modes, over a gray backdrop</h1>
     f'<div class="row" style="gap:6px;align-items:center"><span class="mono" style="width:92px;font-size:12px">{m}</span>{blend_strip(m)}<span class="s" style="font-size:10.5px">{d}</span></div>' for m, d in [
         ("Normal", "source wins"), ("Multiply", "cb × cs: darkens"), ("Screen", "cb + cs − cb·cs"), ("Overlay", "HardLight(cs, cb)"), ("Darken", "min"), ("Lighten", "max"),
         ("ColorDodge", "cb / (1 − cs)"), ("ColorBurn", "1 − (1 − cb)/cs"), ("HardLight", "multiply or screen"), ("SoftLight", "gentler HardLight"), ("Difference", "|cb − cs|"), ("Exclusion", "cb + cs − 2·cb·cs")]) + """</div>
-<div class="s" style="margin-top:8px">Strips computed from Table 136's formulas, the same ones paint::blend implements. Compatible behaves as Normal. Hue, Saturation, Color and Luminosity work on the whole colour and are left to Volume 2.</div>"""
+<div class="s" style="margin-top:8px">Strips computed from Table 136's formulas, the same ones paint::blend implements. Compatible behaves as Normal. Hue, Saturation, Color and Luminosity work on the whole color and are left to Volume 2.</div>"""
 
 D["f88118c3-12f8"] = """<h1>Soft masks and transparency groups</h1>
 <div class="row" style="gap:10px;align-items:flex-start">
@@ -372,7 +372,7 @@ D["f88118c3-12f8"] = """<h1>Soft masks and transparency groups</h1>
 D["014e29ee-74df"] = """<h1>graphics.pdf page 3, drawn by Poppler's pdftoppm</h1>
 <div class="row" style="gap:12px;align-items:flex-start">
  <div style="flex:none">""" + img("/tmp/rend/g-3.png", (90, 60, 790, 1000), 380) + """</div>
- <div class="col" style="flex:1;gap:5px">""" + fb("Axial (sh)", "stitched red → yellow → blue, extended both ways", "") + fb("Radial pattern", "white centre to green, /Extend [false true]", "") + fb("Tiling", "coloured cell; uncoloured cell in red; function-based shading from a 2 × 2 sampled function", "") + fb("Soft mask", "blue fading to nothing", "") + fb("Group", "red and blue overlapping with Screen", "") + fb("Mesh", "one Gouraud triangle", "") + """</div>
+ <div class="col" style="flex:1;gap:5px">""" + fb("Axial (sh)", "stitched red → yellow → blue, extended both ways", "") + fb("Radial pattern", "white center to green, /Extend [false true]", "") + fb("Tiling", "colored cell; uncolored cell in red; function-based shading from a 2 × 2 sampled function", "") + fb("Soft mask", "blue fading to nothing", "") + fb("Group", "red and blue overlapping with Screen", "") + fb("Mesh", "one Gouraud triangle", "") + """</div>
 </div>"""
 
 D["a35071c3-771c"] = """<h1>How Chrome writes CSS paint as PDF</h1>

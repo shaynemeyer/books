@@ -4,7 +4,7 @@
 //! pixels (Volume 2), a text extractor collects glyphs (Chapter 19), an
 //! inventory counts what was used (Chapter 20).
 
-use crate::colour::ColourSpace;
+use crate::color::ColorSpace;
 use crate::content::{expand_inline_dict, parse_content, string_bytes, InlineImage, Item, Matrix, Op};
 use crate::document::{DocError, Document};
 use crate::filters::decode_stream;
@@ -96,16 +96,16 @@ pub enum FillRule {
 // --------------------------------------------------------- graphics state
 
 #[derive(Debug, Clone)]
-pub struct Colour {
-    pub space: Rc<ColourSpace>,
+pub struct Color {
+    pub space: Rc<ColorSpace>,
     pub components: Vec<f64>,
     /// For the Pattern space: the pattern's resource name and object.
     pub pattern: Option<(String, Object)>,
 }
 
-impl Colour {
-    pub fn black() -> Colour {
-        Colour { space: Rc::new(ColourSpace::DeviceGray), components: vec![0.0], pattern: None }
+impl Color {
+    pub fn black() -> Color {
+        Color { space: Rc::new(ColorSpace::DeviceGray), components: vec![0.0], pattern: None }
     }
 
     pub fn rgb(&self) -> [f64; 3] {
@@ -138,8 +138,8 @@ pub struct GraphicsState {
     pub dash: (Vec<f64>, f64),
     pub rendering_intent: String,
     pub flatness: f64,
-    pub stroke: Colour,
-    pub fill: Colour,
+    pub stroke: Color,
+    pub fill: Color,
     pub stroke_alpha: f64,
     pub fill_alpha: f64,
     pub blend_mode: String,
@@ -160,8 +160,8 @@ impl GraphicsState {
             dash: (Vec::new(), 0.0),
             rendering_intent: "RelativeColorimetric".into(),
             flatness: 1.0,
-            stroke: Colour::black(),
-            fill: Colour::black(),
+            stroke: Color::black(),
+            fill: Color::black(),
             stroke_alpha: 1.0,
             fill_alpha: 1.0,
             blend_mode: "Normal".into(),
@@ -262,8 +262,8 @@ pub struct Interpreter<'a, D: Device> {
     /// One entry per BMC/BDC: is the content inside it visible?
     marked: Vec<bool>,
     compat: usize,
-    /// Inside a d1 Type 3 glyph: colour operators are ignored.
-    uncoloured: bool,
+    /// Inside a d1 Type 3 glyph: color operators are ignored.
+    uncolored: bool,
     pub report: InterpReport,
 }
 
@@ -294,7 +294,7 @@ impl<'a, D: Device> Interpreter<'a, D> {
             hidden,
             marked: Vec::new(),
             compat: 0,
-            uncoloured: false,
+            uncolored: false,
             report: InterpReport::default(),
         }
     }
@@ -456,14 +456,14 @@ impl<'a, D: Device> Interpreter<'a, D> {
             "n" => self.paint(false, None),
             "W" => self.pending_clip = Some(FillRule::NonZero),
             "W*" => self.pending_clip = Some(FillRule::EvenOdd),
-            // ---- colour
+            // ---- color
             "CS" | "cs" => {
                 let stroke = op.operator == "CS";
                 if let Some(o) = op.operands.first() {
-                    match ColourSpace::load(self.doc, o, Some(res)) {
+                    match ColorSpace::load(self.doc, o, Some(res)) {
                         Ok(cs) => {
-                            let c = Colour { components: cs.initial(), space: Rc::new(cs), pattern: None };
-                            self.set_colour(stroke, c);
+                            let c = Color { components: cs.initial(), space: Rc::new(cs), pattern: None };
+                            self.set_color(stroke, c);
                         }
                         Err(e) => self.warn(format!("{}: {e}", op.operator)),
                     }
@@ -480,11 +480,11 @@ impl<'a, D: Device> Interpreter<'a, D> {
                         None => self.warn(format!("pattern /{pname} not found")),
                     }
                 }
-                self.set_colour(stroke, c);
+                self.set_color(stroke, c);
             }
-            "G" | "g" if need(1) => self.set_device(op.operator == "G", ColourSpace::DeviceGray, &n[..1]),
-            "RG" | "rg" if need(3) => self.set_device(op.operator == "RG", ColourSpace::DeviceRGB, &n[..3]),
-            "K" | "k" if need(4) => self.set_device(op.operator == "K", ColourSpace::DeviceCMYK, &n[..4]),
+            "G" | "g" if need(1) => self.set_device(op.operator == "G", ColorSpace::DeviceGray, &n[..1]),
+            "RG" | "rg" if need(3) => self.set_device(op.operator == "RG", ColorSpace::DeviceRGB, &n[..3]),
+            "K" | "k" if need(4) => self.set_device(op.operator == "K", ColorSpace::DeviceCMYK, &n[..4]),
             "sh" => {
                 let name = op.operands.first().and_then(name_of).unwrap_or_default();
                 match self.resource(res, "Shading", &name) {
@@ -610,7 +610,7 @@ impl<'a, D: Device> Interpreter<'a, D> {
             "MP" | "DP" => {}
             // ---- Type 3 glyphs
             "d0" => {}
-            "d1" => self.uncoloured = true,
+            "d1" => self.uncolored = true,
             // ---- compatibility
             "BX" => self.compat += 1,
             "EX" => self.compat = self.compat.saturating_sub(1),
@@ -652,15 +652,15 @@ impl<'a, D: Device> Interpreter<'a, D> {
         }
     }
 
-    fn set_colour(&mut self, stroke: bool, c: Colour) {
-        if self.uncoloured {
+    fn set_color(&mut self, stroke: bool, c: Color) {
+        if self.uncolored {
             return;
         }
         if stroke { self.gs.stroke = c } else { self.gs.fill = c }
     }
 
-    fn set_device(&mut self, stroke: bool, cs: ColourSpace, c: &[f64]) {
-        self.set_colour(stroke, Colour { space: Rc::new(cs), components: c.to_vec(), pattern: None });
+    fn set_device(&mut self, stroke: bool, cs: ColorSpace, c: &[f64]) {
+        self.set_color(stroke, Color { space: Rc::new(cs), components: c.to_vec(), pattern: None });
     }
 
     fn ext_gstate(&mut self, d: &Dictionary) {
@@ -805,7 +805,7 @@ impl<'a, D: Device> Interpreter<'a, D> {
             Err(e) => return self.warn(format!("Type 3 glyph /{name}: {e}")),
         };
         let glyph_res = font.resources.clone().unwrap_or_else(|| res.clone());
-        let (saved_tm, saved_tlm, saved_in_text, saved_unc) = (self.tm, self.tlm, self.in_text, self.uncoloured);
+        let (saved_tm, saved_tlm, saved_in_text, saved_unc) = (self.tm, self.tlm, self.in_text, self.uncolored);
         self.save();
         self.gs.ctm = font.font_matrix.then(&g.trm);
         self.in_text = false;
@@ -813,7 +813,7 @@ impl<'a, D: Device> Interpreter<'a, D> {
         self.run(&data, &glyph_res);
         self.nesting.pop();
         self.restore();
-        (self.tm, self.tlm, self.in_text, self.uncoloured) = (saved_tm, saved_tlm, saved_in_text, saved_unc);
+        (self.tm, self.tlm, self.in_text, self.uncolored) = (saved_tm, saved_tlm, saved_in_text, saved_unc);
     }
 
     // ---- XObjects and images
@@ -986,7 +986,7 @@ fn pts(p: &Path, m: &Matrix) -> String {
 }
 
 fn hex(rgb: [f64; 3]) -> String {
-    let b = crate::colour::to_bytes(rgb);
+    let b = crate::color::to_bytes(rgb);
     format!("#{:02x}{:02x}{:02x}", b[0], b[1], b[2])
 }
 

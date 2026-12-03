@@ -8,7 +8,7 @@
   "written_with": "Claude Opus 5.5",
   "date": "2026-12-02",
   "sequence": 6,
-  "description": "What Cloudflare does differently from AWS, layer by layer, and what each difference does to your bill: the edge model and bindings, DNS, CDN and security, Workers against Lambda, Cron, Queues and Workflows, Containers, KV, D1, Durable Objects, R2 and the egress question, Hyperdrive and where your database lives, Tunnel and Access, free-tier behaviour and spending limits, where AWS still wins, and a one-person studio's real setup. Every chapter ends with what it saves you.",
+  "description": "What Cloudflare does differently from AWS, layer by layer, and what each difference does to your bill: the edge model and bindings, DNS, CDN and security, Workers against Lambda, Cron, Queues and Workflows, Containers, KV, D1, Durable Objects, R2 and the egress question, Hyperdrive and where your database lives, Tunnel and Access, free-tier behavior and spending limits, where AWS still wins, and a one-person studio's real setup. Every chapter ends with what it saves you.",
   "repo": "https://github.com/shaynemeyer/books",
   "showcase": {
     "diagram": "1e0b6e7f-ff88",

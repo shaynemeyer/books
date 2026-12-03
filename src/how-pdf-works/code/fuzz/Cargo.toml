@@ -17,7 +17,7 @@ pdf-core = { path = "../crates/pdf-core" }
 [workspace]
 members = ["."]
 
-# num-bigint is slow without optimisation, as in the main workspace.
+# num-bigint is slow without optimization, as in the main workspace.
 [profile.dev.package.num-bigint]
 opt-level = 3
 
