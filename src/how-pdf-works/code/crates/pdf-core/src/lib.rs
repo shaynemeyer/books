@@ -10,9 +10,12 @@
 //! Chapters 21 to 23: annotations, actions, forms and signatures.
 //! Chapters 24 to 26: hardening, performance and conformance checks.
 //! Chapters 27 to 29: serialising, incremental saves and page operations.
+//! Chapters 30 to 33: fonts for writing, annotations, forms, appearances, signing and redaction.
 
 pub mod actions;
+pub mod annot_write;
 pub mod annots;
+pub mod appearance;
 pub mod cmap;
 pub mod cms;
 pub mod colour;
@@ -24,7 +27,9 @@ pub mod docinfo;
 pub mod document;
 pub mod extract;
 pub mod filters;
+pub mod font_write;
 pub mod fonts;
+pub mod form_write;
 pub mod forms;
 pub mod functions;
 pub mod hex;
@@ -45,7 +50,9 @@ pub mod paint;
 pub mod parser;
 pub mod pubkey;
 pub mod raster;
+pub mod redact;
 pub mod repair;
+pub mod sign;
 pub mod sigs;
 pub mod source;
 mod std14;

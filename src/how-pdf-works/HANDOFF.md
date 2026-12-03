@@ -1,6 +1,6 @@
 # How PDF Works: handoff notes
 
-State at the end of the session that wrote Part IX-A, Chapters 27 to 29 (December 3, 2026). Read this first in a new session, then `plans/part-9-plan.md` and `plans/volume-1-plan.md`.
+State at the end of Volume 1 (December 3, 2026). All 9 Parts and 33 chapters of Volume 1 are complete. Read this first in a new session, then `plans/volume-2-plan.md`.
 
 ## Where things are
 
@@ -22,8 +22,8 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 ## Progress
 
-- Done: Parts I to VIII and Part IX-A, Chapters 1 to 29 (29 chapters, 137 figures, 135 references, 112 glossary entries).
-- Next: Part IX-B, Chapters 30 to 33 (fonts for writing and subsetting, editing annotations and form fields, appearance streams, signing, redaction and the road to Quire), plus the Operator Reference appendix and Volume 1 wrap-up (see `plans/part-9-plan.md`).
+- Done: **Volume 1 complete** — Parts I to IX, Chapters 1 to 33 + Operator Reference appendix (33 chapters, 149 figures, 135 references, 118 glossary entries).
+- Next: Volume 2 (Rendering), planned in `plans/volume-2-plan.md` (8 Parts, 21 chapters), plus any deferred Part VIII cleanup items below.
 - Volume 2 (rendering) is planned in `plans/volume-2-plan.md`; its last section lists what Volume 1's Part VI delivered for it.
 
 ## The book's format (export.html)
@@ -49,11 +49,11 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 - Rust 2024, `rust-version = 1.85`, tested on Rust 1.97 (Linux) and Rust 1.100 (macOS) so far. Check new dependencies' MSRV (`cargo metadata`, `rust_version` field): the current p256 pulls in crates needing 1.87, which is why P-256 is hand-written.
 - Dependencies: flate2, md-5 0.11, sha2 0.11, aes 0.9.2, sha1 0.11, num-bigint 0.4 (optimised in dev builds via the workspace `Cargo.toml`).
-- 170 tests, `cargo clippy --all-targets` clean. Each Part has an integration test file (`tests/content.rs` for VI, `tests/interactive.rs` for VII, `tests/hardening.rs`, `performance.rs` and `conformance.rs` for VIII, `tests/writing.rs` for IX-A) and a "damaged input never panics" test.
+- 178 tests (177 in `pdf-core`, 1 in `pdf-wasm`), `cargo clippy --workspace --all-targets` clean. Zero new crate dependencies were added in Part IX (same 6 pure-Rust direct crates, MSRV ≤ 1.85, permissive licenses only). Each Part has an integration test file (`tests/content.rs` for VI, `tests/interactive.rs` for VII, `tests/hardening.rs`, `performance.rs` and `conformance.rs` for VIII, `tests/writing.rs` for IX-A, `tests/writing_part9b.rs` for IX-B) and a "damaged input never panics" test.
 - Crates: `pdf-core`, `pdfx`, `pdf-wasm` (WebAssembly C-style exports). `fuzz/` is excluded from the workspace.
 - `limits.rs` holds every resource limit; add new ones there (a test checks `limits::ALL` lists them all).
 - `Document` caches parsed objects (not streams), fonts and decoded content (forms, Type 3 procedures), and now holds an in-memory `edits` overlay (`new`, `alloc`, `add`, `set`, `remove`, `trailer_mut`). `set` and `remove` invalidate cached entries automatically (`set_object_cache(false)` turns caching off).
-- Writing API: `writer.rs` (`write_object`, `compress_stream`, `Document::write_to`, `Document::save_incremental`, `ContentBuilder`, `build_sample_document`) and `page_ops.rs` (`rotate_page`, `set_page_rotation`, `set_crop_box`, `set_media_box`, `delete_pages`, `reorder_pages`, `append_pages`, `extract_pages`, `merge_documents`). Encrypted docs return `WriteError::Encrypted` by default (`allow_decrypt` opt-in on full rewrite; always refused on incremental save).
+- Writing API (Part IX): `writer.rs` (`write_object`, `compress_stream`, `Document::write_to`, `Document::save_incremental`, `ContentBuilder`, `build_sample_document`), `page_ops.rs` (`rotate_page`, `set_page_rotation`, `set_crop_box`, `set_media_box`, `delete_pages`, `reorder_pages`, `append_pages`, `extract_pages`, `merge_documents`), `font_write.rs` (zero-dep TrueType parser & composite-glyph subsetter + Type 0/CIDFontType2/`ToUnicode`), `annot_write.rs` & `form_write.rs`, `appearance.rs` (`/DA` parser + PDF 2.0 `/AP /N` Form XObjects), `sign.rs` (`Signer` trait + pure-Rust DER/CMS `SignedData` two-pass signer), and `redact.rs` (true glyph/path/image excision + forced compacted rewrite).
 - `Device::paints()` (default true); `TextDevice` returns false, which skips Type 3 glyph procedures.
 - `python3 tools/make-fixtures.py` rebuilds test files; `--check` confirms committed bytes match; `--force` also rebuilds the kept ones (encrypted, Chrome, signed). Part VI fixtures need fontTools and Pillow; Part VII needs ReportLab, pyHanko and openssl.
 
@@ -85,5 +85,4 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 - Check cargo-fuzz on Windows (its README says no; the Rust Fuzz Book has a Windows page).
 - `issue15893_reduced.pdf` (pdf.js): RC4, damaged; pdf-core rejects the empty password. Not investigated.
 - Repair could skip a stray token inside a dictionary, as Poppler does for issue22011 page 40 (careful: Corkami-style parser differentials).
-- Not yet checked from the plan: a font-subsetting crate for Chapter 30.
-- Known gaps carried forward: DocMDP change analysis beyond listing changed objects, timestamps, revocation, LTV, XFA, appearance generation (Chapter 32), image codecs and rendering (Volume 2).
+- Known gaps carried forward: DocMDP change analysis beyond listing changed objects, timestamps, revocation, LTV, XFA, CFF (.otf) subsetting and complex-script shaping, nested Form XObject / raster image redaction, and image codecs + rendering (Volume 2).

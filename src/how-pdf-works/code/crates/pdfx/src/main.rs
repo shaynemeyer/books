@@ -33,6 +33,12 @@
 //!   pdfx delete-pages IN OUT PAGES      remove pages from a PDF (Chapter 29)
 //!   pdfx extract IN OUT PAGES     extract selected pages to a new PDF (Chapter 29)
 //!   pdfx merge OUT IN1 IN2...     merge PDFs in order (Chapter 29)
+//!   pdfx font-demo OUT FONT.ttf [TEXT...]  embed & subset TrueType in PDF 2.0 (Chapter 30)
+//!   pdfx annotate IN OUT PAGE TYPE ...     add annotation with /AP /N (Chapter 31)
+//!   pdfx fill-form IN OUT K=V... [OPTS]    fill AcroForm fields (Chapters 31–32)
+//!   pdfx regen-ap IN OUT [--incremental]   regenerate /AP /N streams (Chapter 32)
+//!   pdfx sign IN OUT --cert C --key K ...  sign incrementally with CMS (Chapter 33)
+//!   pdfx redact IN OUT PAGE X0 Y0 X1 Y1    permanently redact a region (Chapter 33)
 //!
 //! Numbers may be decimal or 0x-prefixed hex. Any command that opens a
 //! document accepts `--password PW` for encrypted files (Chapter 11).
@@ -65,7 +71,7 @@ type R = Result<(), Box<dyn std::error::Error>>;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]"
+        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]\n  pdfx font-demo OUT FONT.ttf [TEXT...]\n  pdfx annotate IN OUT PAGE note|highlight|freetext|link ... [--incremental]\n  pdfx fill-form IN OUT FIELD=VALUE... [--incremental] [--no-ap] [--force]\n  pdfx regen-ap IN OUT [--incremental]\n  pdfx sign IN OUT --cert CERT.pem --key KEY.pem [--alg rsa|ec] [--reason R] [--certify 1|2|3] [--rect PAGE X0 Y0 X1 Y1]\n  pdfx redact IN OUT PAGE X0 Y0 X1 Y1 [--label TEXT] [--keep-meta]"
     );
     ExitCode::from(2)
 }
@@ -1003,6 +1009,243 @@ fn merge_cmd(out_path: &str, rest: &[String]) -> R {
     save_doc(&merged, out_path, false, &opts)
 }
 
+fn font_demo_cmd(out_path: &str, font_path: &str, lines: &[String]) -> R {
+    let ttf = std::fs::read(font_path)?;
+    let custom: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let (doc, emb) = pdf_core::font_write::build_unicode_font_sample(
+        &ttf,
+        if custom.is_empty() { None } else { Some(&custom) },
+    )?;
+    out!(
+        "font {} ({} -> {} glyphs, {} B full -> {} B subset -> {} B Flate)",
+        emb.base_font,
+        emb.original_glyphs,
+        emb.subset_glyphs,
+        emb.full_font_bytes,
+        emb.subset_font_bytes,
+        emb.compressed_font_bytes
+    );
+    save_doc(&doc, out_path, false, &pdf_core::WriteOptions::default())
+}
+
+fn annotate_cmd(in_path: &str, out_path: &str, page_str: &str, kind: &str, rest: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let page_idx = page_str.parse::<usize>()?.checked_sub(1).ok_or("page numbers start at 1")?;
+    let incremental = rest.iter().any(|a| a == "--incremental");
+    let pos: Vec<&str> = rest.iter().filter(|a| a.as_str() != "--incremental").map(String::as_str).collect();
+    if pos.len() < 5 {
+        return Err("annotate requires X0 Y0 X1 Y1 plus content arguments".into());
+    }
+    let rect = pdf_core::text::Rect {
+        x0: pos[0].parse()?,
+        y0: pos[1].parse()?,
+        x1: pos[2].parse()?,
+        y1: pos[3].parse()?,
+    };
+    let id = match kind {
+        "note" => {
+            let author = pos.get(4).copied().unwrap_or("Reviewer");
+            let text = pos.get(5).copied().unwrap_or("");
+            pdf_core::annot_write::add_text_note(&mut doc, page_idx, rect, author, text, [1.0, 0.88, 0.25], true, None)?
+        }
+        "highlight" | "underline" | "strikeout" => {
+            let sub = match kind {
+                "highlight" => "Highlight",
+                "underline" => "Underline",
+                _ => "StrikeOut",
+            };
+            let author = pos.get(4).copied().unwrap_or("Reviewer");
+            let text = pos.get(5).copied().unwrap_or("");
+            pdf_core::annot_write::add_text_markup(&mut doc, page_idx, sub, &[rect], author, text, [1.0, 0.94, 0.35])?
+        }
+        "freetext" => {
+            let text = pos[4];
+            pdf_core::annot_write::add_freetext(&mut doc, page_idx, rect, text, "/Helv 11 Tf 0.70 0.15 0.12 rg", [0.70, 0.15, 0.12])?
+        }
+        "link" => pdf_core::annot_write::add_link_uri(&mut doc, page_idx, rect, pos[4])?,
+        other => return Err(format!("unknown annotation type {other}").into()),
+    };
+    out!("added {kind} annotation {id}");
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+fn fill_form_cmd(in_path: &str, out_path: &str, rest: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let mut incremental = false;
+    let mut opts = pdf_core::form_write::FillOptions::default();
+    let mut pairs: Vec<(&str, &str)> = Vec::new();
+    for arg in rest {
+        match arg.as_str() {
+            "--incremental" => incremental = true,
+            "--no-ap" => opts.regenerate_appearance = false,
+            "--force" => opts.force_readonly = true,
+            kv => {
+                let (k, v) = kv.split_once('=').ok_or_else(|| format!("expected FIELD=VALUE, got {kv}"))?;
+                pairs.push((k, v));
+            }
+        }
+    }
+    for (k, v) in pairs {
+        pdf_core::form_write::set_field_str(&mut doc, k, v, &opts)?;
+    }
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+fn regen_ap_cmd(in_path: &str, out_path: &str, flags: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let count = pdf_core::appearance::regenerate_all_appearances(&mut doc)?;
+    out!("regenerated {count} appearance(s)");
+    let incremental = flags.iter().any(|f| f == "--incremental");
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+struct OpensslCliSigner {
+    alg: pdf_core::sign::SignAlgorithm,
+    chain: Vec<Vec<u8>>,
+    key_path: String,
+}
+
+impl pdf_core::sign::Signer for OpensslCliSigner {
+    fn algorithm(&self) -> pdf_core::sign::SignAlgorithm {
+        self.alg
+    }
+    fn certificate_chain(&self) -> &[Vec<u8>] {
+        &self.chain
+    }
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, String> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("openssl")
+            .args(["dgst", "-sha256", "-sign", &self.key_path])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("failed to launch openssl: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(message).map_err(|e| e.to_string())?;
+        }
+        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        }
+        Ok(out.stdout)
+    }
+}
+
+fn sign_cmd(in_path: &str, out_path: &str, rest: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let mut cert_path = None;
+    let mut key_path = None;
+    let mut alg = pdf_core::sign::SignAlgorithm::RsaSha256;
+    let mut opts = pdf_core::sign::SignOptions::default();
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--cert" if i + 1 < rest.len() => {
+                i += 1;
+                cert_path = Some(rest[i].clone());
+            }
+            "--key" if i + 1 < rest.len() => {
+                i += 1;
+                key_path = Some(rest[i].clone());
+            }
+            "--alg" if i + 1 < rest.len() => {
+                i += 1;
+                alg = match rest[i].as_str() {
+                    "rsa" => pdf_core::sign::SignAlgorithm::RsaSha256,
+                    "ec" | "p256" => pdf_core::sign::SignAlgorithm::EcdsaP256Sha256,
+                    other => return Err(format!("unknown algorithm {other} (use rsa or ec)").into()),
+                };
+            }
+            "--field" if i + 1 < rest.len() => {
+                i += 1;
+                opts.field_name = rest[i].clone();
+            }
+            "--reason" if i + 1 < rest.len() => {
+                i += 1;
+                opts.reason = Some(rest[i].clone());
+            }
+            "--location" if i + 1 < rest.len() => {
+                i += 1;
+                opts.location = Some(rest[i].clone());
+            }
+            "--certify" if i + 1 < rest.len() => {
+                i += 1;
+                opts.certify_docmdp = Some(rest[i].parse()?);
+            }
+            "--rect" if i + 5 < rest.len() => {
+                let p = rest[i + 1].parse::<usize>()?.checked_sub(1).ok_or("page numbers start at 1")?;
+                let rect = pdf_core::text::Rect {
+                    x0: rest[i + 2].parse()?,
+                    y0: rest[i + 3].parse()?,
+                    x1: rest[i + 4].parse()?,
+                    y1: rest[i + 5].parse()?,
+                };
+                opts.visible = Some((p, rect));
+                i += 5;
+            }
+            other => return Err(format!("unknown sign option {other}").into()),
+        }
+        i += 1;
+    }
+    let cert_pem = std::fs::read_to_string(cert_path.ok_or("missing --cert CERT.pem")?)?;
+    let chain = pdf_core::sign::decode_pem_chain(&cert_pem)?;
+    let key_path = key_path.ok_or("missing --key KEY.pem")?;
+    let signer = OpensslCliSigner { alg, chain, key_path };
+    let (bytes, rep) = pdf_core::sign::sign_document(&mut doc, &signer, &opts)?;
+    std::fs::write(out_path, &bytes)?;
+    out!(
+        "signed {} ({} bytes, CMS {} bytes, signer {:?}, ByteRange {:?})",
+        out_path,
+        rep.total_bytes,
+        rep.cms_bytes,
+        rep.signer_cn,
+        rep.byte_range
+    );
+    Ok(())
+}
+
+fn redact_cmd(in_path: &str, out_path: &str, page_str: &str, rest: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let page_idx = page_str.parse::<usize>()?.checked_sub(1).ok_or("page numbers start at 1")?;
+    if rest.len() < 4 {
+        return Err("redact requires X0 Y0 X1 Y1".into());
+    }
+    let rect = pdf_core::text::Rect {
+        x0: rest[0].parse()?,
+        y0: rest[1].parse()?,
+        x1: rest[2].parse()?,
+        y1: rest[3].parse()?,
+    };
+    let mut red = pdf_core::redact::Redaction::black(page_idx, rect);
+    let mut opts = pdf_core::redact::RedactOptions::default();
+    let mut i = 4;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--label" if i + 1 < rest.len() => {
+                i += 1;
+                red.label = Some(rest[i].clone());
+            }
+            "--keep-meta" => opts.strip_metadata = false,
+            other => return Err(format!("unknown redact option {other}").into()),
+        }
+        i += 1;
+    }
+    let (bytes, rep) = pdf_core::redact::redact_to_bytes(&mut doc, &[red], &opts)?;
+    std::fs::write(out_path, &bytes)?;
+    out!(
+        "redacted {} ({} bytes: {} glyphs, {} paths, {} images, {} annots removed)",
+        out_path,
+        bytes.len(),
+        rep.glyphs_removed,
+        rep.paths_removed,
+        rep.images_removed,
+        rep.annots_removed
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(i) = args.iter().position(|a| a == "--password") {
@@ -1045,6 +1288,12 @@ fn main() -> ExitCode {
         Some("delete-pages") if args.len() >= 4 => delete_pages_cmd(&args[1], &args[2], &args[3], &args[4..]),
         Some("extract") if args.len() >= 4 => extract_cmd(&args[1], &args[2], &args[3], &args[4..]),
         Some("merge") if args.len() >= 4 => merge_cmd(&args[1], &args[2..]),
+        Some("font-demo") if args.len() >= 3 => font_demo_cmd(&args[1], &args[2], &args[3..]),
+        Some("annotate") if args.len() >= 5 => annotate_cmd(&args[1], &args[2], &args[3], &args[4], &args[5..]),
+        Some("fill-form") if args.len() >= 4 => fill_form_cmd(&args[1], &args[2], &args[3..]),
+        Some("regen-ap") if args.len() >= 3 => regen_ap_cmd(&args[1], &args[2], &args[3..]),
+        Some("sign") if args.len() >= 5 => sign_cmd(&args[1], &args[2], &args[3..]),
+        Some("redact") if args.len() >= 8 => redact_cmd(&args[1], &args[2], &args[3], &args[4..]),
         Some("hex") if args.len() >= 2 => {
             let (mut offset, mut count) = (0, 256);
             let mut rest = args[2..].iter();
