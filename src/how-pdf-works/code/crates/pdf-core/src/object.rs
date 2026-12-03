@@ -59,6 +59,16 @@ pub struct PdfString {
     pub format: StringFormat,
 }
 
+impl PdfString {
+    pub fn literal(bytes: impl Into<Vec<u8>>) -> Self {
+        Self { bytes: bytes.into(), format: StringFormat::Literal }
+    }
+
+    pub fn hex(bytes: impl Into<Vec<u8>>) -> Self {
+        Self { bytes: bytes.into(), format: StringFormat::Hex }
+    }
+}
+
 /// A dictionary. Entries keep their file order, which makes output stable
 /// and diffs readable. Lookups are linear: real dictionaries are small.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -80,12 +90,27 @@ impl Dictionary {
             .filter(|v| !matches!(v, Object::Null))
     }
 
+    /// Look up a key mutably. A key whose value is `null` counts as absent.
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Object> {
+        self.entries
+            .iter_mut()
+            .find(|(k, _)| k.0 == key.as_bytes())
+            .map(|(_, v)| v)
+            .filter(|v| !matches!(v, Object::Null))
+    }
+
     /// Insert or replace. If the key exists, its position is kept.
     pub fn insert(&mut self, key: Name, value: Object) {
         match self.entries.iter_mut().find(|(k, _)| *k == key) {
             Some(slot) => slot.1 = value,
             None => self.entries.push((key, value)),
         }
+    }
+
+    /// Remove a key, keeping the order of the remaining entries.
+    pub fn remove(&mut self, key: &str) -> Option<Object> {
+        let pos = self.entries.iter().position(|(k, _)| k.0 == key.as_bytes())?;
+        Some(self.entries.remove(pos).1)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Name, &Object)> {
@@ -133,6 +158,13 @@ pub struct Stream {
     /// Offset of the first data byte, relative to the start of the PDF data.
     pub data_offset: u64,
     pub length_source: LengthSource,
+}
+
+impl Stream {
+    pub fn new(mut dict: Dictionary, data: Vec<u8>) -> Self {
+        dict.insert(Name::new("Length"), Object::Integer(data.len() as i64));
+        Self { dict, data, data_offset: 0, length_source: LengthSource::Direct }
+    }
 }
 
 /// Any PDF object.

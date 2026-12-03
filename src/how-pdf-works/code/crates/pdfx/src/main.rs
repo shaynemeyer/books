@@ -25,6 +25,14 @@
 //!   pdfx limits                   the library's resource limits (Chapter 24)
 //!   pdfx bench FILE [RUNS] [OPTS]  time each stage of reading (Chapter 25)
 //!   pdfx conform FILE [PROFILE]   PDF/A and PDF/UA claims and checks (Chapter 26)
+//!   pdfx rewrite IN OUT [OPTS]    rewrite a PDF with classic or xref/obj streams (Chapter 27)
+//!   pdfx build-sample OUT [OPTS]  build the Chapter 27 PDF 2.0 sample from scratch
+//!   pdfx set-meta IN OUT [OPTS]   edit /Info metadata (full or --incremental, Chapter 28)
+//!   pdfx rotate IN OUT PAGES DEG  rotate pages clockwise (Chapter 29)
+//!   pdfx crop IN OUT PAGES X0 Y0 X1 Y1  set /CropBox on pages (Chapter 29)
+//!   pdfx delete-pages IN OUT PAGES      remove pages from a PDF (Chapter 29)
+//!   pdfx extract IN OUT PAGES     extract selected pages to a new PDF (Chapter 29)
+//!   pdfx merge OUT IN1 IN2...     merge PDFs in order (Chapter 29)
 //!
 //! Numbers may be decimal or 0x-prefixed hex. Any command that opens a
 //! document accepts `--password PW` for encrypted files (Chapter 11).
@@ -57,7 +65,7 @@ type R = Result<(), Box<dyn std::error::Error>>;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]"
+        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]"
     );
     ExitCode::from(2)
 }
@@ -818,6 +826,183 @@ fn conform_cmd(path: &str, profile: Option<&str>) -> R {
     Ok(())
 }
 
+fn save_doc(doc: &Document, out_path: &str, incremental: bool, opts: &pdf_core::WriteOptions) -> R {
+    let mut file = std::fs::File::create(out_path)?;
+    let report = if incremental {
+        doc.save_incremental(&mut file, &pdf_core::IncrementalOptions::default())?
+    } else {
+        doc.write_to(&mut file, opts)?
+    };
+    let kind = match report.section_kind {
+        SectionKind::Table => "xref table",
+        SectionKind::Stream => "xref stream",
+    };
+    out!(
+        "wrote {} ({} bytes, {} objects, {} objstms, {} at byte {})",
+        out_path,
+        report.bytes_written,
+        report.objects_written,
+        report.object_streams,
+        kind,
+        report.xref_offset
+    );
+    Ok(())
+}
+
+fn rewrite_cmd(in_path: &str, out_path: &str, flags: &[String]) -> R {
+    let doc = open(in_path)?;
+    let mut opts = pdf_core::WriteOptions::default();
+    let mut i = 0;
+    while i < flags.len() {
+        match flags[i].as_str() {
+            "--xref-stream" => opts.use_xref_stream = true,
+            "--objstm" => {
+                opts.use_xref_stream = true;
+                opts.use_object_streams = true;
+            }
+            "--no-compress" => opts.compress_streams = false,
+            "--gc" => opts.garbage_collect = true,
+            "--allow-decrypt" => opts.allow_decrypt = true,
+            "--version" if i + 1 < flags.len() => {
+                i += 1;
+                opts.version = Some(flags[i].clone());
+            }
+            other => return Err(format!("unknown rewrite option {other}").into()),
+        }
+        i += 1;
+    }
+    save_doc(&doc, out_path, false, &opts)
+}
+
+fn build_sample_cmd(out_path: &str, flags: &[String]) -> R {
+    let doc = pdf_core::writer::build_sample_document()?;
+    let mut opts = pdf_core::WriteOptions::default();
+    for f in flags {
+        match f.as_str() {
+            "--xref-stream" => opts.use_xref_stream = true,
+            "--objstm" => {
+                opts.use_xref_stream = true;
+                opts.use_object_streams = true;
+            }
+            "--no-compress" => opts.compress_streams = false,
+            other => return Err(format!("unknown option {other}").into()),
+        }
+    }
+    save_doc(&doc, out_path, false, &opts)
+}
+
+fn set_meta_cmd(in_path: &str, out_path: &str, flags: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let mut incremental = false;
+    let mut updates: Vec<(&str, String)> = Vec::new();
+    let mut i = 0;
+    while i < flags.len() {
+        match flags[i].as_str() {
+            "--incremental" => incremental = true,
+            "--title" if i + 1 < flags.len() => {
+                i += 1;
+                updates.push(("Title", flags[i].clone()));
+            }
+            "--author" if i + 1 < flags.len() => {
+                i += 1;
+                updates.push(("Author", flags[i].clone()));
+            }
+            "--subject" if i + 1 < flags.len() => {
+                i += 1;
+                updates.push(("Subject", flags[i].clone()));
+            }
+            other => return Err(format!("unknown set-meta option {other}").into()),
+        }
+        i += 1;
+    }
+    let (info_ref, mut info_dict) = match doc.trailer().get("Info").and_then(Object::as_reference) {
+        Some(r) => match doc.get(r)? {
+            Object::Dictionary(d) => (r, d),
+            _ => (r, pdf_core::Dictionary::new()),
+        },
+        None => {
+            let r = doc.alloc();
+            doc.trailer_mut().insert(pdf_core::Name::new("Info"), Object::Reference(r));
+            (r, pdf_core::Dictionary::new())
+        }
+    };
+    for (k, v) in updates {
+        info_dict.insert(
+            pdf_core::Name::new(k),
+            Object::String(pdf_core::PdfString::literal(v.into_bytes())),
+        );
+    }
+    doc.set(info_ref, Object::Dictionary(info_dict));
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+fn rotate_cmd(in_path: &str, out_path: &str, spec: &str, deg_str: &str, flags: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let deg: i64 = deg_str.parse()?;
+    let (all, _) = pdf_core::pages::pages(&doc)?;
+    let indices = pdf_core::page_ops::parse_page_spec(spec, all.len())?;
+    for idx in indices {
+        pdf_core::page_ops::rotate_page(&mut doc, idx, deg)?;
+    }
+    let incremental = flags.iter().any(|f| f == "--incremental");
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+fn crop_cmd(in_path: &str, out_path: &str, spec: &str, coords: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let rect = pdf_core::text::Rect {
+        x0: coords[0].parse()?,
+        y0: coords[1].parse()?,
+        x1: coords[2].parse()?,
+        y1: coords[3].parse()?,
+    };
+    let (all, _) = pdf_core::pages::pages(&doc)?;
+    let indices = pdf_core::page_ops::parse_page_spec(spec, all.len())?;
+    for idx in indices {
+        pdf_core::page_ops::set_crop_box(&mut doc, idx, rect)?;
+    }
+    let incremental = coords[4..].iter().any(|f| f == "--incremental");
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+fn delete_pages_cmd(in_path: &str, out_path: &str, spec: &str, flags: &[String]) -> R {
+    let mut doc = open(in_path)?;
+    let (all, _) = pdf_core::pages::pages(&doc)?;
+    let indices = pdf_core::page_ops::parse_page_spec(spec, all.len())?;
+    pdf_core::page_ops::delete_pages(&mut doc, &indices)?;
+    let incremental = flags.iter().any(|f| f == "--incremental");
+    save_doc(&doc, out_path, incremental, &pdf_core::WriteOptions::default())
+}
+
+fn extract_cmd(in_path: &str, out_path: &str, spec: &str, flags: &[String]) -> R {
+    let doc = open(in_path)?;
+    let (all, _) = pdf_core::pages::pages(&doc)?;
+    let indices = pdf_core::page_ops::parse_page_spec(spec, all.len())?;
+    let extracted = pdf_core::page_ops::extract_pages(&doc, &indices)?;
+    let mut opts = pdf_core::WriteOptions::default();
+    if flags.iter().any(|f| f == "--objstm") {
+        opts.use_xref_stream = true;
+        opts.use_object_streams = true;
+    }
+    save_doc(&extracted, out_path, false, &opts)
+}
+
+fn merge_cmd(out_path: &str, rest: &[String]) -> R {
+    let mut inputs = Vec::new();
+    let mut opts = pdf_core::WriteOptions::default();
+    for arg in rest {
+        if arg == "--objstm" {
+            opts.use_xref_stream = true;
+            opts.use_object_streams = true;
+        } else {
+            inputs.push(open(arg)?);
+        }
+    }
+    let refs: Vec<&Document> = inputs.iter().collect();
+    let merged = pdf_core::page_ops::merge_documents(&refs)?;
+    save_doc(&merged, out_path, false, &opts)
+}
+
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(i) = args.iter().position(|a| a == "--password") {
@@ -852,6 +1037,14 @@ fn main() -> ExitCode {
         Some("limits") if args.len() == 1 => limits_cmd(),
         Some("bench") if args.len() >= 2 => bench_cmd(&args[1], &args[2..]),
         Some("conform") if args.len() == 2 || args.len() == 3 => conform_cmd(&args[1], args.get(2).map(String::as_str)),
+        Some("rewrite") if args.len() >= 3 => rewrite_cmd(&args[1], &args[2], &args[3..]),
+        Some("build-sample") if args.len() >= 2 => build_sample_cmd(&args[1], &args[2..]),
+        Some("set-meta") if args.len() >= 3 => set_meta_cmd(&args[1], &args[2], &args[3..]),
+        Some("rotate") if args.len() >= 5 => rotate_cmd(&args[1], &args[2], &args[3], &args[4], &args[5..]),
+        Some("crop") if args.len() >= 8 => crop_cmd(&args[1], &args[2], &args[3], &args[4..]),
+        Some("delete-pages") if args.len() >= 4 => delete_pages_cmd(&args[1], &args[2], &args[3], &args[4..]),
+        Some("extract") if args.len() >= 4 => extract_cmd(&args[1], &args[2], &args[3], &args[4..]),
+        Some("merge") if args.len() >= 4 => merge_cmd(&args[1], &args[2..]),
         Some("hex") if args.len() >= 2 => {
             let (mut offset, mut count) = (0, 256);
             let mut rest = args[2..].iter();

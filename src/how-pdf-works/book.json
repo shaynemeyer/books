@@ -6,9 +6,9 @@
   "kicker": "A source-checked guide to PDF, built byte by byte",
   "author": "Shayne Meyer",
   "written_with": "Claude Opus 5.5",
-  "date": "2026-12-02",
+  "date": "2026-12-03",
   "sequence": 6,
-  "description": "How the PDF format works, taught by building a reader and writer for it in Rust that runs on macOS, Windows and Linux: file structure, objects, cross-reference tables and streams, filters, encryption, the page tree, content streams, fonts and text, forms, signatures, and saving changes. Volume 1 is being written Part by Part; Parts I to VIII are published.",
+  "description": "How the PDF format works, taught by building a reader and writer for it in Rust that runs on macOS, Windows and Linux: file structure, objects, cross-reference tables and streams, filters, encryption, the page tree, content streams, fonts and text, forms, signatures, and saving changes. Volume 1 is being written Part by Part; Parts I to VIII and Part IX (Chapters 27 to 29) are published.",
   "repo": "https://github.com/shaynemeyer/books",
   "showcase": {
     "diagram": "a47e0c13-55d9",

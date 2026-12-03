@@ -9,6 +9,7 @@
 //! Chapters 17 to 20: content streams, colour, images, fonts and text.
 //! Chapters 21 to 23: annotations, actions, forms and signatures.
 //! Chapters 24 to 26: hardening, performance and conformance checks.
+//! Chapters 27 to 29: serialising, incremental saves and page operations.
 
 pub mod actions;
 pub mod annots;
@@ -38,6 +39,7 @@ pub mod limits;
 pub mod object;
 mod objstm;
 pub mod nav;
+pub mod page_ops;
 pub mod pages;
 pub mod paint;
 pub mod parser;
@@ -49,6 +51,7 @@ pub mod source;
 mod std14;
 pub mod text;
 pub mod trees;
+pub mod writer;
 pub mod xmp;
 pub mod xref;
 
@@ -58,5 +61,7 @@ pub use object::{Dictionary, LengthSource, Name, ObjRef, Object, PdfString, Stre
 pub use parser::{parse, ParseError, Parser};
 pub use source::{ByteSource, Counters, CountingSource, FileSource, MemSource};
 pub use document::{DocError, Document};
+pub use page_ops::PageOpError;
 pub use repair::RepairReport;
+pub use writer::{IncrementalOptions, WriteError, WriteOptions, WriteReport};
 pub use xref::{SectionKind, XrefEntry, XrefSection, XrefTable};

@@ -10,10 +10,10 @@ use crate::indirect::{read_indirect_at, IndirectObject, ReadError};
 use crate::layout::{find_header, find_startxref};
 use crate::object::{Dictionary, Object, ObjRef};
 use crate::repair::{reconstruct, RepairReport};
-use crate::source::{ByteSource, FileSource};
+use crate::source::{ByteSource, FileSource, MemSource};
 use crate::xref::{load_chain, XrefEntry, XrefTable};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::Path;
 
@@ -57,6 +57,14 @@ impl From<ReadError> for DocError {
 /// Decoded content streams by object, and their total size.
 type ContentCache = (HashMap<ObjRef, std::rc::Rc<[u8]>>, usize);
 
+/// Part IX: an in-memory change to an indirect object, layered over the
+/// original file until saved.
+#[derive(Debug, Clone)]
+pub(crate) enum Edit {
+    Put { generation: u16, object: Object },
+    Free { generation: u16 },
+}
+
 pub struct Document {
     src: Box<dyn ByteSource>,
     /// Header offset (Chapter 2). Every offset in the file is relative to it.
@@ -84,9 +92,51 @@ pub struct Document {
     /// Chapter 25: decoded content of forms and Type 3 glyph procedures,
     /// which are run again and again, up to CONTENT_CACHE_BYTES in all.
     content: RefCell<ContentCache>,
+    /// Part IX: objects added, replaced or deleted in memory.
+    pub(crate) edits: BTreeMap<u32, Edit>,
+    /// Part IX: next unused object number for `alloc` / `add`.
+    next_num: u32,
 }
 
 impl Document {
+    /// Part IX: start a brand-new empty PDF document in memory, with a
+    /// minimal `/Catalog` (object 1) and empty `/Pages` root (object 2).
+    pub fn new(version: &str) -> Self {
+        let mut catalog = Dictionary::new();
+        catalog.insert(crate::object::Name::new("Type"), Object::Name(crate::object::Name::new("Catalog")));
+        catalog.insert(crate::object::Name::new("Pages"), Object::Reference(ObjRef::new(2, 0)));
+
+        let mut pages = Dictionary::new();
+        pages.insert(crate::object::Name::new("Type"), Object::Name(crate::object::Name::new("Pages")));
+        pages.insert(crate::object::Name::new("Kids"), Object::Array(Vec::new()));
+        pages.insert(crate::object::Name::new("Count"), Object::Integer(0));
+
+        let mut trailer = Dictionary::new();
+        trailer.insert(crate::object::Name::new("Size"), Object::Integer(3));
+        trailer.insert(crate::object::Name::new("Root"), Object::Reference(ObjRef::new(1, 0)));
+
+        let mut edits = BTreeMap::new();
+        edits.insert(1, Edit::Put { generation: 0, object: Object::Dictionary(catalog) });
+        edits.insert(2, Edit::Put { generation: 0, object: Object::Dictionary(pages) });
+
+        Document {
+            src: Box::new(MemSource::new(Vec::new())),
+            base: 0,
+            version: version.to_string(),
+            xref: XrefTable { entries: BTreeMap::new(), trailer, sections: Vec::new() },
+            repaired: None,
+            objstm_cache: RefCell::new(HashMap::new()),
+            security: None,
+            encrypt_ref: None,
+            reading: RefCell::new(Vec::new()),
+            cache: Some(RefCell::new(HashMap::new())),
+            fonts: RefCell::new(HashMap::new()),
+            content: RefCell::new((HashMap::new(), 0)),
+            edits,
+            next_num: 3,
+        }
+    }
+
     /// Open a file. An encrypted file opens only if its user password is
     /// empty; use `open_with_password` otherwise.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, DocError> {
@@ -119,6 +169,8 @@ impl Document {
             cache: Some(RefCell::new(HashMap::new())),
             fonts: RefCell::new(HashMap::new()),
             content: RefCell::new((HashMap::new(), 0)),
+            edits: BTreeMap::new(),
+            next_num: 1,
         };
 
         let declared = find_startxref(doc.src.as_ref())
@@ -138,6 +190,15 @@ impl Document {
             doc.clear_cache();
             doc.repaired = Some(report);
         }
+        let max_entry = doc.xref.entries.keys().copied().max().unwrap_or(0);
+        let trailer_size = doc
+            .xref
+            .trailer
+            .get("Size")
+            .and_then(Object::as_i64)
+            .and_then(|s| u32::try_from(s).ok())
+            .unwrap_or(0);
+        doc.next_num = max_entry.saturating_add(1).max(trailer_size).max(1);
         doc.set_up_encryption(password)?;
         Ok(doc)
     }
@@ -218,6 +279,113 @@ impl Document {
         &self.xref.trailer
     }
 
+    /// Part IX: edit the trailer dictionary (`/Root`, `/Info`, `/ID`, etc.).
+    pub fn trailer_mut(&mut self) -> &mut Dictionary {
+        &mut self.xref.trailer
+    }
+
+    /// Part IX: allocate the next unused object number (generation 0).
+    pub fn alloc(&mut self) -> ObjRef {
+        let num = self.next_num;
+        self.next_num = self.next_num.saturating_add(1);
+        ObjRef::new(num, 0)
+    }
+
+    /// Part IX: allocate an object number and store `object` under it.
+    pub fn add(&mut self, object: Object) -> ObjRef {
+        let id = self.alloc();
+        self.set(id, object);
+        id
+    }
+
+    /// Part IX: replace or insert an indirect object in memory, invalidating
+    /// every cached view of it (object cache, decoded content, and fonts).
+    pub fn set(&mut self, id: ObjRef, object: Object) {
+        self.edits.insert(id.num, Edit::Put { generation: id.generation, object });
+        self.next_num = self.next_num.max(id.num.saturating_add(1));
+        self.invalidate_cache(id.num);
+    }
+
+    /// Part IX: mark an indirect object as deleted (free) in memory,
+    /// invalidating cached views of it.
+    pub fn remove(&mut self, id: ObjRef) {
+        let next_gen = id.generation.saturating_add(1);
+        self.edits.insert(id.num, Edit::Free { generation: next_gen });
+        self.invalidate_cache(id.num);
+    }
+
+    /// True if any objects have been added, changed or deleted in memory.
+    pub fn is_dirty(&self) -> bool {
+        !self.edits.is_empty()
+    }
+
+    /// Sorted object numbers currently modified or freed in memory.
+    pub fn dirty_ids(&self) -> Vec<u32> {
+        self.edits.keys().copied().collect()
+    }
+
+    /// Every currently live object reference (original xref overlaid by edits),
+    /// in ascending object-number order.
+    pub fn live_object_ids(&self) -> Vec<ObjRef> {
+        let mut live: BTreeMap<u32, u16> = BTreeMap::new();
+        for (&num, entry) in &self.xref.entries {
+            if num == 0 {
+                continue;
+            }
+            match *entry {
+                XrefEntry::InUse { generation, .. } => {
+                    live.insert(num, generation);
+                }
+                XrefEntry::Compressed { .. } => {
+                    live.insert(num, 0);
+                }
+                XrefEntry::Free { .. } => {}
+            }
+        }
+        for (&num, edit) in &self.edits {
+            if num == 0 {
+                continue;
+            }
+            match edit {
+                Edit::Put { generation, .. } => {
+                    live.insert(num, *generation);
+                }
+                Edit::Free { .. } => {
+                    live.remove(&num);
+                }
+            }
+        }
+        live.into_iter().map(|(num, generation)| ObjRef::new(num, generation)).collect()
+    }
+
+    /// Next free object number to assign.
+    pub fn next_object_num(&self) -> u32 {
+        self.next_num
+    }
+
+    fn invalidate_cache(&self, num: u32) {
+        if let Some(c) = &self.cache {
+            c.borrow_mut().retain(|k, _| k.num != num);
+        }
+        self.objstm_cache.borrow_mut().remove(&num);
+        {
+            let mut c = self.content.borrow_mut();
+            let mut removed = 0usize;
+            c.0.retain(|k, v| {
+                if k.num == num {
+                    removed += v.len();
+                    false
+                } else {
+                    true
+                }
+            });
+            c.1 = c.1.saturating_sub(removed);
+        }
+        // A font may depend on an edited /ToUnicode, /Encoding or /FontDescriptor
+        // under another object number, so clear the font cache conservatively.
+        self.fonts.borrow_mut().clear();
+    }
+
     pub fn root_ref(&self) -> Option<ObjRef> {
         match self.trailer().get("Root") {
             Some(Object::Reference(r)) => Some(*r),
@@ -291,6 +459,14 @@ impl Document {
 
     /// Like `get`, but keeps the span, and returns `None` for null.
     pub fn get_indirect(&self, r: ObjRef) -> Result<Option<IndirectObject>, DocError> {
+        if let Some(edit) = self.edits.get(&r.num) {
+            return match edit {
+                Edit::Put { generation, object } if *generation == r.generation => {
+                    Ok(Some(IndirectObject { id: r, object: object.clone(), span: (0, 0) }))
+                }
+                _ => Ok(None),
+            };
+        }
         if let Some(hit) = self.cache.as_ref().and_then(|c| c.borrow().get(&r).cloned()) {
             return Ok(Some(hit));
         }
