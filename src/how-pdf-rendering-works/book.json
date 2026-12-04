@@ -8,7 +8,7 @@
   "written_with": "Gemini 4 Neon",
   "date": "2026-12-04",
   "sequence": 7,
-  "description": "How a PDF renderer turns pages into pixels, taught by building a pure-Rust 2D rendering engine on top of Volume 1's pdf-core: coordinate transforms, premultiplied compositing, analytic scanline anti-aliasing, Bézier flattening, stroking, clipping, color management, image codecs, glyph outlines, shadings and transparency. Parts I and II (Chapters 1 to 6) are published.",
+  "description": "How a PDF renderer turns pages into pixels, taught by building a pure-Rust 2D rendering engine on top of Volume 1's pdf-core: coordinate transforms, premultiplied compositing, analytic scanline anti-aliasing, Bézier flattening, stroking, clipping, color management, image codecs, glyph outlines, shadings and transparency. Parts I to IV (Chapters 1 to 10) are published.",
   "repo": "https://github.com/shaynemeyer/books",
   "showcase": {
     "diagram": "54a7d1e3-2b80",

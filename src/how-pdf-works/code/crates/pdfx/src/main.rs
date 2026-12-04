@@ -1265,6 +1265,8 @@ fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) ->
             }
             "--transparent" => opts.background = pdf_render::pixmap::Rgba8::TRANSPARENT,
             "--media-box" => opts.use_crop_box = false,
+            "--no-overprint" => opts.overprint_preview = false,
+            "--no-bpc" => opts.default_bpc = false,
             other => return Err(format!("unknown render option {other}").into()),
         }
         i += 1;
@@ -1273,7 +1275,7 @@ fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) ->
     let png = rendered.pixmap.to_png();
     std::fs::write(out_path, &png)?;
     out!(
-        "rendered {} ({}x{} at {} DPI, {} bytes PNG; fills={}, strokes={}, clips={})",
+        "rendered {} ({}x{} at {} DPI, {} bytes PNG; fills={}, strokes={}, clips={}, images={}/{})",
         out_path,
         rendered.pixmap.width(),
         rendered.pixmap.height(),
@@ -1281,7 +1283,9 @@ fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) ->
         png.len(),
         rendered.stats.paths_filled,
         rendered.stats.paths_stroked,
-        rendered.stats.clips_applied
+        rendered.stats.clips_applied,
+        rendered.stats.images_drawn,
+        rendered.stats.images_seen
     );
     if let Some(svg_path) = svg_out {
         let svg = pdf_render::render_page_svg(&doc, page_idx, &opts)?;

@@ -3,10 +3,15 @@
 //!
 //! - Part I (Chapters 1–2): rendering pipeline, `Device`, `Pixmap`, coverage and anti-aliasing.
 //! - Part II (Chapters 3–6): Bézier flattening, scanline filling, stroking and clipping.
+//! - Part III (Chapters 7–8): CIE/ICC color management, rendering intents, BPC, and overprint.
+//! - Part IV (Chapters 9–10): JPEG, JPEG 2000, JBIG2, CCITT codecs, resampling, and masking.
 
 pub mod clip;
+pub mod color_mgmt;
 pub mod device;
 pub mod geom;
+pub mod image_decode;
+pub mod image_draw;
 pub mod pixmap;
 pub mod rasterize;
 pub mod stroke;
@@ -30,6 +35,10 @@ pub struct RenderOptions {
     pub tolerance: f64,
     /// Render `/CropBox` (default, matching PDF viewers) or full `/MediaBox`.
     pub use_crop_box: bool,
+    /// Enable subtractive overprint preview for CMYK (`OPM = 1`) and spot inks.
+    pub overprint_preview: bool,
+    /// Default value for `/UseBlackPtComp /Default` (true matches screen viewers).
+    pub default_bpc: bool,
 }
 
 impl Default for RenderOptions {
@@ -39,6 +48,8 @@ impl Default for RenderOptions {
             background: Rgba8::WHITE,
             tolerance: DEFAULT_TOLERANCE,
             use_crop_box: true,
+            overprint_preview: true,
+            default_bpc: true,
         }
     }
 }
@@ -100,6 +111,8 @@ pub fn render_loaded_page(doc: &Document, p: &Page, options: &RenderOptions) -> 
     let pixmap = Pixmap::new(width, height, options.background)?;
     let mut dev = RasterDevice::new(pixmap, page_mat);
     dev.tolerance = options.tolerance;
+    dev.colors.overprint_preview = options.overprint_preview;
+    dev.colors.default_bpc = options.default_bpc;
     let mut interp = Interpreter::new(doc, dev);
     interp.run_page(p)?;
     let RasterDevice { pixmap, stats, .. } = interp.device;

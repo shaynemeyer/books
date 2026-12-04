@@ -15,11 +15,14 @@ pub enum ColorSpace {
     DeviceGray,
     DeviceRGB,
     DeviceCMYK,
-    CalGray,
-    CalRGB,
-    Lab { white: [f64; 3], range: [f64; 4] },
-    /// N components, the space to use instead of the profile, and Range.
-    ICCBased { n: usize, alternate: Rc<ColorSpace>, range: Vec<f64> },
+    /// Calibrated single-component gray space (ISO 32000-2, §8.6.5.2, Table 62).
+    CalGray { white: [f64; 3], black: [f64; 3], gamma: f64 },
+    /// Calibrated three-component RGB space (ISO 32000-2, §8.6.5.3, Table 63).
+    CalRGB { white: [f64; 3], black: [f64; 3], gamma: [f64; 3], matrix: [f64; 9] },
+    /// CIE 1976 L*a*b* space (ISO 32000-2, §8.6.5.4, Table 64).
+    Lab { white: [f64; 3], black: [f64; 3], range: [f64; 4] },
+    /// N components, the fallback alternate space, Range, and optional decoded ICC profile bytes.
+    ICCBased { n: usize, alternate: Rc<ColorSpace>, range: Vec<f64>, profile: Option<Rc<Vec<u8>>> },
     Indexed { base: Rc<ColorSpace>, hival: usize, lookup: Vec<u8> },
     Separation { name: String, alternate: Rc<ColorSpace>, tint: Rc<Function> },
     DeviceN { names: Vec<String>, alternate: Rc<ColorSpace>, tint: Rc<Function> },
@@ -44,20 +47,53 @@ impl ColorSpace {
     /// device families are looked up in the /ColorSpace resource
     /// dictionary, if one is given.
     pub fn load(doc: &Document, obj: &Object, resources: Option<&Dictionary>) -> Result<ColorSpace, String> {
-        Self::load_depth(doc, obj, resources, 0)
+        Self::load_depth(doc, obj, resources, 0, true)
     }
 
-    fn load_depth(doc: &Document, obj: &Object, res: Option<&Dictionary>, depth: usize) -> Result<ColorSpace, String> {
+    /// Look up a default color space (/DefaultGray, /DefaultRGB, /DefaultCMYK)
+    /// in `/Resources /ColorSpace` when remapping a device color space
+    /// (ISO 32000-2, §8.6.5.6).
+    pub fn load_default(doc: &Document, default_name: &str, fallback: ColorSpace, resources: Option<&Dictionary>) -> ColorSpace {
+        let Some(entry) = resources
+            .and_then(|r| r.get("ColorSpace"))
+            .and_then(|cs| doc.resolve(cs).ok())
+            .and_then(|cs| cs.as_dict().and_then(|d| d.get(default_name)).cloned())
+        else {
+            return fallback;
+        };
+        let expected = fallback.components();
+        match Self::load_depth(doc, &entry, None, 1, false) {
+            Ok(cs) if cs.components() == expected => cs,
+            _ => fallback,
+        }
+    }
+
+    fn load_depth(doc: &Document, obj: &Object, res: Option<&Dictionary>, depth: usize, allow_default: bool) -> Result<ColorSpace, String> {
         if depth > MAX_DEPTH {
             return Err("color spaces nested too deeply".into());
         }
         let obj = doc.resolve(obj).map_err(|e| e.to_string())?;
-        let sub = |o: &Object| Self::load_depth(doc, o, res, depth + 1).map(Rc::new);
+        let sub = |o: &Object| Self::load_depth(doc, o, res, depth + 1, true).map(Rc::new);
+        let sub_no_default = |o: &Object| Self::load_depth(doc, o, None, depth + 1, false).map(Rc::new);
+        let read_nums = |d: &Dictionary, k: &str, n: usize, def: &[f64]| -> Vec<f64> {
+            d.get(k)
+                .and_then(|o| doc.resolve(o).ok())
+                .and_then(|o| o.as_array().map(|v| v.iter().filter_map(|e| doc.resolve(e).ok().and_then(|r| r.as_f64())).collect::<Vec<_>>()))
+                .filter(|v| v.len() == n)
+                .unwrap_or_else(|| def.to_vec())
+        };
+        let device_or_default = |default_name: &str, fallback: ColorSpace| -> ColorSpace {
+            if allow_default && res.is_some() {
+                Self::load_default(doc, default_name, fallback, res)
+            } else {
+                fallback
+            }
+        };
         match &obj {
             Object::Name(n) => match n.0.as_slice() {
-                b"DeviceGray" | b"G" => Ok(ColorSpace::DeviceGray),
-                b"DeviceRGB" | b"RGB" => Ok(ColorSpace::DeviceRGB),
-                b"DeviceCMYK" | b"CMYK" => Ok(ColorSpace::DeviceCMYK),
+                b"DeviceGray" | b"G" => Ok(device_or_default("DefaultGray", ColorSpace::DeviceGray)),
+                b"DeviceRGB" | b"RGB" => Ok(device_or_default("DefaultRGB", ColorSpace::DeviceRGB)),
+                b"DeviceCMYK" | b"CMYK" => Ok(device_or_default("DefaultCMYK", ColorSpace::DeviceCMYK)),
                 b"Pattern" => Ok(ColorSpace::Pattern(None)),
                 // Abbreviations used in inline images (Table 93) that name
                 // the Indexed family need an array, so are not handled here.
@@ -67,7 +103,7 @@ impl ColorSpace {
                         .and_then(|cs| doc.resolve(cs).ok())
                         .and_then(|cs| cs.as_dict().and_then(|d| d.get(&String::from_utf8_lossy(other))).cloned());
                     match named {
-                        Some(o) => Self::load_depth(doc, &o, None, depth + 1),
+                        Some(o) => Self::load_depth(doc, &o, None, depth + 1, false),
                         None => Err(format!("color space /{} not found", String::from_utf8_lossy(other))),
                     }
                 }
@@ -76,29 +112,51 @@ impl ColorSpace {
                 let family = name_of(&a[0]).ok_or("color space array does not start with a name")?;
                 let dict = |i: usize| a.get(i).and_then(|o| doc.resolve(o).ok());
                 match family.as_str() {
-                    "DeviceGray" | "G" => Ok(ColorSpace::DeviceGray),
-                    "DeviceRGB" | "RGB" => Ok(ColorSpace::DeviceRGB),
-                    "DeviceCMYK" | "CMYK" => Ok(ColorSpace::DeviceCMYK),
-                    "CalGray" => Ok(ColorSpace::CalGray),
-                    "CalRGB" => Ok(ColorSpace::CalRGB),
+                    "DeviceGray" | "G" => Ok(device_or_default("DefaultGray", ColorSpace::DeviceGray)),
+                    "DeviceRGB" | "RGB" => Ok(device_or_default("DefaultRGB", ColorSpace::DeviceRGB)),
+                    "DeviceCMYK" | "CMYK" => Ok(device_or_default("DefaultCMYK", ColorSpace::DeviceCMYK)),
+                    "CalGray" => {
+                        let d = dict(1).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
+                        let w = read_nums(&d, "WhitePoint", 3, &[0.9505, 1.0, 1.089]);
+                        let bk = read_nums(&d, "BlackPoint", 3, &[0.0, 0.0, 0.0]);
+                        let gamma = d
+                            .get("Gamma")
+                            .and_then(|o| doc.resolve(o).ok())
+                            .and_then(|o| o.as_f64())
+                            .filter(|g| g.is_finite() && *g > 0.0)
+                            .unwrap_or(1.0);
+                        Ok(ColorSpace::CalGray { white: [w[0], w[1], w[2]], black: [bk[0], bk[1], bk[2]], gamma })
+                    }
+                    "CalRGB" => {
+                        let d = dict(1).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
+                        let w = read_nums(&d, "WhitePoint", 3, &[0.9505, 1.0, 1.089]);
+                        let bk = read_nums(&d, "BlackPoint", 3, &[0.0, 0.0, 0.0]);
+                        let g = read_nums(&d, "Gamma", 3, &[1.0, 1.0, 1.0]);
+                        let m = read_nums(&d, "Matrix", 9, &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+                        Ok(ColorSpace::CalRGB {
+                            white: [w[0], w[1], w[2]],
+                            black: [bk[0], bk[1], bk[2]],
+                            gamma: [g[0], g[1], g[2]],
+                            matrix: [m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]],
+                        })
+                    }
                     "Lab" => {
                         let d = dict(1).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
-                        let f = |k: &str, n: usize, def: &[f64]| -> Vec<f64> {
-                            d.get(k).and_then(Object::as_array).map(|v| v.iter().filter_map(Object::as_f64).collect::<Vec<_>>()).filter(|v| v.len() == n).unwrap_or(def.to_vec())
-                        };
-                        let w = f("WhitePoint", 3, &[0.9505, 1.0, 1.089]);
-                        let r = f("Range", 4, &[-100.0, 100.0, -100.0, 100.0]);
-                        Ok(ColorSpace::Lab { white: [w[0], w[1], w[2]], range: [r[0], r[1], r[2], r[3]] })
+                        let w = read_nums(&d, "WhitePoint", 3, &[0.9505, 1.0, 1.089]);
+                        let bk = read_nums(&d, "BlackPoint", 3, &[0.0, 0.0, 0.0]);
+                        let r = read_nums(&d, "Range", 4, &[-100.0, 100.0, -100.0, 100.0]);
+                        Ok(ColorSpace::Lab { white: [w[0], w[1], w[2]], black: [bk[0], bk[1], bk[2]], range: [r[0], r[1], r[2], r[3]] })
                     }
                     "ICCBased" => {
                         let s = dict(1).ok_or("ICCBased has no stream")?;
-                        let d = match &s {
-                            Object::Stream(st) => st.dict.clone(),
+                        let st = match &s {
+                            Object::Stream(st) => st,
                             _ => return Err("ICCBased operand is not a stream".into()),
                         };
+                        let d = &st.dict;
                         let n = d.get("N").and_then(Object::as_i64).unwrap_or(0) as usize;
                         let alternate = match d.get("Alternate") {
-                            Some(alt) => sub(alt)?,
+                            Some(alt) => sub_no_default(alt)?,
                             None => Rc::new(match n {
                                 1 => ColorSpace::DeviceGray,
                                 3 => ColorSpace::DeviceRGB,
@@ -106,8 +164,9 @@ impl ColorSpace {
                                 _ => return Err(format!("ICCBased /N {n} is not 1, 3 or 4")),
                             }),
                         };
-                        let range = d.get("Range").and_then(Object::as_array).map(|v| v.iter().filter_map(Object::as_f64).collect()).unwrap_or_else(|| [0.0, 1.0].repeat(n));
-                        Ok(ColorSpace::ICCBased { n, alternate, range })
+                        let range = d.get("Range").and_then(Object::as_array).map(|v| v.iter().filter_map(Object::as_f64).collect()).filter(|v: &Vec<f64>| v.len() == 2 * n).unwrap_or_else(|| [0.0, 1.0].repeat(n));
+                        let profile = crate::filters::decode_stream(st).ok().filter(|b| !b.is_empty()).map(Rc::new);
+                        Ok(ColorSpace::ICCBased { n, alternate, range, profile })
                     }
                     "Indexed" | "I" => {
                         let base = sub(a.get(1).ok_or("Indexed has no base")?)?;
@@ -121,14 +180,14 @@ impl ColorSpace {
                     }
                     "Separation" => Ok(ColorSpace::Separation {
                         name: a.get(1).and_then(name_of).unwrap_or_default(),
-                        alternate: sub(a.get(2).ok_or("Separation has no alternate space")?)?,
+                        alternate: sub_no_default(a.get(2).ok_or("Separation has no alternate space")?)?,
                         tint: Rc::new(Function::load(doc, a.get(3).ok_or("Separation has no tint transform")?)?),
                     }),
                     "DeviceN" => {
                         let names = dict(1).and_then(|o| o.as_array().map(|v| v.iter().filter_map(name_of).collect())).unwrap_or_default();
                         Ok(ColorSpace::DeviceN {
                             names,
-                            alternate: sub(a.get(2).ok_or("DeviceN has no alternate space")?)?,
+                            alternate: sub_no_default(a.get(2).ok_or("DeviceN has no alternate space")?)?,
                             tint: Rc::new(Function::load(doc, a.get(3).ok_or("DeviceN has no tint transform")?)?),
                         })
                     }
@@ -148,8 +207,8 @@ impl ColorSpace {
             ColorSpace::DeviceGray => "DeviceGray",
             ColorSpace::DeviceRGB => "DeviceRGB",
             ColorSpace::DeviceCMYK => "DeviceCMYK",
-            ColorSpace::CalGray => "CalGray",
-            ColorSpace::CalRGB => "CalRGB",
+            ColorSpace::CalGray { .. } => "CalGray",
+            ColorSpace::CalRGB { .. } => "CalRGB",
             ColorSpace::Lab { .. } => "Lab",
             ColorSpace::ICCBased { .. } => "ICCBased",
             ColorSpace::Indexed { .. } => "Indexed",
@@ -162,8 +221,8 @@ impl ColorSpace {
     /// Components per color (for Pattern, those of the underlying space).
     pub fn components(&self) -> usize {
         match self {
-            ColorSpace::DeviceGray | ColorSpace::CalGray | ColorSpace::Indexed { .. } | ColorSpace::Separation { .. } => 1,
-            ColorSpace::DeviceRGB | ColorSpace::CalRGB | ColorSpace::Lab { .. } => 3,
+            ColorSpace::DeviceGray | ColorSpace::CalGray { .. } | ColorSpace::Indexed { .. } | ColorSpace::Separation { .. } => 1,
+            ColorSpace::DeviceRGB | ColorSpace::CalRGB { .. } | ColorSpace::Lab { .. } => 3,
             ColorSpace::DeviceCMYK => 4,
             ColorSpace::ICCBased { n, .. } => *n,
             ColorSpace::DeviceN { names, .. } => names.len(),
@@ -197,14 +256,14 @@ impl ColorSpace {
     pub fn to_rgb(&self, c: &[f64]) -> [f64; 3] {
         let g = |i: usize| c.get(i).copied().unwrap_or(0.0).clamp(0.0, 1.0);
         match self {
-            ColorSpace::DeviceGray | ColorSpace::CalGray => [g(0), g(0), g(0)],
-            ColorSpace::DeviceRGB | ColorSpace::CalRGB => [g(0), g(1), g(2)],
+            ColorSpace::DeviceGray | ColorSpace::CalGray { .. } => [g(0), g(0), g(0)],
+            ColorSpace::DeviceRGB | ColorSpace::CalRGB { .. } => [g(0), g(1), g(2)],
             // The naive conversion: each ink removes its complement.
             ColorSpace::DeviceCMYK => {
                 let k = g(3);
                 [1.0 - (g(0) + k).min(1.0), 1.0 - (g(1) + k).min(1.0), 1.0 - (g(2) + k).min(1.0)]
             }
-            ColorSpace::Lab { white, range } => {
+            ColorSpace::Lab { white, range, .. } => {
                 let l = c.first().copied().unwrap_or(0.0).clamp(0.0, 100.0);
                 let a = clampr(c.get(1).copied().unwrap_or(0.0), range[0], range[1]);
                 let b = clampr(c.get(2).copied().unwrap_or(0.0), range[2], range[3]);

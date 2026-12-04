@@ -5,9 +5,12 @@
 //! - `TestDevice`: captures normalized draw calls for deterministic unit tests.
 
 use crate::clip::ClipStack;
+use crate::color_mgmt::ColorContext;
 use crate::geom::{flatten_path, max_scale, transform_point, Point, DEFAULT_TOLERANCE};
+use crate::image_decode::decode_image;
+use crate::image_draw::draw_decoded_image;
 use crate::pixmap::{Pixmap, Rgba8};
-use crate::rasterize::{fill_subpaths, rasterize_mask};
+use crate::rasterize::{fill_subpaths_paint, rasterize_mask};
 use crate::stroke::{stroke_to_subpaths, LineCap, LineJoin, StrokeStyle};
 use pdf_core::content::Matrix;
 use pdf_core::document::Document;
@@ -24,14 +27,17 @@ pub struct RenderStats {
     pub forms_entered: usize,
     pub glyphs_seen: usize,
     pub images_seen: usize,
+    pub images_drawn: usize,
+    pub images_failed: usize,
     pub shadings_seen: usize,
 }
 
-/// CPU 2D rasterizing device (Parts I and II: paths, fills, strokes, clips, alpha).
+/// CPU 2D rasterizing device (Parts I–IV: paths, color management, overprint, and images).
 pub struct RasterDevice {
     pub pixmap: Pixmap,
     page_matrix: Matrix,
     clips: ClipStack,
+    pub colors: ColorContext,
     pub tolerance: f64,
     pub stats: RenderStats,
 }
@@ -42,6 +48,7 @@ impl RasterDevice {
             pixmap,
             page_matrix,
             clips: ClipStack::new(),
+            colors: ColorContext::default(),
             tolerance: DEFAULT_TOLERANCE,
             stats: RenderStats::default(),
         }
@@ -76,15 +83,16 @@ impl Device for RasterDevice {
 
     fn fill_path(&mut self, path: &Path, rule: FillRule, gs: &GraphicsState) {
         self.stats.paths_filled += 1;
+        let paint = self.colors.resolve_paint(&gs.fill, gs.fill_alpha, gs.fill_overprint, gs);
         let total = self.total_ctm(gs);
         let tol = self.effective_tolerance(gs);
         let subs = flatten_path(path, &total, tol);
-        let color = Rgba8::from_rgb_f64(gs.fill.rgb(), gs.fill_alpha);
-        fill_subpaths(&mut self.pixmap, &subs, rule, color, self.clips.current());
+        fill_subpaths_paint(&mut self.pixmap, &subs, rule, paint, self.clips.current());
     }
 
     fn stroke_path(&mut self, path: &Path, gs: &GraphicsState) {
         self.stats.paths_stroked += 1;
+        let paint = self.colors.resolve_paint(&gs.stroke, gs.stroke_alpha, gs.stroke_overprint, gs);
         let total = self.total_ctm(gs);
         let tol = self.effective_tolerance(gs);
         let style = StrokeStyle {
@@ -96,8 +104,7 @@ impl Device for RasterDevice {
             dash_phase: gs.dash.1,
         };
         let outline = stroke_to_subpaths(path, &total, &style, tol);
-        let color = Rgba8::from_rgb_f64(gs.stroke.rgb(), gs.stroke_alpha);
-        fill_subpaths(&mut self.pixmap, &outline, FillRule::NonZero, color, self.clips.current());
+        fill_subpaths_paint(&mut self.pixmap, &outline, FillRule::NonZero, paint, self.clips.current());
     }
 
     fn clip_path(&mut self, path: &Path, rule: FillRule, gs: &GraphicsState) {
@@ -114,8 +121,18 @@ impl Device for RasterDevice {
         self.stats.glyphs_seen += 1;
     }
 
-    fn draw_image(&mut self, _doc: &Document, _image: &ImageSource, _resources: &Dictionary, _gs: &GraphicsState) {
+    fn draw_image(&mut self, doc: &Document, image: &ImageSource, resources: &Dictionary, gs: &GraphicsState) {
         self.stats.images_seen += 1;
+        match decode_image(doc, image, resources, gs, &mut self.colors) {
+            Ok(decoded) => {
+                self.stats.images_drawn += 1;
+                let total = self.total_ctm(gs);
+                draw_decoded_image(&mut self.pixmap, &decoded, &total, gs.fill_alpha, self.clips.current());
+            }
+            Err(_) => {
+                self.stats.images_failed += 1;
+            }
+        }
     }
 
     fn shade(&mut self, _doc: &Document, _shading: &Object, _gs: &GraphicsState) {

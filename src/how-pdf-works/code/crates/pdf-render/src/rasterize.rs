@@ -6,6 +6,7 @@
 //! inside every pixel, which maps cleanly to NonZero or EvenOdd coverage.
 
 use crate::clip::ClipMask;
+use crate::color_mgmt::Paint;
 use crate::geom::{Point, Subpath};
 use crate::pixmap::{Pixmap, Rgba8};
 use pdf_core::interp::FillRule;
@@ -125,10 +126,21 @@ pub fn rasterize_mask(
     CoverageMask { x0: bx0, y0: by0, width: mw, height: mh, alpha }
 }
 
-/// Fill `subpaths` directly into `pixmap` using `color` and active `clip`.
+/// Fill `subpaths` directly into `pixmap` using solid `color` and active `clip`.
 pub fn fill_subpaths(pixmap: &mut Pixmap, subpaths: &[Subpath], rule: FillRule, color: Rgba8, clip: &ClipMask) {
-    if color.a == 0 || matches!(clip, ClipMask::Empty) {
+    fill_subpaths_paint(pixmap, subpaths, rule, Paint::Solid(color), clip);
+}
+
+/// Fill `subpaths` directly into `pixmap` using resolved `paint` (supporting
+/// solid sRGB as well as CMYK and spot-ink overprint) and active `clip`.
+pub fn fill_subpaths_paint(pixmap: &mut Pixmap, subpaths: &[Subpath], rule: FillRule, paint: Paint, clip: &ClipMask) {
+    if matches!(paint, Paint::None) || matches!(clip, ClipMask::Empty) {
         return;
+    }
+    if let Paint::Solid(c) = paint {
+        if c.a == 0 {
+            return;
+        }
     }
     let clip_bounds = clip.bounds(pixmap.width(), pixmap.height());
     let mask = rasterize_mask(subpaths, rule, pixmap.width(), pixmap.height(), clip_bounds);
@@ -153,7 +165,7 @@ pub fn fill_subpaths(pixmap: &mut Pixmap, subpaths: &[Subpath], rule: FillRule, 
                 }
             }
             if cov > 0 {
-                pixmap.blend_pixel(x, y, color, cov);
+                pixmap.blend_paint(x, y, paint, cov);
             }
         }
     }

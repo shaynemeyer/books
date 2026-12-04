@@ -146,6 +146,12 @@ pub struct GraphicsState {
     /// The /SMask of the last ExtGState, unless it was /None.
     pub soft_mask: Option<Object>,
     pub alpha_is_shape: bool,
+    /// Overprint for stroking (`/OP`), nonstroking (`/op`), and mode (`/OPM`).
+    pub stroke_overprint: bool,
+    pub fill_overprint: bool,
+    pub overprint_mode: i64,
+    /// Black point compensation (`/UseBlackPtComp`: `"ON"`, `"OFF"`, or `"Default"`).
+    pub black_point_compensation: String,
     pub text: TextState,
 }
 
@@ -167,6 +173,10 @@ impl GraphicsState {
             blend_mode: "Normal".into(),
             soft_mask: None,
             alpha_is_shape: false,
+            stroke_overprint: false,
+            fill_overprint: false,
+            overprint_mode: 0,
+            black_point_compensation: "Default".into(),
             text: TextState {
                 char_spacing: 0.0,
                 word_spacing: 0.0,
@@ -482,9 +492,9 @@ impl<'a, D: Device> Interpreter<'a, D> {
                 }
                 self.set_color(stroke, c);
             }
-            "G" | "g" if need(1) => self.set_device(op.operator == "G", ColorSpace::DeviceGray, &n[..1]),
-            "RG" | "rg" if need(3) => self.set_device(op.operator == "RG", ColorSpace::DeviceRGB, &n[..3]),
-            "K" | "k" if need(4) => self.set_device(op.operator == "K", ColorSpace::DeviceCMYK, &n[..4]),
+            "G" | "g" if need(1) => self.set_device(op.operator == "G", "DefaultGray", ColorSpace::DeviceGray, &n[..1], res),
+            "RG" | "rg" if need(3) => self.set_device(op.operator == "RG", "DefaultRGB", ColorSpace::DeviceRGB, &n[..3], res),
+            "K" | "k" if need(4) => self.set_device(op.operator == "K", "DefaultCMYK", ColorSpace::DeviceCMYK, &n[..4], res),
             "sh" => {
                 let name = op.operands.first().and_then(name_of).unwrap_or_default();
                 match self.resource(res, "Shading", &name) {
@@ -659,11 +669,13 @@ impl<'a, D: Device> Interpreter<'a, D> {
         if stroke { self.gs.stroke = c } else { self.gs.fill = c }
     }
 
-    fn set_device(&mut self, stroke: bool, cs: ColorSpace, c: &[f64]) {
+    fn set_device(&mut self, stroke: bool, default_name: &str, fallback: ColorSpace, c: &[f64], res: &Dictionary) {
+        let cs = ColorSpace::load_default(self.doc, default_name, fallback, Some(res));
         self.set_color(stroke, Color { space: Rc::new(cs), components: c.to_vec(), pattern: None });
     }
 
     fn ext_gstate(&mut self, d: &Dictionary) {
+        let has_nonstroke_op = d.get("op").is_some();
         for (k, v) in d.iter() {
             let v = self.doc.resolve(v).unwrap_or(Object::Null);
             match k.as_bytes() {
@@ -678,6 +690,27 @@ impl<'a, D: Device> Interpreter<'a, D> {
                 }
                 b"RI" => self.gs.rendering_intent = name_of(&v).unwrap_or_default(),
                 b"FL" => self.gs.flatness = v.as_f64().unwrap_or(1.0),
+                b"OP" => {
+                    if let Object::Boolean(b) = v {
+                        self.gs.stroke_overprint = b;
+                        // ISO 32000-2 Table 57: /OP sets both stroking and nonstroking
+                        // overprint when /op is absent from the same ExtGState dictionary.
+                        if !has_nonstroke_op {
+                            self.gs.fill_overprint = b;
+                        }
+                    }
+                }
+                b"op" => {
+                    if let Object::Boolean(b) = v {
+                        self.gs.fill_overprint = b;
+                    }
+                }
+                b"OPM" => self.gs.overprint_mode = v.as_i64().unwrap_or(self.gs.overprint_mode),
+                b"UseBlackPtComp" => {
+                    if let Some(name) = name_of(&v) {
+                        self.gs.black_point_compensation = name;
+                    }
+                }
                 b"CA" => self.gs.stroke_alpha = v.as_f64().unwrap_or(1.0),
                 b"ca" => self.gs.fill_alpha = v.as_f64().unwrap_or(1.0),
                 b"AIS" => self.gs.alpha_is_shape = v == Object::Boolean(true),

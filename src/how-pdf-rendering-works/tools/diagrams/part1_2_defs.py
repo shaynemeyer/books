@@ -31,14 +31,14 @@ D["e4a19c20-4b11"] = """<h1>Volume 2: eight parts from content stream to Quire p
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">""" + "".join([
     fb("Part I · From Objects to Pixels (Ch. 1–2)", "Device trait, page transforms, premultiplied Pixmap, pixel diffs — published", "acc"),
     fb("Part II · Geometry (Ch. 3–6)", "Bézier flattening, analytic scanline fill, stroking, clipping — published", "acc"),
-    fb("Part III · Color (Ch. 7–8)", "CIE spaces, pure-Rust ICC via moxcms, Separation/DeviceN, overprint", "grey"),
-    fb("Part IV · Images (Ch. 9–10)", "JPEG, JPEG 2000, JBIG2, CCITT codecs, resampling &amp; soft masks", "grey"),
+    fb("Part III · Color (Ch. 7–8)", "CIE/Bradford, pure-Rust ICC via moxcms, BPC, Separation, overprint — published", "acc"),
+    fb("Part IV · Images (Ch. 9–10)", "JPEG, JPEG 2000, JBIG2, CCITT codecs, resampling &amp; /Matte masks — published", "acc"),
     fb("Part V · Text (Ch. 11–13)", "TrueType/CFF/Type 1 outlines via skrifa, glyph cache, Type 3 &amp; fallback", "grey"),
     fb("Part VI · Paint (Ch. 14–15)", "Axial, radial &amp; mesh shadings (Types 1–7); colored/uncolored tiling patterns", "grey"),
     fb("Part VII · Transparency (Ch. 16–17)", "All 16 blend modes, isolated &amp; knockout groups, alpha &amp; luminosity SMasks", "grey"),
     fb("Part VIII · Into Quire (Ch. 18–21)", "Annotations &amp; forms, tiles &amp; threads, reference pixel-diff suite, GPU look-ahead", "grey"),
 ]) + """</div>
-<div class="s" style="margin-top:10px">Teal cards are complete and verified in this release (zero new runtime crates, Rust 1.85 MSRV). Gray cards follow in Milestones 2–4.</div>"""
+<div class="s" style="margin-top:10px">Teal cards are complete and verified in this release (five pure-Rust permissive crates, Rust 1.85 MSRV). Gray cards follow in Milestones 3–4.</div>"""
 
 
 # ============================================================ Chapter 1

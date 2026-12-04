@@ -1,6 +1,7 @@
 //! Chapters 1 and 2: pixel buffers, premultiplied RGBA8 compositing, PNG output,
 //! and pixel-diff metrics against reference renderers.
 
+use crate::color_mgmt::Paint;
 use pdf_core::raster::{to_png, Pixels};
 use std::fmt;
 
@@ -173,6 +174,67 @@ impl Pixmap {
         self.data[idx + 1] = (sg + (dg * inv + 127) / 255).min(255) as u8;
         self.data[idx + 2] = (sb + (db * inv + 127) / 255).min(255) as u8;
         self.data[idx + 3] = (sa16 + (da * inv + 127) / 255).min(255) as u8;
+    }
+
+    /// Composite a resolved `Paint` (solid sRGB, CMYK channel overprint, or
+    /// subtractive spot-ink overprint) with coverage `cov` onto `(x, y)`.
+    #[inline]
+    pub fn blend_paint(&mut self, x: u32, y: u32, paint: Paint, cov: u8) {
+        if cov == 0 || x >= self.width || y >= self.height {
+            return;
+        }
+        match paint {
+            Paint::None => {}
+            Paint::Solid(src) => self.blend_pixel(x, y, src, cov),
+            Paint::CmykOverprint { channels, alpha } => {
+                if alpha == 0 {
+                    return;
+                }
+                let dst = self.pixel(x, y);
+                let (c_d, m_d, y_d, k_d) = if dst.a == 0 {
+                    (0.0f32, 0.0f32, 0.0f32, 0.0f32)
+                } else {
+                    let dr = dst.r as f32 / 255.0;
+                    let dg = dst.g as f32 / 255.0;
+                    let db = dst.b as f32 / 255.0;
+                    let k = 1.0 - dr.max(dg).max(db);
+                    (
+                        (1.0 - dr - k).clamp(0.0, 1.0),
+                        (1.0 - dg - k).clamp(0.0, 1.0),
+                        (1.0 - db - k).clamp(0.0, 1.0),
+                        k.clamp(0.0, 1.0),
+                    )
+                };
+                let c = channels[0].unwrap_or(c_d);
+                let m = channels[1].unwrap_or(m_d);
+                let yv = channels[2].unwrap_or(y_d);
+                let k = channels[3].unwrap_or(k_d);
+                let out = Rgba8 {
+                    r: ((1.0 - (c + k).min(1.0)) * 255.0).round().clamp(0.0, 255.0) as u8,
+                    g: ((1.0 - (m + k).min(1.0)) * 255.0).round().clamp(0.0, 255.0) as u8,
+                    b: ((1.0 - (yv + k).min(1.0)) * 255.0).round().clamp(0.0, 255.0) as u8,
+                    a: alpha,
+                };
+                self.blend_pixel(x, y, out, cov);
+            }
+            Paint::SpotOverprint(spot) => {
+                if spot.a == 0 {
+                    return;
+                }
+                let dst = self.pixel(x, y);
+                if dst.a == 0 {
+                    self.blend_pixel(x, y, spot, cov);
+                } else {
+                    let out = Rgba8 {
+                        r: ((dst.r as u16 * spot.r as u16 + 127) / 255) as u8,
+                        g: ((dst.g as u16 * spot.g as u16 + 127) / 255) as u8,
+                        b: ((dst.b as u16 * spot.b as u16 + 127) / 255) as u8,
+                        a: spot.a,
+                    };
+                    self.blend_pixel(x, y, out, cov);
+                }
+            }
+        }
     }
 
     /// Convert to straight RGBA8 `pdf_core::raster::Pixels`.
