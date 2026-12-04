@@ -9,8 +9,8 @@ State after Milestone 2 (December 4, 2026). Parts I to IV (Chapters 1 to 10) are
 | Book source | `src/how-pdf-rendering-works/export.html` |
 | Metadata | `src/how-pdf-rendering-works/book.json` |
 | Built page | `how-pdf-rendering-works/index.html` (via `python3 tools/build.py`) |
-| Diagrams (PNG) | `how-pdf-rendering-works/img/<id>.png` |
-| Diagram scripts | `src/how-pdf-rendering-works/tools/diagrams/build1.py`, `part1_2_defs.py`, `build2.py`, `part3_4_defs.py` |
+| Diagrams (PNG) | `how-pdf-rendering-works/img/<id>.png` and `<id>-dark.png` |
+| Diagram scripts | `src/how-pdf-rendering-works/tools/diagrams/common.py`, `build1.py`, `part1_2_defs.py`, `build2.py`, `part3_4_defs.py` |
 | Master plan | `src/how-pdf-rendering-works/plans/volume-2-plan.md` |
 | Rust crate | `src/how-pdf-works/code/crates/pdf-render/` (shared workspace with `pdf-core`, Rust 1.85 MSRV) |
 | Render test fixtures | `geometry-paths.pdf`, `color-images.pdf` in `crates/pdf-core/tests/fixtures/` (from `tools/render_fixtures.py`) |
@@ -28,4 +28,5 @@ State after Milestone 2 (December 4, 2026). Parts I to IV (Chapters 1 to 10) are
 
 - **US English everywhere** (`color`, `rasterizer`, `serializing`, `behavior`, `defense`, `license`, `normalized`, `gray`, `center`, `labeled`).
 - **Zero AI attribution lines in git commits.** Credit `Gemini 4 Neon` only in `book.json` / website footer.
+- **Dark-mode diagrams:** Every Volume 2 diagram script imports `tools/diagrams/common.py` and emits both `<id>.png` (light) and `<id>-dark.png` (dark `#181A1D` chrome around untouched white-paper PDF renders). Use CSS variables (`--svg-*`, `--grid-*`, `.embed-img`, `.sep-top`) for any custom SVG or borders so both modes render cleanly from one definition.
 - **Permissive-only pure-Rust crates** for Quire (MIT / Apache-2.0 / BSD-3-Clause / Zlib; zero C toolchains; zero `unsafe`).

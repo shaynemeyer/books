@@ -19,8 +19,8 @@ def img(path, crop=None, width=300, border=True):
         im = im.crop(crop)
     buf = io.BytesIO()
     im.save(buf, "PNG")
-    b = "border:1px solid #cfd3d9;border-radius:6px;" if border else ""
-    return f'<img style="width:{width}px;{b}display:block" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
+    cls = "embed-img" if border else "embed-img no-border"
+    return f'<img class="{cls}" style="width:{width}px" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
 
 # ============================================================ Figure 0.1
@@ -61,16 +61,16 @@ D["c29b4e17-3d52"] = """<h1>From PDF user space (Y-up) to device pixels (Y-down)
   <div class="box grey" style="flex:1">
     <div class="b" style="margin-bottom:6px">PDF default user space</div>
     <svg viewBox="0 0 180 120" width="100%" height="110">
-      <rect x="24" y="14" width="132" height="86" fill="#fff" stroke="#8a9694" stroke-dasharray="4 3"/>
-      <rect x="38" y="24" width="104" height="66" fill="#e6f6f4" stroke="#0f766e" stroke-width="1.8"/>
-      <text x="90" y="54" text-anchor="middle" font-size="11" font-weight="600" fill="#0f766e">/CropBox</text>
-      <text x="90" y="68" text-anchor="middle" font-size="9.5" fill="#4f5d5b">[x0, y0, x1, y1]</text>
-      <circle cx="38" cy="90" r="3.5" fill="#b3261e"/>
-      <text x="42" y="104" font-size="9.5" fill="#b3261e">(x0, y0) bottom-left</text>
-      <path d="M16 96 L16 20 M16 20 L12 27 M16 20 L20 27" stroke="#142624" stroke-width="1.5" fill="none"/>
-      <text x="6" y="15" font-size="9.5" font-weight="700">+Y</text>
-      <path d="M24 112 L154 112 M154 112 L147 108 M154 112 L147 116" stroke="#142624" stroke-width="1.5" fill="none"/>
-      <text x="158" y="115" font-size="9.5" font-weight="700">+X</text>
+      <rect x="24" y="14" width="132" height="86" fill="var(--svg-page)" stroke="var(--svg-stroke)" stroke-dasharray="4 3"/>
+      <rect x="38" y="24" width="104" height="66" fill="var(--svg-teal-bg)" stroke="var(--svg-teal)" stroke-width="1.8"/>
+      <text x="90" y="54" text-anchor="middle" font-size="11" font-weight="600" fill="var(--svg-teal)">/CropBox</text>
+      <text x="90" y="68" text-anchor="middle" font-size="9.5" fill="var(--svg-muted)">[x0, y0, x1, y1]</text>
+      <circle cx="38" cy="90" r="3.5" fill="var(--svg-red)"/>
+      <text x="42" y="104" font-size="9.5" fill="var(--svg-red)">(x0, y0) bottom-left</text>
+      <path d="M16 96 L16 20 M16 20 L12 27 M16 20 L20 27" stroke="var(--svg-ink)" stroke-width="1.5" fill="none"/>
+      <text x="6" y="15" font-size="9.5" font-weight="700" fill="var(--svg-ink)">+Y</text>
+      <path d="M24 112 L154 112 M154 112 L147 108 M154 112 L147 116" stroke="var(--svg-ink)" stroke-width="1.5" fill="none"/>
+      <text x="158" y="115" font-size="9.5" font-weight="700" fill="var(--svg-ink)">+X</text>
     </svg>
   </div>""" + RIGHT + """
   <div class="box acc" style="flex:1.25">
@@ -124,8 +124,8 @@ def _aa_grid():
             # line from (0, 6.8) to (10, 1.2): y_line(x) = 6.8 - 0.56*x
             y_mid = 6.8 - 0.56 * (x + 0.5)
             inside_center = (y + 0.5) >= y_mid
-            fill_b = "#0f766e" if inside_center else "#ffffff"
-            cells_bin.append(f'<rect x="{x*24}" y="{y*24}" width="24" height="24" fill="{fill_b}" stroke="#d5dcda" stroke-width="0.8"/>')
+            fill_b = "var(--grid-fill)" if inside_center else "var(--grid-empty)"
+            cells_bin.append(f'<rect x="{x*24}" y="{y*24}" width="24" height="24" fill="{fill_b}" stroke="var(--grid-line)" stroke-width="0.8"/>')
             # Compute analytic coverage via 16x16 sub-grid approximation for diagram clarity
             hits = 0
             for sy in range(16):
@@ -135,15 +135,13 @@ def _aa_grid():
                     if py >= 6.8 - 0.56 * px:
                         hits += 1
             cov = hits / 256.0
-            r = round(255 + (15 - 255) * cov)
-            g = round(255 + (118 - 255) * cov)
-            b = round(255 + (110 - 255) * cov)
             txt = ""
             if 0.02 < cov < 0.98:
-                tc = "#ffffff" if cov > 0.55 else "#142624"
+                tc = "var(--grid-text-hi)" if cov > 0.55 else "var(--grid-text-lo)"
                 txt = f'<text x="{x*24+12}" y="{y*24+15}" text-anchor="middle" font-size="8.5" fill="{tc}">{round(cov*255)}</text>'
-            cells_aa.append(f'<rect x="{x*24}" y="{y*24}" width="24" height="24" fill="rgb({r},{g},{b})" stroke="#d5dcda" stroke-width="0.8"/>{txt}')
-    line = '<line x1="0" y1="163.2" x2="240" y2="28.8" stroke="#b3261e" stroke-width="2" stroke-dasharray="4 3"/>'
+            fill_overlay = f'<rect x="{x*24}" y="{y*24}" width="24" height="24" fill="var(--grid-fill)" fill-opacity="{cov:.4f}"/>' if cov > 0 else ""
+            cells_aa.append(f'<rect x="{x*24}" y="{y*24}" width="24" height="24" fill="var(--grid-empty)"/>{fill_overlay}<rect x="{x*24}" y="{y*24}" width="24" height="24" fill="none" stroke="var(--grid-line)" stroke-width="0.8"/>{txt}')
+    line = '<line x1="0" y1="163.2" x2="240" y2="28.8" stroke="var(--svg-red)" stroke-width="2" stroke-dasharray="4 3"/>'
     svg_l = f'<svg viewBox="0 0 240 192" width="250" height="200">{"".join(cells_bin)}{line}</svg>'
     svg_r = f'<svg viewBox="0 0 240 192" width="250" height="200">{"".join(cells_aa)}{line}</svg>'
     return svg_l, svg_r
@@ -188,23 +186,23 @@ D["6d1a94e8-2f37"] = """<h1>From PDF path operators to flattened device-space su
 
 D["f05e3b72-7c91"] = """<h1>Adaptive de Casteljau subdivision on a cubic Bézier</h1>
 <div class="row" style="gap:12px;align-items:center">
-  <svg viewBox="0 0 340 170" width="340" height="170" style="flex:none;border:1px solid #d5dcda;border-radius:8px;background:#fafcfb">
+  <svg viewBox="0 0 340 170" width="340" height="170" style="flex:none;border:1px solid var(--svg-panel-border);border-radius:8px;background:var(--svg-panel)">
     <!-- Control polygon -->
-    <polyline points="28,142 74,24 256,22 312,138" fill="none" stroke="#9aa8a6" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <polyline points="28,142 74,24 256,22 312,138" fill="none" stroke="var(--svg-poly)" stroke-width="1.4" stroke-dasharray="4 3"/>
     <!-- Chord -->
-    <line x1="28" y1="142" x2="312" y2="138" stroke="#e3a06b" stroke-width="1.6" stroke-dasharray="5 3"/>
+    <line x1="28" y1="142" x2="312" y2="138" stroke="var(--svg-warm)" stroke-width="1.6" stroke-dasharray="5 3"/>
     <!-- True cubic -->
-    <path d="M28 142 C74 24 256 22 312 138" fill="none" stroke="#0f766e" stroke-width="2.6"/>
+    <path d="M28 142 C74 24 256 22 312 138" fill="none" stroke="var(--svg-teal)" stroke-width="2.6"/>
     <!-- First subdivision midpoints -->
-    <polyline points="51,83 165,23 284,80" fill="none" stroke="#2f6fde" stroke-width="1.4"/>
-    <line x1="108" y1="53" x2="224.5" y2="51.5" stroke="#b3261e" stroke-width="1.5"/>
+    <polyline points="51,83 165,23 284,80" fill="none" stroke="var(--svg-blue)" stroke-width="1.4"/>
+    <line x1="108" y1="53" x2="224.5" y2="51.5" stroke="var(--svg-red)" stroke-width="1.5"/>
     <!-- Points -->
-    <circle cx="28" cy="142" r="4" fill="#142624"/><text x="16" y="158" font-size="10.5" font-weight="600">P0</text>
-    <circle cx="74" cy="24" r="4" fill="#687775"/><text x="64" y="16" font-size="10.5">P1</text>
-    <circle cx="256" cy="22" r="4" fill="#687775"/><text x="252" y="15" font-size="10.5">P2</text>
-    <circle cx="312" cy="138" r="4" fill="#142624"/><text x="304" y="156" font-size="10.5" font-weight="600">P3</text>
-    <circle cx="166.25" cy="52.25" r="4.5" fill="#b3261e"/><text x="166" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b3261e">mid = B(0.5)</text>
-    <text x="170" y="155" text-anchor="middle" font-size="10" fill="#b36522">linear chord L(t)</text>
+    <circle cx="28" cy="142" r="4" fill="var(--svg-ink)"/><text x="16" y="158" font-size="10.5" font-weight="600" fill="var(--svg-ink)">P0</text>
+    <circle cx="74" cy="24" r="4" fill="var(--svg-ctrl)"/><text x="64" y="16" font-size="10.5" fill="var(--svg-muted)">P1</text>
+    <circle cx="256" cy="22" r="4" fill="var(--svg-ctrl)"/><text x="252" y="15" font-size="10.5" fill="var(--svg-muted)">P2</text>
+    <circle cx="312" cy="138" r="4" fill="var(--svg-ink)"/><text x="304" y="156" font-size="10.5" font-weight="600" fill="var(--svg-ink)">P3</text>
+    <circle cx="166.25" cy="52.25" r="4.5" fill="var(--svg-red)"/><text x="166" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--svg-red)">mid = B(0.5)</text>
+    <text x="170" y="155" text-anchor="middle" font-size="10" fill="var(--svg-warm-ink)">linear chord L(t)</text>
   </svg>
   <div class="col" style="flex:1;gap:8px">""" + \
     fb("Exact deviation bound", "u = 3·P1 − 2·P0 − P3<br>v = 3·P2 − P0 − 2·P3<br>Flat when <code>max(|u|², |v|²) ≤ 16·tol²</code>.", "acc") + \

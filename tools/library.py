@@ -57,6 +57,17 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
                    'so you know what to change in your own code.</p></div>') if lead.get("app_html") else ""
     if lead.get("diagram"):
         w, h = lead["diagram_size"]
+        alt = html.escape(lead["diagram_caption"], quote=True)
+        if lead.get("diagram_dark_size"):
+            wd, hd = lead["diagram_dark_size"]
+            fig_html = (f'<figure class="inside-fig has-dark"><div class="inside-frame">'
+                        f'<img class="d-light" src="{slug}/img/{lead["diagram"]}.png" width="{w}" height="{h}" alt="{alt}" loading="lazy">'
+                        f'<img class="d-dark" src="{slug}/img/{lead["diagram"]}-dark.png" width="{wd}" height="{hd}" alt="{alt}" loading="lazy">'
+                        f'</div><figcaption>{lead["diagram_caption"]}</figcaption></figure>')
+        else:
+            fig_html = (f'<figure class="inside-fig"><div class="inside-frame">'
+                        f'<img src="{slug}/img/{lead["diagram"]}.png" width="{w}" height="{h}" alt="{alt}" loading="lazy">'
+                        f'</div><figcaption>{lead["diagram_caption"]}</figcaption></figure>')
         sample = f"""<section class="inside" id="inside"><div class="wrap">
 <h2>See a page before you start</h2>
 <p class="sub">These are real excerpts from {html.escape(lead_meta["title"])}, styled the way they appear in the book.</p>
@@ -66,8 +77,7 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 <div class="excerpt">{lead["dig_html"]}<p class="hint">{html.escape(hero["dig_hint"])}</p></div>
 {app_excerpt}
 </div>
-<figure class="inside-fig"><img src="{slug}/img/{lead["diagram"]}.png" width="{w}" height="{h}" alt="{html.escape(lead["diagram_caption"], quote=True)}" loading="lazy">
-<figcaption>{lead["diagram_caption"]}</figcaption></figure>
+{fig_html}
 </div></div></section>"""
 
     page = f"""<!DOCTYPE html>

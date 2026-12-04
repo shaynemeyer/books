@@ -25,7 +25,7 @@ assets/                 shared by every book
   favicon.svg
 <slug>/                 one folder per book
   index.html            the book (generated)
-  img/                  diagrams, named <widget-id>.png
+  img/                  diagrams, named <widget-id>.png (optional <widget-id>-dark.png for dark mode)
 src/<slug>/             what a book is built from
   book.json             title, subtitle, author, date, description, and the
                         excerpts shown on the library page (showcase);

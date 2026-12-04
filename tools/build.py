@@ -87,7 +87,8 @@ def build_book(meta, body, out):
     # The cover replaces the doc title and byline.
     body = re.sub(r'^\s*<h1 id="[^"]*">.*?</h1>\s*<p><time.*?</p>', "", body, count=1, flags=re.S)
 
-    # Diagrams.
+    # Diagrams. If <id>-dark.png exists beside <id>.png, emit both so dark mode
+    # swaps to the native dark-chrome render; otherwise CSS adapts the light PNG.
     missing = []
     def fig(m):
         wid, cap = m.group(1), m.group(2)
@@ -97,8 +98,15 @@ def build_book(meta, body, out):
             return m.group(0)
         w, h = png_size(img)
         alt = html.escape(strip(cap), quote=True)
-        return (f'<figure class="diagram"><img src="img/{wid}.png" width="{w}" height="{h}" alt="{alt}" decoding="async">'
-                f"<figcaption>{cap}</figcaption></figure>")
+        dark = out / "img" / f"{wid}-dark.png"
+        if dark.exists():
+            wd, hd = png_size(dark)
+            imgs = (f'<img class="d-light" src="img/{wid}.png" width="{w}" height="{h}" alt="{alt}" loading="lazy" decoding="async">'
+                    f'<img class="d-dark" src="img/{wid}-dark.png" width="{wd}" height="{hd}" alt="{alt}" loading="lazy" decoding="async">')
+            return f'<figure class="diagram has-dark"><div class="diagram-frame">{imgs}</div><figcaption>{cap}</figcaption></figure>'
+        return (f'<figure class="diagram"><div class="diagram-frame">'
+                f'<img src="img/{wid}.png" width="{w}" height="{h}" alt="{alt}" loading="lazy" decoding="async">'
+                f'</div><figcaption>{cap}</figcaption></figure>')
     body, stats["diagrams"] = re.subn(r'<figure data-embed="node/([0-9a-f-]+)"><figcaption>(.*?)</figcaption></figure>', fig, body)
     if missing:
         sys.exit(f"{meta['slug']}: no image in img/ for diagrams {missing}")
@@ -247,7 +255,9 @@ def build_book(meta, body, out):
     if stats["diagram"]:
         w, h = png_size(out / "img" / f'{stats["diagram"]}.png')
         stats["diagram_size"] = (w, h)
-        cap = re.search(r'<img src="img/%s\.png"[^>]*><figcaption>(.*?)</figcaption>' % re.escape(stats["diagram"]), body)
+        dark_show = out / "img" / f'{stats["diagram"]}-dark.png'
+        stats["diagram_dark_size"] = png_size(dark_show) if dark_show.exists() else None
+        cap = re.search(r'src="img/%s\.png"(?:(?!</figure>).)*?<figcaption>(.*?)</figcaption>' % re.escape(stats["diagram"]), body, flags=re.S)
         stats["diagram_caption"] = cap.group(1) if cap else ""
     return stats
 

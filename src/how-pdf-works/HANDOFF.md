@@ -61,6 +61,7 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 ## Diagrams
 
 - `tools/diagrams/buildN.py` renders Part N's figures from `partN_defs.py` (1344 px wide at 2x). Run `python3 buildN.py <outdir>`. `build9a.py` and `build9b.py` support both Playwright and headless Chrome fallback.
+- `tools/diagrams/build_dark.py` renders native dark-chrome `<id>-dark.png` variants for the 24 color-sensitive and embedded-render figures (Parts VI–IX) so Poppler renders, color swatches, gradients, masks, and blend strips stay pixel-accurate in dark mode; pure conceptual diagrams adapt via CSS in `assets/book.css`.
 - `part6_defs.py` and `part7_defs.py` embed Poppler renderings from `/tmp/rend/` (made with `pdftoppm -r 110 -png <fixture> /tmp/rend/<prefix>`).
 - Shared CSS classes: `box`, `acc` (blue), `green`, `warm` (orange), `grey`, `b`, `s`, `mono`, `row`, `col`, `lbl`, `arrow`, `c`; helpers `fb()`, `step()`, `img()`.
 - `screenshot.py` screenshots sections of a built copy of the site to check figures in place.

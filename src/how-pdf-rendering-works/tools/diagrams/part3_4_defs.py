@@ -19,9 +19,12 @@ def img(path, crop=None, width=300, border=True, crisp=False):
         im = im.crop(crop)
     buf = io.BytesIO()
     im.save(buf, "PNG")
-    b = "border:1px solid #cfd3d9;border-radius:6px;" if border else ""
-    cr = "image-rendering:pixelated;" if crisp else ""
-    return f'<img style="width:{width}px;{b}{cr}display:block" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
+    cls = ["embed-img"]
+    if not border:
+        cls.append("no-border")
+    if crisp:
+        cls.append("crisp")
+    return f'<img class="{" ".join(cls)}" style="width:{width}px" src="data:image/png;base64,{base64.b64encode(buf.getvalue()).decode()}">'
 
 
 # ============================================================ Updated Figure 0.1
@@ -88,7 +91,7 @@ D["c5e39a64-9b32"] = f"""<h1>Black Point Compensation: UseBlackPtComp /OFF vs. /
   <div class="col" style="gap:6px;align-items:center">
     <div class="lbl">Raised-black ICC ramp (Y_bp = 0.04)</div>
     {img(f"{REND}/ci-p1-ours.png", crop=(50, 292, 286, 480), width=230)}
-    <div class="row" style="gap:16px;font-size:11px;color:#4f5d5b">
+    <div class="row s" style="gap:16px;font-size:11px">
       <span>Top: <b>/OFF</b> (sRGB 57 floor)</span>
       <span>Bottom: <b>/ON</b> (sRGB 0 black)</span>
     </div>
@@ -177,7 +180,7 @@ D["09c7de08-3f76"] = f"""<h1>All four codecs decoded by pdf-render (color-images
     <div class="s c">0-pixel diff vs. CCITT</div>
   </div>
 </div>
-<div class="row" style="gap:14px;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #e1e4e8">
+<div class="row sep-top" style="gap:14px;align-items:center;margin-top:12px;padding-top:10px">
   <div class="col" style="gap:4px;align-items:center">
     <div class="lbl">image-ccitt.pdf</div>
     {img(f"{REND}/ccitt-1.png", width=108, crisp=True)}

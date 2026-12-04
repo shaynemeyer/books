@@ -155,7 +155,9 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-
 .excerpt blockquote.dig a{color:var(--amber-ink)}
 .excerpt code{font:.85em var(--mono);background:color-mix(in srgb,var(--peri) 14%,transparent);padding:.1em .3em;border-radius:4px}
 .inside-fig{margin:0;position:sticky;top:24px}
-.inside-fig img{display:block;width:100%;height:auto;border-radius:14px;background:#fff;box-shadow:0 0 0 1px var(--line),0 40px 80px -30px rgba(28,31,74,.45);transform:rotate(1deg)}
+.inside-frame{border-radius:14px;overflow:hidden;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 40px 80px -30px rgba(28,31,74,.45);transform:rotate(1deg)}
+.inside-fig img{display:block;width:100%;height:auto;background:#fff}
+.inside-fig .d-dark{display:none}
 .inside-fig figcaption{margin-top:16px;font-size:15px;color:var(--muted);text-align:center}
 
 /* Footer */
@@ -255,8 +257,28 @@ footer a:hover{color:#fff}
 .bookcard[style] .btn.primary:hover{background:var(--bk-link)}
 :root[data-theme=dark] .bookcard[style] h3 a:hover{color:var(--bk-link-dark)}
 :root[data-theme=dark] .bookcard[style] .btn.primary{background:var(--bk-link-dark);color:var(--bk-deep)}
+:root[data-theme=dark] .inside-frame{box-shadow:0 0 0 1px var(--line),0 40px 80px -30px rgba(0,0,0,.75)}
+:root[data-theme=dark] .inside-fig:not(.has-dark) img{filter:invert(.895) hue-rotate(180deg) saturate(1.15) contrast(1.04)}
+:root[data-theme=dark] .inside-fig.has-dark .d-light{display:none}
+:root[data-theme=dark] .inside-fig.has-dark .d-dark{display:block;background:#181A1D}
+:root[data-theme=dark] .excerpt blockquote.dig{background:#2B2312;box-shadow:inset 0 0 0 1px #5C4A1C;color:#E9EBFF}
+:root[data-theme=dark] .excerpt blockquote.dig strong:first-child,:root[data-theme=dark] .excerpt blockquote.dig a{color:#E9AE4C}
+:root[data-theme=dark] .excerpt blockquote.dig::before{background-color:#B7791F}
+:root[data-theme=dark] .excerpt blockquote.app{background:#102A20;box-shadow:inset 0 0 0 1px #22553F;color:#E9EBFF}
+:root[data-theme=dark] .excerpt blockquote.app strong:first-child,:root[data-theme=dark] .excerpt blockquote.app a{color:#6BD3A4}
+:root[data-theme=dark] .excerpt blockquote.app::before{background-color:#1D6B4A}
 @media (prefers-color-scheme:dark){
   :root:not([data-theme=light]) .bookcard[style] h3 a:hover{color:var(--bk-link-dark)}
   :root:not([data-theme=light]) .bookcard[style] .btn.primary{background:var(--bk-link-dark);color:var(--bk-deep)}
+  :root:not([data-theme=light]) .inside-frame{box-shadow:0 0 0 1px var(--line),0 40px 80px -30px rgba(0,0,0,.75)}
+  :root:not([data-theme=light]) .inside-fig:not(.has-dark) img{filter:invert(.895) hue-rotate(180deg) saturate(1.15) contrast(1.04)}
+  :root:not([data-theme=light]) .inside-fig.has-dark .d-light{display:none}
+  :root:not([data-theme=light]) .inside-fig.has-dark .d-dark{display:block;background:#181A1D}
+  :root:not([data-theme=light]) .excerpt blockquote.dig{background:#2B2312;box-shadow:inset 0 0 0 1px #5C4A1C;color:#E9EBFF}
+  :root:not([data-theme=light]) .excerpt blockquote.dig strong:first-child,:root:not([data-theme=light]) .excerpt blockquote.dig a{color:#E9AE4C}
+  :root:not([data-theme=light]) .excerpt blockquote.dig::before{background-color:#B7791F}
+  :root:not([data-theme=light]) .excerpt blockquote.app{background:#102A20;box-shadow:inset 0 0 0 1px #22553F;color:#E9EBFF}
+  :root:not([data-theme=light]) .excerpt blockquote.app strong:first-child,:root:not([data-theme=light]) .excerpt blockquote.app a{color:#6BD3A4}
+  :root:not([data-theme=light]) .excerpt blockquote.app::before{background-color:#1D6B4A}
 }
 
