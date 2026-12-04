@@ -39,6 +39,7 @@
 //!   pdfx regen-ap IN OUT [--incremental]   regenerate /AP /N streams (Chapter 32)
 //!   pdfx sign IN OUT --cert C --key K ...  sign incrementally with CMS (Chapter 33)
 //!   pdfx redact IN OUT PAGE X0 Y0 X1 Y1    permanently redact a region (Chapter 33)
+//!   pdfx render IN PAGE OUT.png [OPTS]     render a page to PNG / SVG (Volume 2)
 //!
 //! Numbers may be decimal or 0x-prefixed hex. Any command that opens a
 //! document accepts `--password PW` for encrypted files (Chapter 11).
@@ -71,7 +72,7 @@ type R = Result<(), Box<dyn std::error::Error>>;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]\n  pdfx font-demo OUT FONT.ttf [TEXT...]\n  pdfx annotate IN OUT PAGE note|highlight|freetext|link ... [--incremental]\n  pdfx fill-form IN OUT FIELD=VALUE... [--incremental] [--no-ap] [--force]\n  pdfx regen-ap IN OUT [--incremental]\n  pdfx sign IN OUT --cert CERT.pem --key KEY.pem [--alg rsa|ec] [--reason R] [--certify 1|2|3] [--rect PAGE X0 Y0 X1 Y1]\n  pdfx redact IN OUT PAGE X0 Y0 X1 Y1 [--label TEXT] [--keep-meta]"
+        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]\n  pdfx font-demo OUT FONT.ttf [TEXT...]\n  pdfx annotate IN OUT PAGE note|highlight|freetext|link ... [--incremental]\n  pdfx fill-form IN OUT FIELD=VALUE... [--incremental] [--no-ap] [--force]\n  pdfx regen-ap IN OUT [--incremental]\n  pdfx sign IN OUT --cert CERT.pem --key KEY.pem [--alg rsa|ec] [--reason R] [--certify 1|2|3] [--rect PAGE X0 Y0 X1 Y1]\n  pdfx redact IN OUT PAGE X0 Y0 X1 Y1 [--label TEXT] [--keep-meta]\n  pdfx render IN PAGE OUT.png [--dpi N] [--svg OUT.svg] [--transparent] [--media-box]"
     );
     ExitCode::from(2)
 }
@@ -1246,6 +1247,50 @@ fn redact_cmd(in_path: &str, out_path: &str, page_str: &str, rest: &[String]) ->
     Ok(())
 }
 
+fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) -> R {
+    let doc = open(in_path)?;
+    let page_idx = page_str.parse::<usize>()?.checked_sub(1).ok_or("page numbers start at 1")?;
+    let mut opts = pdf_render::RenderOptions::default();
+    let mut svg_out: Option<String> = None;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--dpi" if i + 1 < rest.len() => {
+                i += 1;
+                opts.dpi = rest[i].parse()?;
+            }
+            "--svg" if i + 1 < rest.len() => {
+                i += 1;
+                svg_out = Some(rest[i].clone());
+            }
+            "--transparent" => opts.background = pdf_render::pixmap::Rgba8::TRANSPARENT,
+            "--media-box" => opts.use_crop_box = false,
+            other => return Err(format!("unknown render option {other}").into()),
+        }
+        i += 1;
+    }
+    let rendered = pdf_render::render_page(&doc, page_idx, &opts)?;
+    let png = rendered.pixmap.to_png();
+    std::fs::write(out_path, &png)?;
+    out!(
+        "rendered {} ({}x{} at {} DPI, {} bytes PNG; fills={}, strokes={}, clips={})",
+        out_path,
+        rendered.pixmap.width(),
+        rendered.pixmap.height(),
+        opts.dpi,
+        png.len(),
+        rendered.stats.paths_filled,
+        rendered.stats.paths_stroked,
+        rendered.stats.clips_applied
+    );
+    if let Some(svg_path) = svg_out {
+        let svg = pdf_render::render_page_svg(&doc, page_idx, &opts)?;
+        std::fs::write(&svg_path, &svg)?;
+        out!("wrote debug SVG {} ({} bytes)", svg_path, svg.len());
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(i) = args.iter().position(|a| a == "--password") {
@@ -1294,6 +1339,7 @@ fn main() -> ExitCode {
         Some("regen-ap") if args.len() >= 3 => regen_ap_cmd(&args[1], &args[2], &args[3..]),
         Some("sign") if args.len() >= 5 => sign_cmd(&args[1], &args[2], &args[3..]),
         Some("redact") if args.len() >= 8 => redact_cmd(&args[1], &args[2], &args[3], &args[4..]),
+        Some("render") if args.len() >= 4 => render_cmd(&args[1], &args[2], &args[3], &args[4..]),
         Some("hex") if args.len() >= 2 => {
             let (mut offset, mut count) = (0, 256);
             let mut rest = args[2..].iter();

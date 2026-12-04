@@ -8,3 +8,4 @@ version.workspace = true
 
 [dependencies]
 pdf-core = { path = "../pdf-core" }
+pdf-render = { path = "../pdf-render" }

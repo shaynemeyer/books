@@ -1,0 +1,10 @@
+[package]
+name = "pdf-render"
+description = "2D PDF rendering engine built in How PDF Rendering Works (Volume 2)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+pdf-core = { path = "../pdf-core" }

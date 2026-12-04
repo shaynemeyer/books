@@ -21,3 +21,10 @@
 ## Book-Specific Handoffs
 
 - For *How PDF Works* (Rust crates, MSRV `1.85`, permissive-only/pure-Rust constraints, fixtures, and diagram scripts), read `src/how-pdf-works/HANDOFF.md` first.
+- For *How PDF Rendering Works* (Volume 2, `crates/pdf-render`), read `src/how-pdf-rendering-works/HANDOFF.md` and `src/how-pdf-rendering-works/plans/volume-2-plan.md` first.
+
+## Local Authoritative PDF Standards
+
+- The official ISO 32000-2:2020 (PDF 2.0) Errata Collection 3 PDF (`ISO_32000-2_sponsored_EC3.pdf`), ISO/TS 32001–32005, and PDF Association Application Notes (including `PDF20_AN001-BPC.pdf`) are stored locally in `docs/.local-only/pdf-standards/` (gitignored via `.local-only`).
+- Use these local PDFs as the primary authoritative reference to verify exact PDF 2.0 clause numbers, table numbers, formulas, and errata (inspectable with `pdfx outline`/`pdfx text` or `pdftotext`).
+- Never commit anything inside `docs/.local-only/` and never reproduce large verbatim copyrighted passages from ISO standards.

@@ -4,6 +4,7 @@ Technical books, free to read in the browser, hosted on GitHub Pages.
 
 | Book | Folder |
 | --- | --- |
+| How PDF Rendering Works: Turning PDF Pages into Pixels in Rust | [`how-pdf-rendering-works/`](how-pdf-rendering-works/) |
 | How PDF Works: Reading and Writing the PDF Format in Rust | [`how-pdf-works/`](how-pdf-works/) |
 | Cloudflare for AWS People | [`cloudflare-for-aws-people/`](cloudflare-for-aws-people/) |
 | Get to Know Linux: Kernel, Runtime and Security for App Developers | [`get-to-know-linux/`](get-to-know-linux/) |

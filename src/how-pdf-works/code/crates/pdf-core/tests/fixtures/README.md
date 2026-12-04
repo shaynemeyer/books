@@ -58,6 +58,7 @@ computes with the keys `qpdf --show-encryption-key` printed for these copies.
 | `conform.pdf` | written by `tools/part8_fixtures.py`: a PDF 2.0 page meant to pass every PDF/A-4 and PDF/UA-2 rule pdf-core checks (embedded DejaVu Sans subset, sRGB output intent, XMP claims, structure tree, artifacts). Not checked with veraPDF | Chapter 26 |
 | `conform-broken.pdf` | the same page with planted faults: no /ID, an Info dictionary, unembedded untagged Helvetica, an interpolated image, a flagless Launch link outside the structure tree, no /Alt, /Lang, /Tabs or dc:title, /DisplayDocTitle false, /NeedAppearances true, wrong identification values | Chapter 26 |
 | `DejaVuSans.ttf` | DejaVu Sans 2.37 (unmodified static TrueType font, Bitstream Vera / public domain license in `DEJAVU-LICENSE.txt`); used to test pure-Rust TrueType parsing, composite-glyph subsetting and Type 0 Unicode embedding | Chapter 30 |
+| `geometry-paths.pdf` | written by `tools/render_fixtures.py`: page 1 exercises NonZero vs. Even-Odd fills, cubic Béziers, Butt/Round/Square caps, Miter/Round/Bevel joins, miter-limit fallback, dashes, 0-width hairlines, anisotropic CTM strokes, and nested `q`/`Q` clips; page 2 tests `/Rotate 90` and a non-zero `/CropBox` origin | Volume 2, Chapters 1–6 |
 
 `fuzz/` holds inputs that crashed a fuzz target (Chapter 24), named after
 the target: `cms-time-not-utf8.der` (a certificate date that is not ASCII),

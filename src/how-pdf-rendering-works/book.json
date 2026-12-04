@@ -1,0 +1,81 @@
+{
+  "slug": "how-pdf-rendering-works",
+  "title": "How PDF Rendering Works",
+  "full_title": "How PDF Rendering Works: Turning PDF Pages into Pixels in Rust",
+  "subtitle": "Turning PDF pages into pixels in Rust",
+  "kicker": "Volume 2 of How PDF Works — from content streams to anti-aliased pixels",
+  "author": "Shayne Meyer",
+  "written_with": "Gemini 4 Neon",
+  "date": "2026-12-04",
+  "sequence": 7,
+  "description": "How a PDF renderer turns pages into pixels, taught by building a pure-Rust 2D rendering engine on top of Volume 1's pdf-core: coordinate transforms, premultiplied compositing, analytic scanline anti-aliasing, Bézier flattening, stroking, clipping, color management, image codecs, glyph outlines, shadings and transparency. Parts I and II (Chapters 1 to 6) are published.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "54a7d1e3-2b80",
+    "callout_contains": "silent interpreter bug",
+    "paragraph_after": "chapter-1-the-rendering-pipeline-and-the-device-trait",
+    "hero": {
+      "cite_num": 1,
+      "cite_label": "ISO 32000-2 (PDF 2.0) bundle",
+      "dig_label": "silent interpreter bug",
+      "excerpt_label": "Opening of the chapter on the rendering pipeline",
+      "dig_hint": "Real bugs and tradeoffs discovered while building the engine are documented openly."
+    }
+  },
+  "theme": {
+    "type": {
+      "font": "Fraunces",
+      "weight": "700",
+      "stretch": "100%",
+      "heading_stretch": "100%",
+      "tracking": "-.015em",
+      "cover_scale": 0.92
+    },
+    "radius": "3px",
+    "cover": {
+      "bg": "#F3EDE2",
+      "title": "#142624",
+      "text": "#2A3C3A",
+      "muted": "#526865",
+      "accent": "#0F766E",
+      "line": "rgba(20,38,36,.16)",
+      "grid": "rgba(20,38,36,.05)",
+      "band": "#0F766E",
+      "band_hover": "#0B5E58",
+      "band_ink": "#FFFFFF",
+      "band_muted": "#D6F1EE",
+      "light": "#142624",
+      "light_ink": "#F3EDE2"
+    },
+    "link": "#0F766E",
+    "link_dark": "#5EEAD4",
+    "deep": "#142624",
+    "stack": [
+      {
+        "cells": [
+          "Pixels & PNG"
+        ]
+      },
+      {
+        "cells": [
+          "Compositor",
+          "Clip stack"
+        ]
+      },
+      {
+        "cells": [
+          "Rasterizer",
+          "Stroker"
+        ],
+        "kernel": true
+      },
+      {
+        "cells": [
+          "Device trait",
+          "CTM"
+        ],
+        "kernel": true
+      }
+    ]
+  }
+}

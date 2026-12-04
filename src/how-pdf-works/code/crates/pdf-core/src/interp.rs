@@ -436,10 +436,10 @@ impl<'a, D: Device> Interpreter<'a, D> {
                 self.path.start = Some((n[0], n[1]));
             }
             // ---- painting
-            "S" => self.paint(false, None),
+            "S" => self.paint(true, None),
             "s" => {
                 self.path.close();
-                self.paint(false, None)
+                self.paint(true, None)
             }
             "f" | "F" => self.paint_fill(FillRule::NonZero, false),
             "f*" => self.paint_fill(FillRule::EvenOdd, false),

@@ -3,3 +3,5 @@ __pycache__/
 Claude outputs/
 target/
 
+# exclude files from source control...
+.local-only

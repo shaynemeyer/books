@@ -196,6 +196,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pdf-render"
+version = "0.1.0"
+dependencies = [
+ "pdf-core",
+]
+
+[[package]]
 name = "pdf-wasm"
 version = "0.1.0"
 dependencies = [
@@ -207,6 +214,7 @@ name = "pdfx"
 version = "0.1.0"
 dependencies = [
  "pdf-core",
+ "pdf-render",
 ]
 
 [[package]]

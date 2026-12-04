@@ -524,6 +524,10 @@ import part8_fixtures as p8  # noqa: E402
 FILES["conform.pdf"] = lambda: p8.conform_pdf(write_pdf)
 FILES["conform-broken.pdf"] = lambda: p8.conform_broken_pdf(write_pdf)
 
+import render_fixtures as rf  # noqa: E402
+
+FILES["geometry-paths.pdf"] = lambda: rf.geometry_paths_pdf(write_pdf)
+
 # Signing uses fresh keys and the current time, so the signed files are
 # made together, once, and kept like the encrypted ones.
 _SIGNED = {}
