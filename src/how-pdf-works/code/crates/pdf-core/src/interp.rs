@@ -145,6 +145,10 @@ pub struct GraphicsState {
     pub blend_mode: String,
     /// The /SMask of the last ExtGState, unless it was /None.
     pub soft_mask: Option<Object>,
+    /// The CTM in effect when `/SMask` was established by `gs` (ISO 32000-2 §11.6.5.1).
+    pub soft_mask_ctm: Matrix,
+    /// Monotonic identifier for the active soft mask (0 when none), enabling O(1) mask caching.
+    pub soft_mask_id: u64,
     pub alpha_is_shape: bool,
     /// Overprint for stroking (`/OP`), nonstroking (`/op`), and mode (`/OPM`).
     pub stroke_overprint: bool,
@@ -172,6 +176,8 @@ impl GraphicsState {
             fill_alpha: 1.0,
             blend_mode: "Normal".into(),
             soft_mask: None,
+            soft_mask_ctm: Matrix::IDENTITY,
+            soft_mask_id: 0,
             alpha_is_shape: false,
             stroke_overprint: false,
             fill_overprint: false,
@@ -274,6 +280,8 @@ pub struct Interpreter<'a, D: Device> {
     compat: usize,
     /// Inside a d1 Type 3 glyph: color operators are ignored.
     uncolored: bool,
+    /// Monotonic counter for soft-mask instances established by `gs`.
+    next_soft_mask_id: u64,
     pub report: InterpReport,
 }
 
@@ -305,6 +313,7 @@ impl<'a, D: Device> Interpreter<'a, D> {
             marked: Vec::new(),
             compat: 0,
             uncolored: false,
+            next_soft_mask_id: 1,
             report: InterpReport::default(),
         }
     }
@@ -339,6 +348,17 @@ impl<'a, D: Device> Interpreter<'a, D> {
 
     fn visible(&self) -> bool {
         self.marked.iter().all(|v| *v)
+    }
+
+    /// Run a content stream starting from an explicit graphics state and
+    /// optional uncolored mode (used for tiling pattern cells, ISO 32000-2 §8.7.3).
+    pub fn run_with_state(&mut self, data: &[u8], res: &Dictionary, initial_gs: GraphicsState, uncolored: bool) {
+        let prev_gs = std::mem::replace(&mut self.gs, initial_gs);
+        let prev_uncolored = self.uncolored;
+        self.uncolored = uncolored;
+        self.run(data, res);
+        self.gs = prev_gs;
+        self.uncolored = prev_uncolored;
     }
 
     /// Run a content stream with the given resources. Saves made inside it
@@ -723,7 +743,18 @@ impl<'a, D: Device> Interpreter<'a, D> {
                     }
                     .unwrap_or_else(|| "Normal".into())
                 }
-                b"SMask" => self.gs.soft_mask = if name_of(&v).as_deref() == Some("None") { None } else { Some(v) },
+                b"SMask" => {
+                    if name_of(&v).as_deref() == Some("None") {
+                        self.gs.soft_mask = None;
+                        self.gs.soft_mask_ctm = Matrix::IDENTITY;
+                        self.gs.soft_mask_id = 0;
+                    } else {
+                        self.gs.soft_mask = Some(v);
+                        self.gs.soft_mask_ctm = self.gs.ctm;
+                        self.gs.soft_mask_id = self.next_soft_mask_id;
+                        self.next_soft_mask_id = self.next_soft_mask_id.wrapping_add(1).max(1);
+                    }
+                }
                 b"Font" => {
                     if let Some([f, size]) = d.get("Font").and_then(Object::as_array) {
                         if let (Some(id), Some(size)) = (f.as_reference(), size.as_f64()) {
@@ -915,6 +946,25 @@ impl<'a, D: Device> Interpreter<'a, D> {
             self.device.clip_path(&p, FillRule::NonZero, &self.gs);
         }
         self.device.begin_form(id, &s.dict, &self.gs);
+        // ISO 32000-2 §11.6.6: a transparency group XObject (/Group /S /Transparency)
+        // resets group-level transparency parameters before running its children so
+        // they apply once when compositing the group onto its backdrop at end_form.
+        let is_transparency_group = s
+            .dict
+            .get("Group")
+            .and_then(|g| self.doc.resolve(g).ok())
+            .and_then(|g| g.as_dict().and_then(|d| d.get("S")).and_then(name_of))
+            .as_deref()
+            == Some("Transparency");
+        if is_transparency_group {
+            self.gs.fill_alpha = 1.0;
+            self.gs.stroke_alpha = 1.0;
+            self.gs.blend_mode = "Normal".into();
+            self.gs.soft_mask = None;
+            self.gs.soft_mask_ctm = Matrix::IDENTITY;
+            self.gs.soft_mask_id = 0;
+            self.gs.alpha_is_shape = false;
+        }
         self.nesting.push(id);
         self.run(&data, &form_res);
         self.nesting.pop();

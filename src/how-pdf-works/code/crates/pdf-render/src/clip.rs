@@ -35,6 +35,53 @@ impl ClipMask {
         }
     }
 
+    /// Shift and crop this clip mask into a sub-window `[x0..x0+w, y0..y0+h]`
+    /// (used when entering an offscreen transparency group layer).
+    pub fn shifted_to(&self, x0: u32, y0: u32, w: u32, h: u32) -> ClipMask {
+        if w == 0 || h == 0 {
+            return ClipMask::Empty;
+        }
+        match self {
+            ClipMask::Unclipped => ClipMask::Unclipped,
+            ClipMask::Empty => ClipMask::Empty,
+            ClipMask::Mask(m) => {
+                let ix0 = m.x0.max(x0);
+                let iy0 = m.y0.max(y0);
+                let ix1 = (m.x0 + m.width).min(x0.saturating_add(w));
+                let iy1 = (m.y0 + m.height).min(y0.saturating_add(h));
+                if ix0 >= ix1 || iy0 >= iy1 {
+                    return ClipMask::Empty;
+                }
+                let nw = ix1 - ix0;
+                let nh = iy1 - iy0;
+                let mut alpha = vec![0u8; (nw as usize) * (nh as usize)];
+                let mut any = false;
+                for ly in 0..nh {
+                    let y = iy0 + ly;
+                    let dst_row = (ly as usize) * (nw as usize);
+                    for lx in 0..nw {
+                        let v = m.at(ix0 + lx, y);
+                        if v > 0 {
+                            any = true;
+                        }
+                        alpha[dst_row + (lx as usize)] = v;
+                    }
+                }
+                if !any {
+                    ClipMask::Empty
+                } else {
+                    ClipMask::Mask(CoverageMask {
+                        x0: ix0 - x0,
+                        y0: iy0 - y0,
+                        width: nw,
+                        height: nh,
+                        alpha,
+                    })
+                }
+            }
+        }
+    }
+
     /// Intersect this clip with a new rasterized path coverage mask.
     pub fn intersect(&self, incoming: CoverageMask) -> ClipMask {
         if incoming.is_empty() {
@@ -123,6 +170,16 @@ impl ClipStack {
     pub fn intersect(&mut self, incoming: CoverageMask) {
         let next = self.current.intersect(incoming);
         self.current = Rc::new(next);
+    }
+
+    /// Replace the active clip mask without pushing onto the stack (used when
+    /// entering/leaving a shifted transparency group layer).
+    pub(crate) fn replace_current(&mut self, mask: ClipMask) -> Rc<ClipMask> {
+        std::mem::replace(&mut self.current, Rc::new(mask))
+    }
+
+    pub(crate) fn restore_current(&mut self, prev: Rc<ClipMask>) {
+        self.current = prev;
     }
 }
 

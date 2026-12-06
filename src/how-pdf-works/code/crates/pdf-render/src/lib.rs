@@ -5,18 +5,34 @@
 //! - Part II (Chapters 3–6): Bézier flattening, scanline filling, stroking and clipping.
 //! - Part III (Chapters 7–8): CIE/ICC color management, rendering intents, BPC, and overprint.
 //! - Part IV (Chapters 9–10): JPEG, JPEG 2000, JBIG2, CCITT codecs, resampling, and masking.
+//! - Part V (Chapters 11–13): TrueType/CFF/Type 1 glyph outlines, caching, hinting, `Tr 0–7`, Type 3, and Standard 14 fallback.
+//! - Part VI (Chapters 14–15): Shading Types 1–7 and colored/uncolored tiling patterns.
+//! - Part VII (Chapters 16–17): 16 PDF blend modes, isolated/non-isolated/knockout transparency groups, and graphics-state soft masks.
+//! - Part VIII (Chapters 18–21): annotations & form widgets, viewport tiling, parallel/progressive rendering, and SSIM regression testing.
 
+pub mod annot_draw;
+pub mod blend;
 pub mod clip;
 pub mod color_mgmt;
 pub mod device;
+pub mod font;
 pub mod geom;
 pub mod image_decode;
 pub mod image_draw;
+pub mod metrics;
+pub mod pattern;
 pub mod pixmap;
 pub mod rasterize;
+pub mod shading;
 pub mod stroke;
+pub mod text;
+pub mod tile;
+pub mod transparency;
+
+use crate::annot_draw::draw_page_annotations;
 
 use crate::device::{RasterDevice, RenderStats, SvgDevice};
+use crate::font::HintMode;
 use crate::geom::{page_transform, DEFAULT_TOLERANCE};
 use crate::pixmap::{Pixmap, PixmapError, Rgba8};
 use pdf_core::document::{DocError, Document};
@@ -39,6 +55,12 @@ pub struct RenderOptions {
     pub overprint_preview: bool,
     /// Default value for `/UseBlackPtComp /Default` (true matches screen viewers).
     pub default_bpc: bool,
+    /// Glyph hinting strategy (`None`, `Auto`, or `Native`).
+    pub hint_mode: HintMode,
+    /// Draw visible page annotations and form widget appearances (default `true`).
+    pub render_annotations: bool,
+    /// When true, filter annotations using the PDF `Print` flag instead of screen flags.
+    pub print_mode: bool,
 }
 
 impl Default for RenderOptions {
@@ -50,6 +72,9 @@ impl Default for RenderOptions {
             use_crop_box: true,
             overprint_preview: true,
             default_bpc: true,
+            hint_mode: HintMode::None,
+            render_annotations: true,
+            print_mode: false,
         }
     }
 }
@@ -108,14 +133,22 @@ pub fn render_loaded_page(doc: &Document, p: &Page, options: &RenderOptions) -> 
     }
     let box_rect = if options.use_crop_box { p.crop_box } else { p.media_box };
     let (page_mat, width, height) = page_transform(box_rect, p.rotate, options.dpi);
-    let pixmap = Pixmap::new(width, height, options.background)?;
-    let mut dev = RasterDevice::new(pixmap, page_mat);
+    // ISO 32000-2 §11.4.7: render the page group on an isolated transparent surface,
+    // then composite onto the output medium backdrop (`options.background`) at the end.
+    let pixmap = Pixmap::new(width, height, Rgba8::TRANSPARENT)?;
+    let mut dev = RasterDevice::new(doc, pixmap, page_mat);
     dev.tolerance = options.tolerance;
     dev.colors.overprint_preview = options.overprint_preview;
     dev.colors.default_bpc = options.default_bpc;
+    dev.text.hint_mode = options.hint_mode;
     let mut interp = Interpreter::new(doc, dev);
     interp.run_page(p)?;
-    let RasterDevice { pixmap, stats, .. } = interp.device;
+    if options.render_annotations {
+        draw_page_annotations(doc, p, &mut interp, options.print_mode);
+    }
+    interp.device.finalize_stats();
+    let RasterDevice { mut pixmap, stats, .. } = interp.device;
+    pixmap.composite_over_background(options.background);
     Ok(RenderOutput { pixmap, stats, interp: interp.report })
 }
 

@@ -45,6 +45,15 @@ pub struct Shading {
     pub matrix: Matrix,
     pub background: Option<Vec<f64>>,
     pub bbox: Option<Vec<f64>>,
+    pub anti_alias: bool,
+    /// Mesh shadings (Types 4–7): bit widths and coordinate/color decode ranges.
+    pub bits_per_coordinate: u32,
+    pub bits_per_component: u32,
+    pub bits_per_flag: u32,
+    pub vertices_per_row: usize,
+    pub decode: Vec<f64>,
+    /// Mesh shadings: decoded vertex/patch data stream bytes.
+    pub data: Vec<u8>,
     /// Mesh shadings: bytes of vertex data.
     pub mesh_bytes: usize,
 }
@@ -52,9 +61,9 @@ pub struct Shading {
 impl Shading {
     pub fn load(doc: &Document, obj: &Object) -> Result<Shading, String> {
         let obj = doc.resolve(obj).map_err(|e| e.to_string())?;
-        let (d, data_len) = match &obj {
-            Object::Dictionary(d) => (d.clone(), 0),
-            Object::Stream(s) => (s.dict.clone(), crate::filters::decode_stream(s).map(|v| v.len()).unwrap_or(0)),
+        let (d, data) = match &obj {
+            Object::Dictionary(d) => (d.clone(), Vec::new()),
+            Object::Stream(s) => (s.dict.clone(), crate::filters::decode_stream(s).unwrap_or_default()),
             o => return Err(format!("a shading cannot be a {}", o.kind())),
         };
         let r = |k: &str| d.get(k).and_then(|o| doc.resolve(o).ok());
@@ -69,6 +78,7 @@ impl Shading {
             None => None,
         };
         let default_domain = if kind == 1 { vec![0.0, 1.0, 0.0, 1.0] } else { vec![0.0, 1.0] };
+        let mesh_bytes = data.len();
         Ok(Shading {
             kind,
             space,
@@ -79,7 +89,14 @@ impl Shading {
             matrix: r("Matrix").and_then(|m| m.as_array().and_then(Matrix::from_operands)).unwrap_or(Matrix::IDENTITY),
             background: f64s(r("Background").as_ref()),
             bbox: f64s(r("BBox").as_ref()),
-            mesh_bytes: data_len,
+            anti_alias: r("AntiAlias") == Some(Object::Boolean(true)),
+            bits_per_coordinate: d.get("BitsPerCoordinate").and_then(Object::as_i64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
+            bits_per_component: d.get("BitsPerComponent").and_then(Object::as_i64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
+            bits_per_flag: d.get("BitsPerFlag").and_then(Object::as_i64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0),
+            vertices_per_row: d.get("VerticesPerRow").and_then(Object::as_i64).and_then(|v| usize::try_from(v).ok()).unwrap_or(0),
+            decode: f64s(r("Decode").as_ref()).unwrap_or_default(),
+            data,
+            mesh_bytes,
         })
     }
 
@@ -178,16 +195,30 @@ pub fn invert(m: &Matrix) -> Option<Matrix> {
 
 #[derive(Debug, Clone)]
 pub enum Pattern {
-    Tiling { paint_type: i64, tiling_type: i64, bbox: Vec<f64>, x_step: f64, y_step: f64, matrix: Matrix },
-    Shading { shading: Box<Shading>, matrix: Matrix, has_ext_gstate: bool },
+    Tiling {
+        paint_type: i64,
+        tiling_type: i64,
+        bbox: Vec<f64>,
+        x_step: f64,
+        y_step: f64,
+        matrix: Matrix,
+        resources: Dictionary,
+        data: Vec<u8>,
+    },
+    Shading {
+        shading: Box<Shading>,
+        matrix: Matrix,
+        has_ext_gstate: bool,
+        ext_gstate: Option<Dictionary>,
+    },
 }
 
 impl Pattern {
     pub fn load(doc: &Document, obj: &Object) -> Result<Pattern, String> {
         let obj = doc.resolve(obj).map_err(|e| e.to_string())?;
-        let d = match &obj {
-            Object::Dictionary(d) => d.clone(),
-            Object::Stream(s) => s.dict.clone(),
+        let (d, stream_data) = match &obj {
+            Object::Dictionary(d) => (d.clone(), Vec::new()),
+            Object::Stream(s) => (s.dict.clone(), crate::filters::decode_stream(s).unwrap_or_default()),
             o => return Err(format!("a pattern cannot be a {}", o.kind())),
         };
         let r = |k: &str| d.get(k).and_then(|o| doc.resolve(o).ok());
@@ -200,12 +231,18 @@ impl Pattern {
                 x_step: r("XStep").and_then(|o| o.as_f64()).unwrap_or(0.0),
                 y_step: r("YStep").and_then(|o| o.as_f64()).unwrap_or(0.0),
                 matrix,
+                resources: r("Resources").and_then(|o| o.as_dict().cloned()).unwrap_or_default(),
+                data: stream_data,
             }),
-            Some(2) => Ok(Pattern::Shading {
-                shading: Box::new(Shading::load(doc, d.get("Shading").ok_or("shading pattern has no /Shading")?)?),
-                matrix,
-                has_ext_gstate: d.get("ExtGState").is_some(),
-            }),
+            Some(2) => {
+                let ext_gstate = r("ExtGState").and_then(|o| o.as_dict().cloned());
+                Ok(Pattern::Shading {
+                    shading: Box::new(Shading::load(doc, d.get("Shading").ok_or("shading pattern has no /Shading")?)?),
+                    matrix,
+                    has_ext_gstate: d.get("ExtGState").is_some(),
+                    ext_gstate,
+                })
+            }
             other => Err(format!("unknown PatternType {other:?}")),
         }
     }
@@ -404,6 +441,13 @@ mod tests {
             matrix: Matrix::IDENTITY,
             background: None,
             bbox: None,
+            anti_alias: false,
+            bits_per_coordinate: 0,
+            bits_per_component: 0,
+            bits_per_flag: 0,
+            vertices_per_row: 0,
+            decode: Vec::new(),
+            data: Vec::new(),
             mesh_bytes: 0,
         }
     }

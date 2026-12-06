@@ -6,9 +6,9 @@
   "kicker": "Volume 2 of How PDF Works — from content streams to anti-aliased pixels",
   "author": "Shayne Meyer",
   "written_with": "Gemini 4 Neon",
-  "date": "2026-12-04",
+  "date": "2026-12-06",
   "sequence": 7,
-  "description": "How a PDF renderer turns pages into pixels, taught by building a pure-Rust 2D rendering engine on top of Volume 1's pdf-core: coordinate transforms, premultiplied compositing, analytic scanline anti-aliasing, Bézier flattening, stroking, clipping, color management, image codecs, glyph outlines, shadings and transparency. Parts I to IV (Chapters 1 to 10) are published.",
+  "description": "How a PDF renderer turns pages into pixels, taught by building a pure-Rust 2D rendering engine on top of Volume 1's pdf-core: coordinate transforms, premultiplied compositing, analytic scanline anti-aliasing, Bézier flattening, stroking, clipping, color management, image codecs, glyph outlines, shadings, tiling patterns, all 16 blend modes, transparency groups, soft masks, annotations, viewport tiling, multi-core scaling and SSIM testing. All eight parts (21 chapters) are complete and published.",
   "repo": "https://github.com/shaynemeyer/books",
   "showcase": {
     "diagram": "54a7d1e3-2b80",

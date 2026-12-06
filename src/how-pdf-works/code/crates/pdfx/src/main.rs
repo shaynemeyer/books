@@ -72,7 +72,7 @@ type R = Result<(), Box<dyn std::error::Error>>;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]\n  pdfx font-demo OUT FONT.ttf [TEXT...]\n  pdfx annotate IN OUT PAGE note|highlight|freetext|link ... [--incremental]\n  pdfx fill-form IN OUT FIELD=VALUE... [--incremental] [--no-ap] [--force]\n  pdfx regen-ap IN OUT [--incremental]\n  pdfx sign IN OUT --cert CERT.pem --key KEY.pem [--alg rsa|ec] [--reason R] [--certify 1|2|3] [--rect PAGE X0 Y0 X1 Y1]\n  pdfx redact IN OUT PAGE X0 Y0 X1 Y1 [--label TEXT] [--keep-meta]\n  pdfx render IN PAGE OUT.png [--dpi N] [--svg OUT.svg] [--transparent] [--media-box]"
+        "usage:\n  pdfx info FILE\n  pdfx hex FILE [--offset N] [--count N]\n  pdfx obj FILE NUM [GEN]\n  pdfx obj FILE @OFFSET\n  pdfx xref FILE\n  pdfx images FILE [DIR]\n  pdfx pages|outline|meta|tags|layers FILE\n  pdfx attachments FILE [DIR]\n  pdfx ops FILE PAGE [--trace]\n  pdfx pixels FILE PAGE DIR\n  pdfx fonts|paint FILE PAGE\n  pdfx text FILE [PAGE]\n  pdfx annots|actions|form|sigs FILE\n  pdfx sweep FILE...\n  pdfx limits\n  pdfx bench FILE [RUNS] [--no-cache] [--threads N] [--file]\n  pdfx conform FILE [pdfa-2|pdfa-4|pdfua-1|pdfua-2]\n  pdfx rewrite IN OUT [--xref-stream] [--objstm] [--no-compress] [--gc] [--allow-decrypt] [--version V]\n  pdfx build-sample OUT [--xref-stream] [--objstm]\n  pdfx set-meta IN OUT [--title T] [--author A] [--subject S] [--incremental]\n  pdfx rotate IN OUT PAGES DEG [--incremental]\n  pdfx crop IN OUT PAGES X0 Y0 X1 Y1 [--incremental]\n  pdfx delete-pages IN OUT PAGES [--incremental]\n  pdfx extract IN OUT PAGES [--objstm]\n  pdfx merge OUT IN1 IN2... [--objstm]\n  pdfx font-demo OUT FONT.ttf [TEXT...]\n  pdfx annotate IN OUT PAGE note|highlight|freetext|link ... [--incremental]\n  pdfx fill-form IN OUT FIELD=VALUE... [--incremental] [--no-ap] [--force]\n  pdfx regen-ap IN OUT [--incremental]\n  pdfx sign IN OUT --cert CERT.pem --key KEY.pem [--alg rsa|ec] [--reason R] [--certify 1|2|3] [--rect PAGE X0 Y0 X1 Y1]\n  pdfx redact IN OUT PAGE X0 Y0 X1 Y1 [--label TEXT] [--keep-meta]\n  pdfx render IN PAGE OUT.png [--dpi N] [--svg OUT.svg] [--transparent] [--media-box] [--no-overprint] [--no-bpc] [--hint none|auto|native] [--no-annots] [--print]"
     );
     ExitCode::from(2)
 }
@@ -1267,6 +1267,17 @@ fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) ->
             "--media-box" => opts.use_crop_box = false,
             "--no-overprint" => opts.overprint_preview = false,
             "--no-bpc" => opts.default_bpc = false,
+            "--no-annots" => opts.render_annotations = false,
+            "--print" => opts.print_mode = true,
+            "--hint" if i + 1 < rest.len() => {
+                i += 1;
+                opts.hint_mode = match rest[i].as_str() {
+                    "none" => pdf_render::font::HintMode::None,
+                    "auto" => pdf_render::font::HintMode::Auto,
+                    "native" => pdf_render::font::HintMode::Native,
+                    other => return Err(format!("unknown hint mode {other} (use none, auto, or native)").into()),
+                };
+            }
             other => return Err(format!("unknown render option {other}").into()),
         }
         i += 1;
@@ -1275,7 +1286,7 @@ fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) ->
     let png = rendered.pixmap.to_png();
     std::fs::write(out_path, &png)?;
     out!(
-        "rendered {} ({}x{} at {} DPI, {} bytes PNG; fills={}, strokes={}, clips={}, images={}/{})",
+        "rendered {} ({}x{} at {} DPI, {} bytes PNG; fills={}, strokes={}, clips={}, glyphs={}/{}, images={}/{}, shadings={}, patterns={}, groups={}, smasks={}, annots={})",
         out_path,
         rendered.pixmap.width(),
         rendered.pixmap.height(),
@@ -1284,8 +1295,15 @@ fn render_cmd(in_path: &str, page_str: &str, out_path: &str, rest: &[String]) ->
         rendered.stats.paths_filled,
         rendered.stats.paths_stroked,
         rendered.stats.clips_applied,
+        rendered.stats.glyphs_drawn,
+        rendered.stats.glyphs_seen,
         rendered.stats.images_drawn,
-        rendered.stats.images_seen
+        rendered.stats.images_seen,
+        rendered.stats.shadings_drawn,
+        rendered.stats.patterns_drawn,
+        rendered.stats.groups_entered,
+        rendered.stats.soft_masks_applied,
+        rendered.stats.annotations_drawn
     );
     if let Some(svg_path) = svg_out {
         let svg = pdf_render::render_page_svg(&doc, page_idx, &opts)?;

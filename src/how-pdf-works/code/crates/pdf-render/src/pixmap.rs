@@ -1,6 +1,7 @@
 //! Chapters 1 and 2: pixel buffers, premultiplied RGBA8 compositing, PNG output,
 //! and pixel-diff metrics against reference renderers.
 
+use crate::blend::{composite_premul, BlendMode};
 use crate::color_mgmt::Paint;
 use pdf_core::raster::{to_png, Pixels};
 use std::fmt;
@@ -123,6 +124,93 @@ impl Pixmap {
     #[inline]
     pub fn data(&self) -> &[u8] {
         &self.data
+    }
+
+    #[inline]
+    pub fn data_mut(&mut self) -> &mut [u8] {
+        &mut self.data
+    }
+
+    /// Read raw premultiplied RGBA8 bytes at `(x, y)`.
+    #[inline]
+    pub fn premul_pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        if x >= self.width || y >= self.height {
+            return [0, 0, 0, 0];
+        }
+        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
+        [self.data[idx], self.data[idx + 1], self.data[idx + 2], self.data[idx + 3]]
+    }
+
+    /// Write raw premultiplied RGBA8 bytes at `(x, y)`.
+    #[inline]
+    pub fn set_premul_pixel(&mut self, x: u32, y: u32, px: [u8; 4]) {
+        if x >= self.width || y >= self.height {
+            return;
+        }
+        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
+        self.data[idx] = px[0];
+        self.data[idx + 1] = px[1];
+        self.data[idx + 2] = px[2];
+        self.data[idx + 3] = px[3];
+    }
+
+    /// Copy a sub-rectangle `[x0..x0+width, y0..y0+height]` of this pixmap
+    /// (used to seed non-isolated transparency groups from the parent backdrop).
+    pub fn copy_region(&self, x0: u32, y0: u32, width: u32, height: u32) -> Result<Pixmap, PixmapError> {
+        let mut out = Pixmap::new(width, height, Rgba8::TRANSPARENT)?;
+        let copy_w = width.min(self.width.saturating_sub(x0)) as usize;
+        let copy_h = height.min(self.height.saturating_sub(y0)) as usize;
+        let src_stride = (self.width as usize) * 4;
+        let dst_stride = (width as usize) * 4;
+        for row in 0..copy_h {
+            let s_off = (y0 as usize + row) * src_stride + (x0 as usize) * 4;
+            let d_off = row * dst_stride;
+            out.data[d_off..d_off + copy_w * 4].copy_from_slice(&self.data[s_off..s_off + copy_w * 4]);
+        }
+        Ok(out)
+    }
+
+    /// Composite the entire premultiplied pixmap over an opaque or translucent
+    /// page backdrop color `bg` (ISO 32000-2 §11.4.7: `C = (1 - α_g) * W + α_g * C_g`).
+    pub fn composite_over_background(&mut self, bg: Rgba8) {
+        if bg.a == 0 {
+            return;
+        }
+        let bg_pm = bg.premultiply();
+        for px in self.data.chunks_exact_mut(4) {
+            let a = px[3] as u16;
+            if a == 255 {
+                continue;
+            }
+            if a == 0 {
+                px.copy_from_slice(&bg_pm);
+                continue;
+            }
+            let inv = 255 - a;
+            px[0] = (px[0] as u16 + (bg_pm[0] as u16 * inv + 127) / 255).min(255) as u8;
+            px[1] = (px[1] as u16 + (bg_pm[1] as u16 * inv + 127) / 255).min(255) as u8;
+            px[2] = (px[2] as u16 + (bg_pm[2] as u16 * inv + 127) / 255).min(255) as u8;
+            px[3] = (a + (bg_pm[3] as u16 * inv + 127) / 255).min(255) as u8;
+        }
+    }
+
+    /// Composite straight `src` with coverage `cov` and blend `mode` onto `(x, y)`.
+    #[inline]
+    pub fn blend_pixel_mode(&mut self, x: u32, y: u32, src: Rgba8, cov: u8, mode: BlendMode) {
+        if x >= self.width || y >= self.height || cov == 0 || src.a == 0 {
+            return;
+        }
+        if mode == BlendMode::Normal {
+            self.blend_pixel(x, y, src, cov);
+            return;
+        }
+        let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
+        let dst = [self.data[idx], self.data[idx + 1], self.data[idx + 2], self.data[idx + 3]];
+        let out = composite_premul(dst, src, cov, mode);
+        self.data[idx] = out[0];
+        self.data[idx + 1] = out[1];
+        self.data[idx + 2] = out[2];
+        self.data[idx + 3] = out[3];
     }
 
     /// Read a pixel as straight (unpremultiplied) RGBA8.

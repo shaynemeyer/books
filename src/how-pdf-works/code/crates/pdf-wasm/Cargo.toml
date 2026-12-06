@@ -12,3 +12,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pdf-core = { path = "../pdf-core" }
+pdf-render = { path = "../pdf-render" }

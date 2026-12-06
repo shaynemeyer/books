@@ -9,6 +9,43 @@ use crate::document::Document;
 use crate::encodings::{self, glyph_to_unicode, standard_font, standard_width};
 use crate::filters::decode_stream;
 use crate::object::{Dictionary, Object, ObjRef};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_FONT_CACHE_ID: AtomicU64 = AtomicU64::new(1);
+
+/// Decoded embedded font program stream from `/FontDescriptor` (`/FontFile`,
+/// `/FontFile2`, or `/FontFile3`, ISO 32000-2 §9.9, Table 125).
+#[derive(Debug, Clone)]
+pub struct FontProgram {
+    /// Stream dictionary key: `"FontFile"`, `"FontFile2"`, or `"FontFile3"`.
+    pub key: String,
+    /// Optional `/Subtype` for `/FontFile3` (`"Type1C"`, `"CIDFontType0C"`, `"OpenType"`).
+    pub subtype: Option<String>,
+    /// Decoded raw font program bytes.
+    pub data: Rc<Vec<u8>>,
+    /// Optional Type 1 segment lengths `[/Length1, /Length2, /Length3]`.
+    pub lengths: [Option<usize>; 3],
+}
+
+/// CID-to-GID mapping for `CIDFontType2` descendants (ISO 32000-2 §9.7.4.2, Table 115).
+#[derive(Debug, Clone)]
+pub enum CidToGidMap {
+    /// `/CIDToGIDMap /Identity` (or omitted): CID maps directly to GID.
+    Identity,
+    /// Decoded big-endian 2-byte-per-CID stream table.
+    Table(Rc<Vec<u16>>),
+}
+
+impl CidToGidMap {
+    /// Map a CID to a TrueType glyph ID (`0` if out of range).
+    pub fn map(&self, cid: u32) -> u32 {
+        match self {
+            CidToGidMap::Identity => cid,
+            CidToGidMap::Table(t) => t.get(cid as usize).copied().map(u32::from).unwrap_or(0),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FontKind {
@@ -45,6 +82,8 @@ pub struct Glyph {
 
 #[derive(Debug, Clone)]
 pub struct Font {
+    /// Unique per-load identifier for glyph and font-program caches.
+    pub cache_id: u64,
     pub kind: FontKind,
     pub base_font: String,
     /// The standard 14 font this one names, if any.
@@ -53,8 +92,20 @@ pub struct Font {
     /// Which embedded font program the descriptor holds: FontFile,
     /// FontFile2 or FontFile3 (with its /Subtype).
     pub embedded: Option<String>,
+    /// Decoded embedded font program bytes, when present and decodable.
+    pub program: Option<FontProgram>,
+    /// Optional `/FontBBox` from `/FontDescriptor` (or Type 3 font dictionary).
+    pub font_bbox: Option<[f64; 4]>,
+    /// `/ItalicAngle` from `/FontDescriptor` (degrees CCW from vertical).
+    pub italic_angle: f64,
     /// Simple fonts: glyph name for each code after /Differences.
     pub names: Vec<Option<String>>,
+    /// Simple fonts: whether an explicit `/Encoding` entry was present.
+    pub has_encoding: bool,
+    /// Simple fonts: the named `/Encoding` or `/BaseEncoding`, if any.
+    pub base_encoding: Option<String>,
+    /// Simple fonts: explicit `(code, glyph_name)` overrides from `/Differences`.
+    pub differences: Vec<(u8, String)>,
     /// Where the encoding came from, for reports.
     pub encoding_source: String,
     first_char: i64,
@@ -62,6 +113,10 @@ pub struct Font {
     missing_width: f64,
     /// Composite fonts.
     pub cmap: Option<CMap>,
+    /// Composite fonts: descendant CIDFont `/Subtype` (`"CIDFontType0"` or `"CIDFontType2"`).
+    pub cid_subtype: Option<String>,
+    /// Composite fonts: `/CIDToGIDMap` for `CIDFontType2` descendants.
+    pub cid_to_gid_map: Option<CidToGidMap>,
     cid_widths: Vec<(u32, u32, f64)>,
     default_width: f64,
     vertical_default: f64,
@@ -106,17 +161,26 @@ impl Font {
         };
         let base_font = dict.get("BaseFont").and_then(name_str).unwrap_or_default();
         let mut font = Font {
+            cache_id: NEXT_FONT_CACHE_ID.fetch_add(1, Ordering::Relaxed),
             kind,
             standard: if kind == FontKind::Type0 { None } else { standard_font(&base_font) },
             base_font,
             flags: 0,
             embedded: None,
+            program: None,
+            font_bbox: None,
+            italic_angle: 0.0,
             names: vec![None; 256],
+            has_encoding: false,
+            base_encoding: None,
+            differences: Vec::new(),
             encoding_source: String::new(),
             first_char: 0,
             widths: Vec::new(),
             missing_width: 0.0,
             cmap: None,
+            cid_subtype: None,
+            cid_to_gid_map: None,
             cid_widths: Vec::new(),
             default_width: 1000.0,
             vertical_default: -1000.0,
@@ -142,12 +206,31 @@ impl Font {
         if let Some(Object::Dictionary(fd)) = r(desc_owner.get("FontDescriptor")) {
             font.flags = fd.get("Flags").and_then(Object::as_i64).unwrap_or(0);
             font.missing_width = fd.get("MissingWidth").and_then(Object::as_f64).unwrap_or(0.0);
+            font.italic_angle = fd.get("ItalicAngle").and_then(Object::as_f64).unwrap_or(0.0);
+            if let Some(bbox) = r(fd.get("FontBBox")).map(|o| f64s(&o)).filter(|v| v.len() == 4) {
+                font.font_bbox = Some([bbox[0], bbox[1], bbox[2], bbox[3]]);
+            }
             for key in ["FontFile", "FontFile2", "FontFile3"] {
                 if let Some(Object::Stream(s)) = r(fd.get(key)) {
-                    font.embedded = Some(match s.dict.get("Subtype").and_then(name_str) {
+                    let st = s.dict.get("Subtype").and_then(name_str);
+                    font.embedded = Some(match &st {
                         Some(st) => format!("{key}/{st}"),
                         None => key.to_string(),
                     });
+                    if font.program.is_none() {
+                        match decode_stream(&s) {
+                            Ok(data) => {
+                                let len = |k: &str| s.dict.get(k).and_then(Object::as_i64).and_then(|v| usize::try_from(v).ok());
+                                font.program = Some(FontProgram {
+                                    key: key.to_string(),
+                                    subtype: st,
+                                    data: Rc::new(data),
+                                    lengths: [len("Length1"), len("Length2"), len("Length3")],
+                                });
+                            }
+                            Err(e) => font.warnings.push(format!("{key}: {e}")),
+                        }
+                    }
                 }
             }
         }
@@ -175,6 +258,9 @@ impl Font {
             } else {
                 self.warnings.push("Type 3 font has no /FontMatrix".into());
             }
+            if let Some(bbox) = r(dict.get("FontBBox")).map(|o| f64s(&o)).filter(|v| v.len() == 4) {
+                self.font_bbox = Some([bbox[0], bbox[1], bbox[2], bbox[3]]);
+            }
             self.char_procs = r(dict.get("CharProcs")).and_then(|d| d.as_dict().cloned());
             self.resources = r(dict.get("Resources")).and_then(|d| d.as_dict().cloned());
         }
@@ -184,11 +270,13 @@ impl Font {
         // font's own encoding is known only for Symbol and ZapfDingbats;
         // other fonts fall back to StandardEncoding.
         let enc = r(dict.get("Encoding"));
+        self.has_encoding = enc.is_some();
         let base_name = match &enc {
             Some(Object::Name(n)) => Some(n.0.clone()),
             Some(Object::Dictionary(d)) => d.get("BaseEncoding").and_then(Object::as_name).map(|n| n.0.clone()),
             _ => None,
         };
+        self.base_encoding = base_name.as_deref().map(|b| String::from_utf8_lossy(b).into_owned());
         let base: Option<&[&str; 256]> = match base_name.as_deref().and_then(encodings::by_name) {
             Some(t) => {
                 self.encoding_source = String::from_utf8_lossy(base_name.as_deref().unwrap()).into_owned();
@@ -234,7 +322,9 @@ impl Font {
                         Object::Integer(n) => code = usize::try_from(*n).ok(),
                         Object::Name(n) => {
                             if let Some(c) = code.filter(|c| *c < 256) {
-                                self.names[c] = Some(String::from_utf8_lossy(&n.0).into_owned());
+                                let gname = String::from_utf8_lossy(&n.0).into_owned();
+                                self.names[c] = Some(gname.clone());
+                                self.differences.push((c as u8, gname));
                             }
                             code = code.map(|c| c + 1);
                         }
@@ -283,6 +373,21 @@ impl Font {
         let Some(cid) = descendant else {
             self.warnings.push("Type 0 font has no descendant CIDFont".into());
             return;
+        };
+        self.cid_subtype = cid.get("Subtype").and_then(name_str);
+        self.cid_to_gid_map = match r(cid.get("CIDToGIDMap")) {
+            Some(Object::Name(n)) if n.0 == b"Identity" => Some(CidToGidMap::Identity),
+            Some(Object::Stream(s)) => match decode_stream(&s) {
+                Ok(raw) => {
+                    let table: Vec<u16> = raw.chunks_exact(2).map(|b| u16::from_be_bytes([b[0], b[1]])).collect();
+                    Some(CidToGidMap::Table(Rc::new(table)))
+                }
+                Err(e) => {
+                    self.warnings.push(format!("CIDToGIDMap: {e}"));
+                    Some(CidToGidMap::Identity)
+                }
+            },
+            _ => None,
         };
         if let Some(Object::Dictionary(si)) = r(cid.get("CIDSystemInfo")) {
             let s = |k: &str| match si.get(k).and_then(|o| doc.resolve(o).ok()) {

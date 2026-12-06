@@ -78,6 +78,41 @@ pub unsafe extern "C" fn pdf_extract_text(ptr: *const u8, len: usize) -> i32 {
     code
 }
 
+/// Render 0-based `page_index` at `dpi` into straight RGBA8 pixels, returning
+/// `(width, height, rgba_bytes)` suitable for HTML `<canvas>` `ImageData`.
+pub fn render_page_rgba(bytes: Vec<u8>, page_index: usize, dpi: f64) -> Result<(u32, u32, Vec<u8>), String> {
+    let doc = Document::from_source(Box::new(MemSource::new(bytes))).map_err(|e| e.to_string())?;
+    let opts = pdf_render::RenderOptions { dpi, ..pdf_render::RenderOptions::default() };
+    let out = pdf_render::render_page(&doc, page_index, &opts).map_err(|e| e.to_string())?;
+    let pixels = out.pixmap.to_pixels();
+    Ok((pixels.width as u32, pixels.height as u32, pixels.rgba))
+}
+
+/// Render 0-based `page_index` of the PDF at `ptr..ptr+len` at `dpi` into the
+/// result buffer formatted as `[width: u32 LE][height: u32 LE][straight RGBA8...]`.
+/// Returns `0` on success or `-1` on error (with UTF-8 error message in result buffer).
+///
+/// # Safety
+/// `ptr` must point to `len` initialized bytes written by the host.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pdf_render_page_rgba(ptr: *const u8, len: usize, page_index: u32, dpi: f32) -> i32 {
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
+    match render_page_rgba(bytes, page_index as usize, dpi as f64) {
+        Ok((w, h, rgba)) => {
+            let mut buf = Vec::with_capacity(8 + rgba.len());
+            buf.extend_from_slice(&w.to_le_bytes());
+            buf.extend_from_slice(&h.to_le_bytes());
+            buf.extend_from_slice(&rgba);
+            RESULT.with(|r| *r.borrow_mut() = buf);
+            0
+        }
+        Err(e) => {
+            RESULT.with(|r| *r.borrow_mut() = e.into_bytes());
+            -1
+        }
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn pdf_result_ptr() -> *const u8 {
     RESULT.with(|r| r.borrow().as_ptr())
@@ -96,5 +131,13 @@ mod tests {
         let (n, text) = super::text_of(std::fs::read(path).unwrap()).unwrap();
         assert_eq!(n, 1);
         assert!(text.starts_with("Hello, World!\n"), "{text}");
+    }
+
+    #[test]
+    fn renders_page_rgba_for_canvas() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../pdf-core/tests/fixtures/geometry-paths.pdf");
+        let (w, h, rgba) = super::render_page_rgba(std::fs::read(path).unwrap(), 0, 72.0).unwrap();
+        assert_eq!((w, h), (540, 440));
+        assert_eq!(rgba.len(), (w as usize) * (h as usize) * 4);
     }
 }

@@ -13,3 +13,4 @@ zune-jpeg = "0.5"
 hayro-jpeg2000 = { version = "0.3", default-features = false, features = ["std"] }
 hayro-jbig2 = { version = "0.3", default-features = false, features = ["std"] }
 hayro-ccitt = "0.3"
+skrifa = { version = "0.50", features = ["type1"] }
