@@ -131,17 +131,21 @@ def build_book(meta, body, out, page_name="index.html"):
             out_items.append(f'<li id="ref-{n}" value="{n}">{item}</li>')
         return f'<ol class="refs" start="{start}">' + "".join(out_items) + "</ol>"
     refs = re.sub(r'<ol(?: start="(\d+)")?>(.*?)</ol>', olfix, refs, flags=re.S)
+    unmatched = []
     def cite(text):
         # [n] or a list such as [154, 156]: each number links to its reference.
         def one(m):
             nums = [int(x) for x in re.split(r",\s*", m.group(1))]
             if any(n not in reftext for n in nums):
+                unmatched.append(m.group(0))
                 return m.group(0)
             links = [f'<a class="cite" href="#ref-{n}" title="{html.escape(reftext[n][:180], quote=True)}">{n}</a>' for n in nums]
             return "[" + ", ".join(links) + "]"
         return re.sub(r"\[(\d{1,3}(?:,\s*\d{1,3})*)\]", one, text)
     pieces = re.split(r"(<pre>.*?</pre>|<code>.*?</code>|<[^>]+>)", head, flags=re.S)
     head = "".join(p if p.startswith("<") else cite(p) for p in pieces)
+    if unmatched:
+        print(f"{meta['slug']}: warning: no matching reference for {', '.join(unmatched)}")
     stats["citations"] = head.count('class="cite"')
     stats["sources"] = len(reftext)
     body = head + refs

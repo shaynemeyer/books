@@ -123,7 +123,7 @@ These two rules apply to every chapter. They're as much part of the book's ident
   3. Papers, conference talks and engineering blogs by the organizations involved (for case studies)
   4. Well-regarded secondary sources, only when no primary source exists
 - **Pin to versions.** Cite the Rust version, crate version or spec revision the claim applies to, because behavior and APIs change.
-- **Use the house citation format:** write `[n]` (or `[n, m]`) in the prose, and keep one numbered list under a `References` heading (`id="references"`) at the end of the book. `tools/build.py` turns each number into a link to `#ref-n` with the source shown on hover. It doesn't report a number with no matching reference, so check for those separately. Numbering is global across the book, not per chapter.
+- **Use the house citation format:** write `[n]` (or `[n, m]`) in the prose, and keep one numbered list under a `References` heading (`id="references"`) at the end of the book. `tools/build.py` turns each number into a link to `#ref-n` with the source shown on hover. It warns about a number with no matching reference, but not about a reference that is never cited, so check for those separately. Numbering is global across the book, not per chapter.
 - **Code behavior can be cited to a test.** Claims like "this doesn't compile" or "this prints X" are backed by a compile-fail test or runnable example in the book's code, and the text points to it. Readers can check the claim themselves.
 - **Benchmarks cite their own data:** the benchmark file, the commit and the machine spec.
 - **No source, no claim.** If a fact can't be sourced, it's reworded as opinion or experience ("In my experience…") or removed.

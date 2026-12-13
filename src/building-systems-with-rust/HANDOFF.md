@@ -37,7 +37,7 @@ Not created yet: the published page, CI and `fuzz/`.
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
 - Cite only pages that were opened and read. References are numbered across the whole book; the next is 29. `[n]` links only outside `<code>` and `<pre>`.
-- `tools/build.py` does not report a citation with no matching reference; it leaves `[n]` as plain text. Check for unmatched and uncited numbers by hand or with a short script.
+- `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
 - US English everywhere. No AI attribution in commits. Do not commit or push unless asked.
