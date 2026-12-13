@@ -3,5 +3,8 @@ __pycache__/
 Claude outputs/
 target/
 
+# draft previews from tools/build.py --drafts
+/*/draft.html
+
 # exclude files from source control...
 .local-only

@@ -5,7 +5,10 @@ For every folder in src/ that has a book.json and an export.html (the HTML
 export of the Claude Doc), write <slug>/index.html. Diagrams live in
 <slug>/img/<widget-id>.png. Then write the library page, index.html.
 
-Usage: python3 tools/build.py      (run from the repo root; standard library only)
+Usage: python3 tools/build.py [--drafts]   (run from the repo root; standard library only)
+
+Books with "draft": true are skipped. With --drafts they are written to
+<slug>/draft.html (gitignored) for local preview, and stay off the library page.
 """
 import html, json, re, struct, sys
 from datetime import date
@@ -80,7 +83,7 @@ def colophon(meta):
             f'<p>Edited by {author}, {year}. {license_html}</p></footer>')
 
 
-def build_book(meta, body, out):
+def build_book(meta, body, out, page_name="index.html"):
     stats = {}
 
     body = body.replace("es_new_descendants_client(<em>:</em>:)", "es_new_descendants_client(_:_:)")
@@ -227,7 +230,7 @@ def build_book(meta, body, out):
 <script src="../assets/reader.js"></script>
 </body></html>
 """
-    (out / "index.html").write_text(page)
+    (out / page_name).write_text(page)
 
     # Material for the library page, taken from the finished book.
     slug = meta["slug"]
@@ -264,24 +267,26 @@ def build_book(meta, body, out):
 
 
 
-def main():
+def main(drafts=False):
     books = []
     for src in sorted((ROOT / "src").iterdir()):
         if not (src / "book.json").exists():
             continue
         meta = json.loads((src / "book.json").read_text())
-        if meta.get("draft"):
+        draft = meta.get("draft")
+        if draft and not drafts:
             print(f"{meta['slug']}: skipped (draft)")
             continue
         out = ROOT / meta["slug"]
         out.mkdir(exist_ok=True)
-        stats = build_book(meta, (src / "export.html").read_text(), out)
-        books.append((meta, stats))
-        print(f"{meta['slug']}: {stats['chapters']} chapters, {stats['diagrams']} diagrams, {stats['citations']} citations")
+        stats = build_book(meta, (src / "export.html").read_text(), out, "draft.html" if draft else "index.html")
+        if not draft:
+            books.append((meta, stats))
+        print(f"{meta['slug']}{' (draft preview)' if draft else ''}: {stats['chapters']} chapters, {stats['diagrams']} diagrams, {stats['citations']} citations")
     books.sort(key=lambda b: (b[0]["date"], b[0].get("sequence", 0)), reverse=True)
     build_library(ROOT, books, long_date, THEME_HEAD, THEME_BUTTON)
     print(f"index.html: {len(books)} book(s)")
 
 
 if __name__ == "__main__":
-    main()
+    main(drafts="--drafts" in sys.argv[1:])
