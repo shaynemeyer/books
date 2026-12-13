@@ -1,0 +1,69 @@
+{
+  "slug": "building-systems-with-rust",
+  "title": "Building Systems with Rust",
+  "full_title": "Building Systems with Rust: Reliable, Secure and Efficient Systems Software",
+  "subtitle": "Reliable, secure and efficient systems software",
+  "kicker": "Six projects, from a CLI to an MCP server",
+  "author": "Shayne Meyer",
+  "written_with": "Claude Opus 5.5",
+  "date": "2026-12-13",
+  "description": "A progressive guide to systems programming in Rust, from ownership and data layout through threads, async and FFI to production engineering. Six integrated projects grow across the book, ending with an MCP server that exposes them to Claude.",
+  "repo": "https://github.com/shaynemeyer/books",
+  "theme": {
+    "type": {
+      "font": "Bricolage Grotesque",
+      "weight": "700",
+      "stretch": "100%",
+      "heading_stretch": "100%",
+      "tracking": "-.01em",
+      "cover_scale": 1
+    },
+    "radius": "4px",
+    "cover": {
+      "bg": "#241A16",
+      "title": "#F6EEE8",
+      "text": "#DDD0C6",
+      "muted": "#B9A99C",
+      "accent": "#F2A27A",
+      "line": "rgba(246,238,232,.18)",
+      "grid": "rgba(246,238,232,.05)",
+      "band": "#B7410E",
+      "band_hover": "#C8501B",
+      "band_ink": "#FFFFFF",
+      "band_muted": "#FBE2D4",
+      "light": "#DDD0C6",
+      "light_ink": "#241A16"
+    },
+    "link": "#B7410E",
+    "link_dark": "#F2A27A",
+    "deep": "#241A16",
+    "stack": [
+      {
+        "cells": [
+          "Your program"
+        ]
+      },
+      {
+        "cells": [
+          "std",
+          "Tokio"
+        ]
+      },
+      {
+        "cells": [
+          "core",
+          "alloc"
+        ]
+      },
+      {
+        "cells": [
+          "Syscalls",
+          "Threads",
+          "Files"
+        ],
+        "kernel": true
+      }
+    ]
+  },
+  "draft": true
+}

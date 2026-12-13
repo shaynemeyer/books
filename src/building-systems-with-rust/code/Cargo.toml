@@ -1,0 +1,10 @@
+[workspace]
+resolver = "3"
+members = ["crates/book-examples", "crates/project-a-textkit"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+version = "0.1.0"
+publish = false

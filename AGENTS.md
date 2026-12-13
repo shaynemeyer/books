@@ -22,6 +22,7 @@
 
 - For *How PDF Works* (Rust crates, MSRV `1.85`, permissive-only/pure-Rust constraints, fixtures, and diagram scripts), read `src/how-pdf-works/HANDOFF.md` first.
 - For *How PDF Rendering Works* (Volume 2, `crates/pdf-render`), read `src/how-pdf-rendering-works/HANDOFF.md` and `src/how-pdf-rendering-works/plans/volume-2-plan.md` first.
+- For *Building Systems with Rust* (draft; Cargo workspace, Rust `1.100`, diagram scripts, `--drafts` preview), read `src/building-systems-with-rust/HANDOFF.md` and `src/building-systems-with-rust/plans/master-plan.md` first.
 
 ## Local Authoritative PDF Standards
 

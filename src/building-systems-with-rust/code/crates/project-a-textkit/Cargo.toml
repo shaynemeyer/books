@@ -1,0 +1,15 @@
+[package]
+name = "project-a-textkit"
+description = "Project A in Building Systems with Rust: a log and text analyzer"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "textkit"
+
+[[bin]]
+name = "textkit"
+path = "src/main.rs"
