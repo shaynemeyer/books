@@ -27,6 +27,7 @@ A comprehensive guide to building reliable, secure and efficient systems softwar
 | 13 | **Project B's mmap reader lives only in Ch 17** | Ch 13 builds the unsafe wrapper over a plain byte buffer, before memory-mapped files are taught. |
 | 14 | **Project B syncs through an explicit `close()`, not `Drop`** | `Drop` can't return an error, so a failed fsync would go unreported. |
 | 15 | **cargo-fuzz is the main fuzzer in Ch 31** | It matches the planned `fuzz/` folder and How PDF Works. |
+| 16 | **The projects run on Windows too, except Project C's macOS parts** | Rust and the main libraries support Windows, and portable code is easier to write from the start than to add later. The OS chapters stay centered on macOS and Linux. |
 
 **Net result:** 32 chapters become 34. Every chapter either moves a project forward or uses one.
 
@@ -152,7 +153,7 @@ The book will be published as a free, open-source online book in HTML on the boo
 - **Style:** US English everywhere, in prose, headings, diagram labels and code identifiers (per `AGENTS.md`).
 - **Glossary:** the PDF books include a sorted glossary; plan one here too (ownership, borrow, lifetime, `Send`, `Sync`, future, executor, ABI and so on).
 - **Scale:** at 34 chapters with a diagram for every major section, this will likely be the largest book on the site, roughly 200+ figures (How PDF Works, the largest so far, has 149). Plan diagram scripts per Part, as How PDF Rendering Works did (`part1_2_defs.py`, `build1.py`, …).
-- **Code CI:** How PDF Works keeps a `ci.yml` and a `fuzz/` folder beside its workspace; do the same, with macOS in the CI matrix for Project C.
+- **Code CI:** `.github/workflows/building-systems-with-rust-ci.yml` tests the workspace on macOS, Linux and Windows, plus the minimum Rust version. Add a `fuzz/` folder beside the workspace for Project B, as How PDF Works does.
 
 ---
 
@@ -576,7 +577,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 ### Outline and structure
 - [ ] Create the manuscript with Part dividers (I–V) and the 34 chapter headings
 - [ ] Check cross-references and "see Chapter N" mentions against the outline each milestone
-- [ ] Write "Book Organization" and "How to Read This Book" in the Introduction
+- [x] Write "Book Organization" and "How to Read This Book" in the Introduction
 
 ### New and changed content
 - [ ] Write Ch 5: Structs, Enums and Pattern Matching
@@ -605,9 +606,10 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 ### Code (`src/building-systems-with-rust/code/`)
 - [x] Create the Cargo workspace with `project-a-textkit`
 - [ ] Add each later project's crate when its project starts
-- [ ] State the Rust edition and minimum supported Rust version (MSRV) in the Introduction, as How PDF Works does
+- [x] State the Rust edition and minimum supported Rust version (MSRV) in the Introduction, as How PDF Works does
 - [ ] Tag a checkpoint per chapter (`rust-ch05-end`, `rust-ch10-end`, …) so readers can jump in anywhere
-- [ ] Add `ci.yml` (build, test, clippy on macOS and Linux; Project C's macOS module is tested on macOS only) and a `fuzz/` folder for Project B
+- [x] Add a CI workflow (format, Clippy and tests on macOS, Linux and Windows; Project C's macOS module is tested on macOS only)
+- [ ] Add a `fuzz/` folder for Project B
 - [ ] Decide on the C library for Project E (libarchive recommended, zstd as a simpler fallback)
 
 ### Visuals and citations
@@ -626,7 +628,8 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 ### Decisions (2026-12-13)
 - **Manuscript:** written fresh from this plan. Any older draft is raw material only.
 - **Crate names:** `project-a-textkit`, `project-b-kvstore`, `project-c-diskmap`, `project-d-etl`, `project-e-archive`, `project-f-mcp`, all with `publish = false`. Binaries use short names, such as `textkit`. Each crate is added when its project starts.
-- **Project C:** macOS-only, with the platform code in one module. The portable core (scanner, channels, atomics) is also built and tested on Linux.
+- **Project C:** macOS-only, with the platform code in one module. The portable core (scanner, channels, atomics) is also built and tested on Linux and Windows.
+- **Windows:** Projects A, B, D, E and F run on Windows, and so does Project C's portable core. Ch 2 includes Windows setup. Ch 16, 17 and 19 teach through macOS and Linux, with short notes where Windows differs (file locking, syncing, shutdown, sockets); they don't teach the Windows API. Choose Project E's C library with its Windows build in mind, because that is the biggest risk.
 - **Project F:** stdio is the required transport. Streamable HTTP is an optional section in Ch 33.
 - **`no_std` exercise:** stays in Ch 27, marked optional.
 - **Rust version:** edition 2024, `rust-version = "1.100"`, the version the code is tested on.
