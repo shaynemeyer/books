@@ -37,8 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.85.0 --profile minimal --no-self-update
-      - run: cargo +1.85.0 test --workspace
+      # pdf-core supports 1.85; pdf-render and the crates that use it need 1.88.
+      - run: rustup toolchain install 1.85.0 1.88.0 --profile minimal --no-self-update
+      - run: cargo +1.85.0 test -p pdf-core
+      - run: cargo +1.88.0 test --workspace
 
   wasm:
     runs-on: ubuntu-latest

@@ -6,6 +6,7 @@ exclude = ["fuzz"]
 
 [workspace.package]
 edition = "2024"
+# pdf-core supports this. Crates that use pdf-render set 1.88.
 rust-version = "1.85"
 license = "MIT"
 version = "0.1.0"

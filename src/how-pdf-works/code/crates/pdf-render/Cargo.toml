@@ -2,7 +2,7 @@
 name = "pdf-render"
 description = "2D PDF rendering engine built in How PDF Rendering Works (Volume 2)"
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88" # the hayro image codecs need it
 license.workspace = true
 version.workspace = true
 
@@ -14,3 +14,10 @@ hayro-jpeg2000 = { version = "0.3", default-features = false, features = ["std"]
 hayro-jbig2 = { version = "0.3", default-features = false, features = ["std"] }
 hayro-ccitt = "0.3"
 skrifa = { version = "0.50", features = ["type1"] }
+
+# Style suggestions for syntax newer than Rust 1.85. The code keeps the older
+# style so that it matches the book's listings.
+[lints.clippy]
+collapsible_if = "allow"
+chunks_exact_to_as_chunks = "allow"
+manual_is_multiple_of = "allow"

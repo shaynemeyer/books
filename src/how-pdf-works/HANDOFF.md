@@ -48,7 +48,7 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 ## Code
 
-- Rust 2024, `rust-version = 1.85`, tested on Rust 1.97 (Linux) and Rust 1.100 (macOS) so far. Check new dependencies' MSRV (`cargo metadata`, `rust_version` field): the current p256 pulls in crates needing 1.87, which is why P-256 is hand-written.
+- Rust 2024. `pdf-core` supports Rust 1.85; `pdf-render`, `pdfx` and `pdf-wasm` need 1.88, because the `hayro` codecs use newer features without declaring a `rust-version`. CI tests both. Tested on Rust 1.97 (Linux) and Rust 1.100 (macOS) so far. Check new dependencies by building with the minimum toolchain, because the `rust_version` field in `cargo metadata` can be missing: the current p256 pulls in crates needing 1.87, which is why P-256 is hand-written.
 - Dependencies: flate2, md-5 0.11, sha2 0.11, aes 0.9.2, sha1 0.11, num-bigint 0.4 (optimized in dev builds via the workspace `Cargo.toml`).
 - 178 tests (177 in `pdf-core`, 1 in `pdf-wasm`), `cargo clippy --workspace --all-targets` clean. Zero new crate dependencies were added in Part IX (same 6 pure-Rust direct crates, MSRV ≤ 1.85, permissive licenses only). Each Part has an integration test file (`tests/content.rs` for VI, `tests/interactive.rs` for VII, `tests/hardening.rs`, `performance.rs` and `conformance.rs` for VIII, `tests/writing.rs` for IX-A, `tests/writing_part9b.rs` for IX-B) and a "damaged input never panics" test.
 - Crates: `pdf-core`, `pdfx`, `pdf-wasm` (WebAssembly C-style exports). `fuzz/` is excluded from the workspace.
@@ -82,7 +82,7 @@ Shayne commits and pushes himself. Never add AI attribution lines (Co-Authored-B
 
 ## Open items
 
-- CI workflow is installed in `.github/workflows/how-pdf-works-ci.yml` (Ubuntu/macOS/Windows matrix, Rust 1.85 MSRV check, Clippy, and `pdf-wasm` + Node test); first cross-platform run will trigger on push.
+- CI workflow is installed in `.github/workflows/how-pdf-works-ci.yml` (Ubuntu/macOS/Windows matrix, minimum-version checks on Rust 1.85 and 1.88, Clippy, and `pdf-wasm` + Node test); first cross-platform run will trigger on push.
 - `pdf-wasm` (`wasm32-unknown-unknown`, 701 KB release binary) built and tested in Node on macOS (`pages 1, 5.7 ms`).
 - Run veraPDF on `conform.pdf` and `conform-broken.pdf` and compare with `pdfx conform` (requires a JDK + veraPDF install; not installed on this Mac yet).
 - Check cargo-fuzz on Windows (its README says no; the Rust Fuzz Book has a Windows page).

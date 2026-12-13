@@ -2,7 +2,7 @@
 name = "pdfx"
 description = "Inspect PDF files byte by byte"
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88" # the hayro image codecs need it
 license.workspace = true
 version.workspace = true
 

@@ -2,7 +2,7 @@
 name = "pdf-wasm"
 description = "pdf-core as a WebAssembly module with a C-style interface (Chapter 25)"
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.88" # the hayro image codecs need it
 license.workspace = true
 version.workspace = true
 publish = false

@@ -43,7 +43,7 @@ D["e4a19c20-4b11"] = """<h1>Volume 2: eight parts from content stream to Quire p
     fb("Part VII · Transparency (Ch. 16–17)", "All 16 blend modes, isolated &amp; knockout groups, alpha &amp; luminosity SMasks", "acc"),
     fb("Part VIII · Into Quire (Ch. 18–21)", "Annotations &amp; forms, tiles &amp; threads, SSIM reference suite, GPU look-ahead", "acc"),
 ]) + """</div>
-<div class="s" style="margin-top:10px">All eight parts complete and verified: six pure-Rust permissive runtime crates, zero duplicate transitive dependencies, zero <code>unsafe</code> in <code>pdf-render</code>, Rust 1.85 MSRV and WebAssembly ready.</div>"""
+<div class="s" style="margin-top:10px">All eight parts complete and verified: six pure-Rust permissive runtime crates, zero duplicate transitive dependencies, zero <code>unsafe</code> in <code>pdf-render</code>, Rust 1.88 minimum and WebAssembly ready.</div>"""
 
 
 # ============================================================ Chapter 16
