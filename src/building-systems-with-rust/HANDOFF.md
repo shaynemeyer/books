@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 8 and sections 9.1 to 9.4 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 8 and sections 9.1 to 9.5 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -92,9 +92,10 @@ Not created yet: the published page and `fuzz/`.
 - When `cargo test` gets a name, such as `ch09`, it may skip the doctests. Run `cargo test -p book-examples --doc ch09` for those. Without a name, they all run, also in CI.
 - Section 9.2 drafted: Figures 9.4 (`4e8a1c73-d92b`) and 9.5 (`c37f05d8-6ba1`), Tables 9.3 and 9.4, references 231 and 232, 3 glossary entries. It uses a throwaway `recent-lines` project. The examples are in `ch09/queues.rs`, tested in dev and release builds on macOS and in CI (commit `c9002bb`). The error messages, and where the items wrap around in Figure 9.4, were captured on macOS on December 14, 2026. That linked lists are slower is cited, not measured. It introduces `while let`, which 5.5 had left out. It promises the processor's cache in Chapter 29, and queues between threads that make the sender wait in Chapter 21.
 - Section 9.3 drafted: Figures 9.6 (`7f2b90e6-c41a`) and 9.7 (`ba650d3e-98f7`), Tables 9.5 and 9.6, references 233 to 236, 3 glossary entries. It uses a throwaway `log-counts` project. The examples are in `ch09/maps.rs`, tested in dev and release builds on macOS and in CI (commit `c763301`). The error messages were captured on macOS on December 14, 2026. The hashes in Figure 9.6 are made up, and the figure is simplified: the real table compares groups of places at once. It keeps the promises of `entry` (6.6), keys with `Hash` and `Eq` (3.5) and removing duplicates in order (9.1). It promises `BTreeMap` for a fixed order in 9.4, and `into_iter` and `collect` in 9.6 and 9.7. Its `count_levels` and the sorting after it are nearly what `freq` needs in 9.10.
-- Section 9.4 drafted: Figures 9.8 (`2c71e9f4-a05d`) and 9.9 (`d94b6038-17ec`), Tables 9.7 and 9.8, references 237 to 239, 2 glossary entries. It uses a throwaway `ordered-jobs` project. The examples are in `ch09/sorted.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages, and the places in Figure 9.9, were captured on macOS on December 14, 2026. That a group in a `BTreeMap` holds up to 11 keys was read in the source code of Rust 1.100 (`CAPACITY` in `btree/node.rs`), so recheck it if the version changes. It keeps the promise of `BTreeMap` for a fixed order (9.3).
-- Next: section 9.5, The Iterator Trait and Lazy Evaluation. It builds on `Iterator` as 8.4 introduced it. The chapter's project work, in 9.10, is `freq`, which ranks the most common words with `--top`. 8.7 ends by promising that, and its "Break it on purpose" hints at a method for words in `Format`.
-- To check a section's page in a headless screenshot, remove `loading="lazy"` from a copy first, or the figures may be blank.
+- Section 9.4 drafted: Figures 9.8 (`2c71e9f4-a05d`) and 9.9 (`d94b6038-17ec`), Tables 9.7 and 9.8, references 237 to 239, 2 glossary entries. It uses a throwaway `ordered-jobs` project. The examples are in `ch09/sorted.rs`, tested in dev and release builds on macOS and in CI (commit `6b5b572`). The error messages, and the places in Figure 9.9, were captured on macOS on December 14, 2026. That a group in a `BTreeMap` holds up to 11 keys was read in the source code of Rust 1.100 (`CAPACITY` in `btree/node.rs`), so recheck it if the version changes. It keeps the promise of `BTreeMap` for a fixed order (9.3).
+- Section 9.5 drafted: Figures 9.10 (`8b0d47c1-e3f6`) and 9.11 (`f6392ea5-0c7b`), Table 9.9, references 240 and 241, 1 glossary entry. It uses a throwaway `lazy-lines` project. The examples are in `ch09/lazy.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. The overflow panic of an endless `count` was checked by hand, starting near the largest `i32`, and has no test. It promises what a `for` loop does in 9.7.
+- Next: section 9.6, Iterator Adapters and Consumers. 9.3 promises `into_iter` and `collect` in 9.6 and 9.7. 9.5 already uses `find`, `take`, `take_while`, `sum` and `by_ref`. The chapter's project work, in 9.10, is `freq`, which ranks the most common words with `--top`. 8.7 ends by promising that, and its "Break it on purpose" hints at a method for words in `Format`.
+- To check a section's page in a headless screenshot, remove `loading="lazy"` from a copy first, or the figures may be blank. Even then, one was blank once (9.5) and fine in the next four runs. The images also have `decoding="async"`, which may be why, but that isn't proven. Take the screenshot again before looking for a fault in the figure.
 
 ## Chapter 1 notes
 
@@ -107,7 +108,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 240. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 242. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

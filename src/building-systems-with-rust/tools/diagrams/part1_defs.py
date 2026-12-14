@@ -1661,3 +1661,44 @@ D["d94b6038-17ec"] = """<h1>No item is larger than the one above it</h1>
     "".join(cells(2 + i * 80, 250, [str(number)], color, 80) for i, (number, _, color) in enumerate(JOBS)),
     line_of(2, 310, "2 is stored before 5, so the list isn't sorted. Only the first place is certain."),
 ]) + "</svg>"
+
+
+# Chapter 9: an iterator remembers how far it has come
+def progress(y, call, result, done):
+    """The three lines of the log, with those already handed out in gray."""
+    lines = ["INFO start", "ERROR disk full", "INFO done"]
+    return (line_of(2, y + 24, call, 12.5, "ink", 400, CODE)
+            + "".join(cells(140 + i * 122, y, [text], "grey" if i < done else "blue", 122).replace('font-size="14"', 'font-size="12"')
+                      for i, text in enumerate(lines))
+            + line_of(520, y + 24, result, 12))
+
+
+D["8b0d47c1-e3f6"] = """<h1>next hands out one item, and moves on</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + "".join([
+    line_of(2, 14, "The call", 13, "muted", 650), line_of(140, 14, "What's still to come, in blue", 13, "muted", 650),
+    line_of(520, 14, "What you get", 13, "muted", 650),
+    progress(26, "log.lines()", "The iterator", 0), progress(72, "lines.next()", "Line 1", 1),
+    progress(118, "lines.next()", "Line 2", 2), progress(164, "lines.next()", "Line 3", 3), progress(210, "lines.next()", "None", 3),
+    line_of(2, 278, "The text itself never changes. Only the iterator does, because it remembers the place."),
+]) + "</svg>"
+
+
+# Chapter 9: one call to next, passed along a chain
+def ask(x1, x2, y, text, back=False):
+    start, end = (x2, x1) if back else (x1, x2)
+    color = "svg-acc" if back else "arrow"
+    return (f'<path d="M{start} {y} H{end}" fill="none" stroke="var(--{color})" stroke-width="1.5" marker-end="url(#{"give" if back else "ask"})"/>'
+            + centered((x1 + x2) / 2, y - 6, text, 11.5))
+
+
+STAGES = [(2, "You", "grey"), (172, "map", "warm"), (342, "filter", "warm"), (512, "lines", "blue")]
+D["f6392ea5-0c7b"] = """<h1>One call to errors.next()</h1>
+<svg viewBox="0 0 628 344" width="628" height="344">""" + marker("ask") + marker("give", "svg-acc") + "".join([
+    "".join(cells(x, 2, [name], color, 114).replace('font-size="14"', 'font-size="13"')
+            + f'<path d="M{x + 57} 40 V300" stroke="var(--divider)" stroke-width="1.5"/>' for x, name, color in STAGES),
+    ask(59, 229, 70, "next()"), ask(229, 399, 94, "next()"), ask(399, 569, 118, "next()"),
+    ask(399, 569, 146, "INFO start", True), centered(322, 166, "Not an error, so ask again", 11.5),
+    ask(399, 569, 192, "next()"), ask(399, 569, 220, "ERROR disk full", True),
+    ask(229, 399, 248, "ERROR disk full", True), ask(59, 229, 276, "15", True),
+    line_of(2, 336, "Arrows to the right ask, and arrows to the left give. The third line, INFO done, is never read."),
+]) + "</svg>"
