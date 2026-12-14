@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction and Chapter 1 are drafted, and so is Chapter 2. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 and 2, and Chapter 3's opening and sections 3.1 to 3.4 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -38,7 +38,12 @@ Not created yet: the published page and `fuzz/`.
 - Section 2.7 drafted: Figure 2.9 (`e6b84f02-7d1c`), Table 2.7, references 73 to 77, 3 glossary entries. The reader adds the same three tests that are in the repository, so `lib.rs` and `tests/cli.rs` now match the text. Keep them in step.
 - Section 2.8, the summary, drafted: Figure 2.10 (`a37d92ce-50f4`), the first project diagram, with no new references. It sets the pattern for later chapters: one bullet per section, "Project A so far" with the diagram, a check to run, and a lead-in to the next chapter. In project diagrams, orange is new, blue is existing and dashed is planned (`later` and `checks` in `part1_defs.py`).
 - Chapter 2 is fully drafted: sections 2.1 to 2.8, Figures 2.1 to 2.10, Tables 2.1 to 2.7.
-- Next: Chapter 3, starting with its opening and concept map.
+- Chapter 3's opening and section 3.1 drafted: Figures 3.1 (`f1c86b3a-40e7`, the concept map) and 3.2 (`2d9e70b5-c8a4`), Table 3.1, references 78 to 80, 3 glossary entries. It uses a throwaway `line-counter` package, so `textkit` is unchanged. The private-function, `crate::` and duplicate-type errors have `compile_fail` doctests in `ch03.rs`; the exact messages and the cyclic dependency error were captured on macOS on December 14, 2026.
+- The opening and Figure 3.1 promise that `textkit` ends the chapter divided into modules (core library, command-line front end, settings), and place that step in 3.7. Do the project work there, or update both.
+- Section 3.2 drafted: Figure 3.3 (`84b6f1d3-9e2c`), Table 3.2, reference 81. It continues `line-counter`, and the finished version is `ch03/stats_in_files.rs` in `book-examples`. The errors in Table 3.2 were captured on macOS on December 14, 2026. The file name case problem was reproduced on a case-sensitive APFS disk image, not on Linux itself.
+- Section 3.3 drafted: Figure 3.4 (`e37a5c90-1bd8`), Table 3.3, references 82 to 85, 1 glossary entry. `line-counter` gains a `report` module, and `words` becomes `pub(crate)`; `ch03/report.rs` and `ch03/stats_in_files.rs` in `book-examples` match it. The errors have `compile_fail` doctests. The unused-function warning and the `unreachable_pub` lint were checked by hand on macOS on December 14, 2026.
+- Section 3.4 drafted: Figure 3.5 (`0fa4d762-3c9b`), Tables 3.4 and 3.5, references 86 to 89, 2 glossary entries. It finishes `line-counter`: both modules are private, and `lib.rs` re-exports `title` and `summary`. `book-examples` has a small `facade` module for this, and doctests for every error except E0364, which was checked by hand on macOS on December 14, 2026.
+- Next: section 3.5, derive macros. Keep it to a short preview, as the plan says.
 
 ## Chapter 1 notes
 
@@ -51,7 +56,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 78. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 90. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

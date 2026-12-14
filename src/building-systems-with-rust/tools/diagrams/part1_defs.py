@@ -376,3 +376,101 @@ D["a37d92ce-50f4"] = ("<h1>Project A after Chapter 2: textkit prints its version
     + later("Modules", "Chapter 3") + later("stats", "Chapters 4 to 7") + later("search", "Chapter 7")
     + later("freq", "Chapter 9") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Dashed boxes are planned.</div>')
+
+
+# Chapter 3: concept map
+D["f1c86b3a-40e7"] = "<h1>Chapter 3 at a glance: organizing a growing program</h1>" + DOWN.join([
+    band("Know the pieces (3.1)",
+         box("Package", "What Cargo manages", "grey"),
+         box("Crate", "What rustc compiles", "grey"),
+         box("Module", "How you divide the code inside a crate", "acc")),
+    band("Arrange the code (3.2)",
+         box("Modules and files", "Modules form a tree, and each one can have a file of its own", "blue")),
+    band("Connect the modules (3.3, 3.4)",
+         box("Visibility", "<b>pub</b> decides who is allowed to use an item", "acc"),
+         box("Paths and use", "A path says where an item is, and <b>use</b> gives it a shorter name", "acc")),
+    band("Let the compiler add or remove code (3.5, 3.6)",
+         box("Derive macros", "<b>#[derive(…)]</b> writes routine code for you", "warm"),
+         box("Conditional compilation", "<b>#[cfg(…)]</b> leaves out code that a build doesn't need", "warm")),
+    band("Put it together (3.7)",
+         box("textkit, divided into modules", "The core library, the command-line front end and the settings each get their own place", "green")),
+])
+
+
+# Chapter 3: what contains what
+def function(name, who):
+    return (f'<div class="box" style="margin-top:7px;padding:7px 10px"><span class="mono">{name}</span><br>'
+            f'<span class="s">{who}</span></div>')
+
+
+D["2d9e70b5-c8a4"] = "<h1>A package, its two crates and their modules</h1>" + nest(
+    "Package: line-counter", "described by Cargo.toml",
+    '<div class="row" style="align-items:stretch">'
+    + nest("Library crate", '<br><span class="mono">src/lib.rs</span>, named line_counter',
+           nest("Root module", "named crate, inside this crate",
+                nest("Module: stats", "",
+                     function("pub fn summary", "Public: the program can call it")
+                     + function("fn count_lines", "Private: only for code inside stats"), "warm"), "grey"), "acc")
+    + '<div class="c" style="align-self:center;width:58px"><div class="arrow">←</div><div class="s">uses</div></div>'
+    + nest("Binary crate", '<br><span class="mono">src/main.rs</span>, named line-counter',
+           nest("Root module", "also named crate, but a different one",
+                function("fn main", "Where the program starts"), "grey"), "acc")
+    + "</div>", "blue")
+
+
+# Chapter 3: module tree and file tree
+def module_row(depth, module, declared, file, cls):
+    return (f'<div class="row" style="align-items:center"><div style="flex:none;width:330px;padding-left:{26 * depth}px">'
+            f'<div class="box {cls}"><span class="b">{module}</span><br><span class="s">{declared}</span></div></div>'
+            f'<div class="arrow">→</div><div class="box grey" style="flex:1"><span class="mono">{file}</span></div></div>')
+
+
+D["84b6f1d3-9e2c"] = ("<h1>The module tree decides which files are used</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:none;width:330px">Module tree</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Where rustc finds the code</div></div>'
+    '<div class="col">'
+    + module_row(0, "crate", "The root: rustc starts here", "src/lib.rs", "blue")
+    + module_row(1, "crate::stats", "Declared in lib.rs: <b>pub mod stats;</b>", "src/stats.rs", "acc")
+    + module_row(2, "crate::stats::words", "Declared in stats.rs: <b>mod words;</b>", "src/stats/words.rs", "acc")
+    + '</div><div class="lbl" style="margin:16px 0 5px">Not in the tree</div>'
+    '<div class="row" style="align-items:center"><div style="flex:none;width:330px"><div class="box" style="border-style:dashed;background:transparent">'
+    '<span class="b">No module</span><br><span class="s">Nothing declares it, so rustc never reads it</span></div></div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="box" style="flex:1;border-style:dashed;background:transparent"><span class="mono">src/notes.rs</span></div></div>')
+
+
+# Chapter 3: visibility scopes
+def scope(where, visibility, body, cls):
+    return (f'<div class="box {cls}" style="padding:11px 13px 13px"><div style="display:flex;justify-content:space-between;gap:12px">'
+            f'<span class="b">{where}</span><span class="mono">{visibility}</span></div>'
+            f'<div style="margin-top:9px">{body}</div></div>')
+
+
+D["e37a5c90-1bd8"] = ("<h1>How far each visibility reaches</h1>"
+    '<div class="row" style="margin-bottom:5px;justify-content:space-between"><div class="lbl">Who can use count</div>'
+    '<div class="lbl">if it is marked</div></div>'
+    + scope("Other crates, including main.rs", "pub",
+        scope("Anywhere in this crate, such as crate::report", "pub(crate)",
+            scope("The parent module, crate::stats", "pub(super)",
+                scope("Its own module, crate::stats::words", "no pub: private",
+                      box('<span class="mono">fn count</span>', "Any modules inside words can use it too, whatever it is marked"),
+                      "acc"), "warm"), "blue"), "grey")
+    + '<div class="s" style="margin-top:10px">Each level includes the ones inside it. To get as far as a level allows, the modules on the path must be visible there as well.</div>')
+
+
+# Chapter 3: re-exports
+def reexport(module, item, public):
+    return ('<div class="row" style="align-items:center"><div style="width:318px;flex:none">'
+            + nest(module, "private module", f'<div class="box" style="padding:7px 10px"><span class="mono">{item}</span></div>', "grey")
+            + '</div><div class="c" style="width:74px;flex:none"><div class="arrow">→</div><div class="s">pub use</div></div>'
+            + f'<div class="box green" style="flex:1"><span class="mono">{public}</span></div></div>')
+
+
+D["0fa4d762-3c9b"] = ("<h1>One structure inside, a simpler one outside</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="width:402px;flex:none">Inside the crate</div>'
+    '<div class="lbl" style="flex:1">What other crates see</div></div><div class="col">'
+    + reexport("crate::report", "pub fn title", "line_counter::title")
+    + reexport("crate::stats", "pub fn summary", "line_counter::summary")
+    + '<div class="row" style="align-items:center"><div style="width:318px;flex:none">'
+    + nest("crate::stats::words", "pub(crate) module", '<div class="box" style="padding:7px 10px"><span class="mono">pub fn count</span></div>', "grey")
+    + '</div><div style="width:74px;flex:none"></div><div class="box" style="flex:1;border-style:dashed;background:transparent">'
+    '<span class="b">Nothing</span><br><span class="s">Not re-exported, so it stays inside the crate</span></div></div></div>')
