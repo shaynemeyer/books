@@ -944,3 +944,60 @@ D["e1b40d93-58f7"] = """<h1>A move hands over the text, and a clone makes anothe
     cells(360, 254, list("app.log"), "acc", 30), owns(254, 254),
     line_of(2, 316, "Two texts, each with its own owner. Each is given back when its owner goes out of scope."),
 ]) + "</svg>"
+
+
+# Chapter 6: a reference to a String
+def marker(name, color="arrow"):
+    return (f'<defs><marker id="{name}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">'
+            f'<path d="M0 0 L8 4 L0 8 Z" fill="var(--{color})"/></marker></defs>')
+
+
+def slot(x, y, width, name, note, color):
+    return (f'<rect x="{x}" y="{y}" width="{width}" height="38" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + 12}" y="{y + 24}" font-size="13.5" font-weight="650" fill="var(--svg-ink)">{name}</text>'
+            f'<text x="{x + width - 24}" y="{y + 24}" text-anchor="end" font-size="12.5" fill="var(--svg-ink)">{note}</text>')
+
+
+def link(path, x, y, tip):
+    return (f'<circle cx="{x}" cy="{y}" r="4" fill="var(--arrow)"/>'
+            f'<path d="{path}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#{tip})"/>')
+
+
+D["50c7d2ae-1f96"] = """<h1>A reference points to the owner, and owns nothing</h1>
+<svg viewBox="0 0 628 172" width="628" height="172">""" + marker("ref1") + "".join([
+    line_of(2, 14, "let reader = &amp;name;", 13.5, "ink", 650, CODE),
+    line_of(2, 46, "The reference", 13, "muted", 650), line_of(200, 46, "The owner", 13, "muted", 650),
+    line_of(418, 46, "Heap: the text", 13, "muted", 650),
+    slot(2, 58, 140, "reader", "address", "green"), slot(200, 58, 160, "name", "address, 7, 7", "blue"),
+    cells(418, 58, list("app.log"), "acc", 30),
+    link("M130 77 H198", 130, 77, "ref1"), link("M348 77 H416", 348, 77, "ref1"),
+    line_of(2, 130, "When reader goes out of scope, nothing is given back."),
+    line_of(2, 150, "The text is given back when name, its owner, goes out of scope."),
+]) + "</svg>"
+
+
+# Chapter 6: why a Vec can't grow while an element is borrowed
+def names_list(x, y, names, color, gone=False):
+    dash = ' stroke-dasharray="4 3"' if gone else ""
+    ink = "muted" if gone else "ink"
+    return "".join(
+        f'<rect x="{x + i * 88}" y="{y}" width="88" height="38" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
+        f'<text x="{x + i * 88 + 44}" y="{y + 24}" text-anchor="middle" font-size="12.5" fill="var(--svg-{ink})">{n}</text>'
+        for i, n in enumerate(names))
+
+
+D["b96e3f08-d4a1"] = """<h1>What could go wrong if push were allowed</h1>
+<svg viewBox="0 0 628 342" width="628" height="342">""" + marker("ref2") + marker("bad", "svg-red") + "".join([
+    line_of(2, 14, "Before: the list is full", 13, "muted", 650), line_of(280, 14, "Heap", 13, "muted", 650),
+    slot(2, 26, 170, "names", "address, 2, 2", "blue"), slot(2, 96, 170, "first", "address", "green"),
+    names_list(280, 26, ["app.log", "db.log"], "acc"),
+    link("M160 45 H278", 160, 45, "ref2"), link("M160 115 H324 V66", 160, 115, "ref2"),
+    '<path d="M0 154 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 180, "After push: the list has moved to a bigger piece", 13, "muted", 650),
+    slot(2, 192, 170, "names", "address, 3, 4", "blue"), slot(2, 262, 170, "first", "address", "green"),
+    names_list(280, 192, ["app.log", "db.log", "web.log"], "acc"),
+    names_list(280, 262, ["given back", "given back"], "grey", gone=True),
+    link("M160 211 H278", 160, 211, "ref2"),
+    '<circle cx="160" cy="281" r="4" fill="var(--svg-red)"/><path d="M160 281 H278" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#bad)"/>',
+    line_of(2, 328, "first would still hold the old address. Rust refuses to compile the push, so this can't happen."),
+]) + "</svg>"

@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 5 and sections 6.1 and 6.2 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 5 and sections 6.1 to 6.3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -63,9 +63,10 @@ Not created yet: the published page and `fuzz/`.
 - Section 5.6 drafted: Figure 5.7 (`93f6d0c2-4ae8`), Table 5.7, reference 153, 2 glossary entries. It uses a throwaway `download-state` project. The examples are in `ch05/states.rs`, tested in dev and release builds on macOS and in CI (commit `756f64a`). It promises `Result` for actions that make no sense in Chapter 10.
 - Section 5.7, the summary, drafted: Figure 5.8 (`4be17a9d-02fc`), reference 154, 1 glossary entry. `textkit` gains `command.rs` (`Command`, with `from_args`) and `report.rs` (`Report`, with `to_text`), and `run` takes a `&Command` and returns a `Report`. What the program does is unchanged, and so is `tests/cli.rs`. The source files match the text, so keep them in step. `Command` has only `Stats` and `Version`; `Search` and `Freq` come with their chapters. The two errors shown for a new variant and a new field were captured on macOS on December 14, 2026. Tested on macOS and in CI (commit `570ea55`).
 - Chapter 5 is fully drafted: sections 5.1 to 5.7, Figures 5.1 to 5.8, Tables 5.1 to 5.7.
-- Chapter 6 opening and section 6.1 drafted: Figures 6.1 (`c8027be4-69d1`) and 6.2 (`27d5e9b0-a46c`), Table 6.1, references 155 to 158, 6 glossary entries. It uses a throwaway `ownership-rules` project. The examples are in `ch06/rules.rs`, tested in dev and release builds on macOS, not yet in CI. Stack and heap are introduced briefly here, with the details left to Chapter 12, and `Drop` to Chapter 15.
-- Section 6.2 drafted: Figure 6.3 (`e1b40d93-58f7`), Table 6.2, references 159 to 163, 4 glossary entries. It uses a throwaway `moving-values` project. The examples are in `ch06/moves.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It promises lending a value in 6.3, and what happens to `&mut` references in 6.4.
-- Next: section 6.3, borrowing and references. The chapter's project work, in 6.8, is to pass data through `textkit` by reference, and to explain the ownership decisions.
+- Chapter 6 opening and section 6.1 drafted: Figures 6.1 (`c8027be4-69d1`) and 6.2 (`27d5e9b0-a46c`), Table 6.1, references 155 to 158, 6 glossary entries. It uses a throwaway `ownership-rules` project. The examples are in `ch06/rules.rs`, tested in dev and release builds on macOS and in CI (commit `3060156`). Stack and heap are introduced briefly here, with the details left to Chapter 12, and `Drop` to Chapter 15.
+- Section 6.2 drafted: Figure 6.3 (`e1b40d93-58f7`), Table 6.2, references 159 to 163, 4 glossary entries. It uses a throwaway `moving-values` project. The examples are in `ch06/moves.rs`, tested in dev and release builds on macOS and in CI (commit `3060156`). The error messages were captured on macOS on December 14, 2026. It promises lending a value in 6.3, and what happens to `&mut` references in 6.4.
+- Section 6.3 drafted: Figures 6.4 (`50c7d2ae-1f96`) and 6.5 (`b96e3f08-d4a1`), Tables 6.3 and 6.4, 5 glossary entries, no new references. It uses a throwaway `lending-values` project. The examples are in `ch06/references.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It promises `&str` and `String` in Chapter 7, returned references in 6.5, and when a borrow ends in 6.6. The glossary entries for Module and Module tree, which had ended up in a list in 2.2, were moved to the glossary.
+- Next: section 6.4, reborrowing and mutable borrowing. The chapter's project work, in 6.8, is to pass data through `textkit` by reference, and to explain the ownership decisions.
 
 ## Chapter 1 notes
 
