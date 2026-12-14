@@ -50,6 +50,7 @@
 //! println!("{normal:?}");
 //! ```
 
+pub mod absence;
 pub mod events;
 pub mod methods;
 

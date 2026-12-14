@@ -780,3 +780,27 @@ D["f70b1d6e-c3a5"] = ("<h1>Every Event takes the same amount of memory</h1>"
         (1.2, "blue", '<span class="b">u16</span> <span class="s">the status</span>')])
     + "</div>" + DOWN
     + box("match looks at the first part", "It tells the program which variant this is, and so what the rest of the memory means", "green"))
+
+
+# Chapter 5: the ? operator
+def try_row(log, first, second, result):
+    def cell(value):
+        if value is None:
+            return '<div class="box" style="flex:1;border-style:dashed;background:transparent"><span class="s">never runs</span></div>'
+        good = value != "None"
+        note = "carry on" if good else "return now"
+        return f'<div class="box {"blue" if good else "warm"}" style="flex:1"><span class="mono"><b>{value}</b></span><br><span class="s">{note}</span></div>'
+    end = "warm" if result == "None" else "green"
+    return (f'<div><div class="s" style="margin-bottom:5px">{log}</div><div class="row" style="align-items:stretch">'
+            f'{cell(first)}<div class="arrow" style="align-self:center">→</div>{cell(second)}<div class="arrow" style="align-self:center">→</div>'
+            f'<div class="box {end}" style="width:150px;flex:none"><span class="mono"><b>{result}</b></span><br><span class="s">returned</span></div></div></div>')
+
+
+D["1c94e8a7-5db0"] = ("<h1>Where each call to first_message ends</h1>"
+    '<div class="row" style="margin-bottom:10px"><div class="mono" style="flex:1"><b>first_error(log)?</b></div><div class="arrow" style="visibility:hidden">→</div>'
+    '<div class="mono" style="flex:1"><b>line.split_once(\' \')?</b></div><div class="arrow" style="visibility:hidden">→</div>'
+    '<div class="mono" style="width:150px;flex:none"><b>The result</b></div></div><div class="col" style="gap:14px">'
+    + try_row("The log has the line <b>ERROR disk full</b>", "Some(line)", "Some(parts)", 'Some("disk full")')
+    + try_row("The log has only <b>INFO started</b>", "None", None, "None")
+    + try_row("The log has only the word <b>ERROR</b>, with nothing after it", "Some(line)", "None", "None")
+    + '</div><div class="s" style="margin-top:12px">Gold marks a None. The first one ends the function, and becomes its result.</div>')
