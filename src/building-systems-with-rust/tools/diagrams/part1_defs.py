@@ -1702,3 +1702,50 @@ D["f6392ea5-0c7b"] = """<h1>One call to errors.next()</h1>
     ask(229, 399, 248, "ERROR disk full", True), ask(59, 229, 276, "15", True),
     line_of(2, 336, "Arrows to the right ask, and arrows to the left give. The third line, INFO done, is never read."),
 ]) + "</svg>"
+
+
+# Chapter 9: a chain of adapters as a pipeline
+def small(x, y, text, color, width=122):
+    return cells(x, y, [text], color, width).replace('font-size="14"', 'font-size="12"')
+
+
+def onward(x, y):
+    return f'<path d="M{x} {y} h24" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#on)"/>'
+
+
+def pipe_row(y, texts):
+    """One line of the log, as far as it gets along the chain."""
+    reached = "".join(small(2 + i * 150, y, text, "blue" if i else "grey") + (onward(125 + i * 150, y + 19) if i < 3 else "")
+                      for i, text in enumerate(texts))
+    if len(texts) == 4:
+        return reached
+    return reached + line_of(2 + len(texts) * 150 + 4, y + 24, "Left out", 12)
+
+
+D["a3d7158e-6b4f"] = """<h1>Each step passes on what the next one needs</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("on") + "".join([
+    "".join(line_of(2 + i * 150, 14, name, 12.5, "ink", 400, CODE) for i, name in enumerate(["lines", "filter_map", "filter", "map"])),
+    pipe_row(28, ["/home 12", "(/home, 12)", "(/home, 12)", "12"]),
+    pipe_row(76, ["/search 48", "(/search, 48)"]),
+    pipe_row(124, ["bad line"]),
+    pipe_row(172, ["/home 30", "(/home, 30)", "(/home, 30)", "30"]),
+    f'<path d="M513 212 V230" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#on)"/>',
+    small(452, 232, "42", "acc"), line_of(400, 256, "sum", 12.5, "ink", 400, CODE),
+    line_of(2, 290, "The lines go through one at a time, from top to bottom. sum adds up what comes out of map."),
+]) + "</svg>"
+
+
+# Chapter 9: three ways to collect when one item is bad
+def collected(y, code, parts, note, color="blue"):
+    return (line_of(2, y, code, 12.5, "ink", 400, CODE)
+            + "".join(small(2 + i * 100, y + 10, text, "acc" if "Err" in text else color, 100) for i, text in enumerate(parts))
+            + line_of(418, y + 34, note, 12))
+
+
+D["5e90c2b4-d718"] = """<h1>One bad item, three results</h1>
+<svg viewBox="0 0 628 306" width="628" height="306">""" + "".join([
+    collected(14, "The parts of the text", ["12", "48", "oops", "30"], "", "grey"),
+    collected(92, "collect::&lt;Vec&lt;Result&lt;u32, _>>>()", ["Ok(12)", "Ok(48)", "Err(…)", "Ok(30)"], "All results, good and bad"),
+    collected(170, "collect::&lt;Result&lt;Vec&lt;u32>, _>>()", ["Err(…)"], "The first error. 30 is never read"),
+    collected(248, "filter_map(…) and collect::&lt;Vec&lt;u32>>()", ["12", "48", "30"], "Only the good ones"),
+]) + "</svg>"
