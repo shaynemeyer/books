@@ -138,6 +138,23 @@
 //!     1..=80 => "fits",
 //! };
 //! ```
+//!
+//! A function can't use the variables around it, as a closure can:
+//!
+//! ```compile_fail,E0434
+//! let word = "INFO";
+//! fn matches(line: &str) -> bool {
+//!     line.contains(word)
+//! }
+//! ```
+//!
+//! A closure's parameter has one type, chosen by the first call:
+//!
+//! ```compile_fail,E0308
+//! let same = |value| value;
+//! same(5);
+//! same("five");
+//! ```
 
 /// Returns the index of the last line, but overflows if the text is empty.
 pub fn last_line_index(text: &str) -> usize {
@@ -240,6 +257,22 @@ pub fn digits(mut number: u64) -> u32 {
         count += 1;
     }
     count
+}
+
+/// Counts the lines for which `matches` returns true.
+pub fn count_matching(log: &str, matches: impl Fn(&str) -> bool) -> usize {
+    let mut count = 0;
+    for line in log.lines() {
+        if matches(line) {
+            count += 1;
+        }
+    }
+    count
+}
+
+/// Says whether a line reports an error.
+pub fn is_error(line: &str) -> bool {
+    line.starts_with("ERROR")
 }
 
 #[cfg(test)]
@@ -498,6 +531,52 @@ mod tests {
             }
         }
         assert_eq!(seen, 1);
+    }
+
+    const LOG: &str = "ERROR disk full\nINFO started\nERROR timeout";
+
+    #[test]
+    fn filter_keeps_items_the_closure_accepts() {
+        let errors = LOG.lines().filter(|line| line.starts_with("ERROR"));
+        assert_eq!(errors.count(), 2);
+    }
+
+    #[test]
+    fn a_closure_can_use_variables_around_it() {
+        let word = "INFO";
+        let found = LOG.lines().filter(|line| line.contains(word)).count();
+        assert_eq!(found, 1);
+    }
+
+    #[test]
+    fn closures_can_be_written_at_several_lengths() {
+        let full = |n: u32| -> u32 { n * 2 };
+        let short = |n| n * 2;
+        assert_eq!(full(4), 8);
+        assert_eq!(short(4), 8);
+    }
+
+    #[test]
+    fn map_changes_each_item() {
+        let longest = LOG.lines().map(|line| line.len()).max();
+        assert_eq!(longest, Some(15));
+        assert_eq!(LOG.lines().map(str::len).max(), longest);
+    }
+
+    #[test]
+    fn a_function_can_take_a_closure_or_a_function() {
+        let limit = 13;
+        assert_eq!(count_matching(LOG, |line| line.len() > limit), 1);
+        assert_eq!(count_matching(LOG, is_error), 2);
+    }
+
+    #[test]
+    fn map_does_nothing_until_its_results_are_used() {
+        let mut calls = 0;
+        let mut lines = LOG.lines().map(|_| calls += 1);
+        lines.next();
+        drop(lines);
+        assert_eq!(calls, 1);
     }
 
     #[test]

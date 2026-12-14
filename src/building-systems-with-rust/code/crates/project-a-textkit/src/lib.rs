@@ -4,6 +4,6 @@ mod cli;
 mod config;
 mod stats;
 
-pub use cli::version;
+pub use cli::{USAGE, run, version};
 pub use config::Config;
-pub use stats::Counts;
+pub use stats::{Counts, count};

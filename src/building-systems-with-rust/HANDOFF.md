@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 3, and Chapter 4's opening and sections 4.1 to 4.5 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction and Chapters 1 to 4 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -35,7 +35,7 @@ Not created yet: the published page and `fuzz/`.
 - Section 2.5 drafted: Figure 2.7 (`c20d7a58-93ef`), Table 2.5, references 64 to 66, 3 glossary entries. It continues the throwaway `finder` project. The program sizes were measured once, on December 14, 2026, with Rust 1.100.0 on Apple silicon. No test covers the `finder` or build script examples.
 - Checked on Linux, December 14, 2026: the install steps in 2.1, the walkthroughs in 2.3 to 2.5 and the workspace tests (dev, and `book-examples` in release) all passed in a clean Ubuntu 24.04 arm64 container under Podman, with Rust 1.100.1. The overflow check setting and the program sizes were only tried on macOS.
 - Section 2.6 drafted: Figure 2.8 (`5ea9c3b7-14d0`), Table 2.6, references 67 to 72, 2 glossary entries, and `home_variable` in `ch02.rs`. On December 14, 2026, `textkit` was cross-compiled on a Mac with `rust-lld` for both musl targets: the Arm build ran in Ubuntu and Alpine containers, and the Intel build ran in Alpine under emulation. Only a Mac was tried as the host.
-- Section 2.7 drafted: Figure 2.9 (`e6b84f02-7d1c`), Table 2.7, references 73 to 77, 3 glossary entries. The reader adds the same three tests that are in the repository, which matched the text until 3.7 moved `version` and its tests to `cli.rs`. `tests/cli.rs` still matches.
+- Section 2.7 drafted: Figure 2.9 (`e6b84f02-7d1c`), Table 2.7, references 73 to 77, 3 glossary entries. The reader adds the same three tests that are in the repository, which matched the text until 3.7 moved `version` and its tests to `cli.rs`. `tests/cli.rs` matched until 4.7 changed it.
 - Section 2.8, the summary, drafted: Figure 2.10 (`a37d92ce-50f4`), the first project diagram, with no new references. It sets the pattern for later chapters: one bullet per section, "Project A so far" with the diagram, a check to run, and a lead-in to the next chapter. In project diagrams, orange is new, blue is existing and dashed is planned (`later` and `checks` in `part1_defs.py`).
 - Chapter 2 is fully drafted: sections 2.1 to 2.8, Figures 2.1 to 2.10, Tables 2.1 to 2.7.
 - Chapter 3's opening and section 3.1 drafted: Figures 3.1 (`f1c86b3a-40e7`, the concept map) and 3.2 (`2d9e70b5-c8a4`), Table 3.1, references 78 to 80, 3 glossary entries. It uses a throwaway `line-counter` package, so `textkit` is unchanged. The private-function, `crate::` and duplicate-type errors have `compile_fail` doctests in `ch03.rs`; the exact messages and the cyclic dependency error were captured on macOS on December 14, 2026.
@@ -52,7 +52,10 @@ Not created yet: the published page and `fuzz/`.
 - Section 4.4 drafted: Figure 4.5 (`a9f5017c-6ed2`), Table 4.5, references 120 to 124, 3 glossary entries. It uses a throwaway `average-line` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS; not yet run in CI. It promises `if` and `match` as expressions in 4.5, and how arguments are copied, borrowed or moved in Chapter 6.
 - CI also runs the `book-examples` tests in a release build since commit `be7af82`.
 - Section 4.5 drafted: Figures 4.6 (`f83d16b0-a24c`) and 4.7 (`35ce82d7-0b9f`), Tables 4.6 and 4.7, references 125 to 130, 2 glossary entries. It uses a throwaway `log-levels` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS; not yet run in CI. It promises patterns for structs and enums in Chapter 5, and `'static` in Chapter 6.
-- Next: section 4.6, closures: syntax and basic use. How closures capture variables waits for Chapter 6. The chapter's project work, in 4.7, is argument parsing (in `cli`, filling in `Config`) and a first `stats` that counts lines and bytes (filling in `Counts`).
+- Section 4.6 drafted: Figure 4.8 (`e04b9d73-c81a`), Table 4.8, references 131 to 134, 3 glossary entries. It uses a throwaway `line-filter` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS; not yet run in CI. It promises how closures capture in Chapter 6, `impl Fn` in Chapter 8 and iterators in Chapter 9.
+- Section 4.7, the summary, drafted: Figure 4.9 (`72d1fe4a-95b3`), reference 135, 1 glossary entry. `textkit stats [FILE]` counts lines and bytes, from a file or standard input. `--version` prints the version, and anything else prints usage on standard error with exit code 2. The source files and `tests/cli.rs` match the text, so keep them in step. Missing files and invalid UTF-8 still panic, until Chapter 10. Tested on macOS; not yet run in CI.
+- Chapter 4 is fully drafted: sections 4.1 to 4.7, Figures 4.1 to 4.9, Tables 4.1 to 4.8.
+- Next: Chapter 5, starting with its opening and concept map. Its project work is a `Command` enum for `run` to match on, and the result types.
 
 ## Chapter 1 notes
 
@@ -65,7 +68,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 131. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 136. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

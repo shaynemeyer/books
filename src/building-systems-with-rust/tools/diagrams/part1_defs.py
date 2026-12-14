@@ -673,3 +673,39 @@ D["35ce82d7-0b9f"] = """<h1>Three ways through the body of a loop</h1>
         (465, 178, "middle", 400, "muted", "Yes"), (537, 218, "end", 650, "acc", "break"),
         (515, 18, "middle", 400, "muted", "No lines left")]
 ) + '<text x="0" y="322" font-size="11.5" fill="var(--svg-muted)">Both continue and the end of the body go back for another line. Only break and running out of lines leave the loop.</text></svg>'
+
+
+# Chapter 4: a closure passed to filter
+def filtered(line, answer, result, cls):
+    return (f'<div class="row" style="align-items:center"><div class="box grey" style="width:170px;flex:none"><span class="mono">{line}</span></div>'
+            f'<div class="arrow">→</div><div class="box blue" style="flex:1"><span class="s">filter calls the closure with this line</span></div>'
+            f'<div class="arrow">→</div><div class="box {cls}" style="width:150px;flex:none"><span class="mono"><b>{answer}</b></span> <span class="s">{result}</span></div></div>')
+
+
+D["e04b9d73-c81a"] = ("<h1>What filter does with a closure</h1>"
+    '<div class="row"><div class="box acc" style="flex:1"><span class="b">The closure</span>' + code("|line| line.contains(<b>word</b>)") + "</div>"
+    '<div class="c" style="align-self:center;width:58px"><div class="arrow">←</div><div class="s">uses</div></div>'
+    '<div class="box warm" style="flex:1"><span class="b">A variable outside it</span>' + code('let <b>word</b> = "INFO";') + "</div></div>"
+    '<div class="lbl" style="margin:16px 0 5px">You pass the closure once, and filter calls it for every line</div><div class="col">'
+    + filtered("ERROR disk full", "false", "dropped", "grey")
+    + filtered("INFO started", "true", "kept", "green")
+    + filtered("ERROR timeout", "false", "dropped", "grey")
+    + "</div>" + DOWN + box("count", "One line was kept, so the answer is 1", "green"))
+
+
+# Project A after Chapter 4
+D["72d1fe4a-95b3"] = ("<h1>Project A after Chapter 4: textkit counts lines and bytes</h1>" + DOWN.join([
+    band("What the user types",
+         box('textkit stats app.log', "The arguments arrive as a list", "grey")),
+    band("The program: src/main.rs",
+         box("main", "Passes the arguments to the library, prints the answer, and sets the exit code", "acc")),
+    band("The front end: src/cli.rs",
+         box("run", "Chooses a command with <b>match</b>, and fills in a <b>Config</b>", "acc"),
+         box("read_input", "Reads the file in the <b>Config</b>, or standard input if there isn't one", "acc"),
+         box("version", "Now printed by <b>--version</b>", "blue")),
+    band("The core: src/stats.rs",
+         box("count", "Takes a text, and returns a <b>Counts</b>. It knows nothing about files or arguments", "acc")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Command enum", "Chapter 5") + later("Words, search", "Chapter 7") + later("freq", "Chapter 9")
+    + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')

@@ -1,14 +1,51 @@
 //! Runs the built `textkit` command the way a user would.
 
+use std::fs::{self, File};
+use std::path::PathBuf;
 use std::process::Command;
+
+fn textkit() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_textkit"))
+}
+
+fn sample(name: &str) -> PathBuf {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::write(&path, "one\ntwo\n").unwrap();
+    path
+}
 
 #[test]
 fn prints_its_version() {
-    let output = Command::new(env!("CARGO_BIN_EXE_textkit"))
-        .output()
-        .unwrap();
+    let output = textkit().arg("--version").output().unwrap();
 
     assert!(output.status.success());
     let stdout = String::from_utf8(output.stdout).unwrap();
     assert_eq!(stdout.trim_end(), textkit::version());
+}
+
+#[test]
+fn counts_a_file() {
+    let path = sample("counts_a_file.txt");
+    let output = textkit().arg("stats").arg(path).output().unwrap();
+
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"2 lines, 8 bytes\n");
+}
+
+#[test]
+fn counts_standard_input_without_a_file() {
+    let input = File::open(sample("counts_standard_input.txt")).unwrap();
+    let output = textkit().arg("stats").stdin(input).output().unwrap();
+
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"2 lines, 8 bytes\n");
+}
+
+#[test]
+fn explains_itself_without_arguments() {
+    let output = textkit().output().unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8(output.stderr).unwrap().contains("usage:"));
 }
