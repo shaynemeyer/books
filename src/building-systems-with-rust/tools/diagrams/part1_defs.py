@@ -1074,3 +1074,24 @@ D["8c3de592-70b1"] = """<h1>What a closure holds</h1>
     '<path d="M0 206 H628" stroke="var(--divider)" stroke-width="1"/>',
     capture(230, "move |line: &amp;str| line.contains(&amp;word)", "the String itself", "acc", "word", "The closure is the owner now, and drops the String when it's dropped.", "", gone=True),
 ]) + "</svg>"
+
+
+# Project A after Chapter 6
+D["b2f81ce4-39d7"] = ("<h1>Project A after Chapter 6: who owns what</h1>" + DOWN.join([
+    band("src/main.rs",
+         box("main", "Owns the arguments, the <b>Command</b> and the <b>Report</b>, and lends each one to the next step", "blue")),
+    band("src/command.rs",
+         box("Command::from_args", "Borrows the arguments, and hands over a <b>Command</b> with its own copy of the path", "blue")),
+    band("The front end: src/cli.rs",
+         box("run", "Borrows the <b>Command</b>. Owns the text while it's being counted", "blue"),
+         box("read_input", "Borrows the <b>Config</b>, and hands over the text", "blue"),
+         box("version", "Returns a reference to text that's part of the program", "acc")),
+    band("The core: src/stats.rs",
+         box("count", "Borrows the text, and returns numbers that don't refer to it", "blue")),
+    band("src/report.rs",
+         box("Report", "Owns its <b>Counts</b>. The version is now a reference", "acc"),
+         box("Report::to_text", "Borrows the report, and hands over a new <b>String</b>", "blue")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Words, search", "Chapter 7") + later("JSON and CSV", "Chapter 8") + later("freq", "Chapter 9")
+    + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter changed. Blue was there already. Dashed boxes are planned.</div>')

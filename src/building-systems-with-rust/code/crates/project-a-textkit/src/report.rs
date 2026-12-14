@@ -8,7 +8,7 @@ pub enum Report {
     /// The result of `Command::Stats`.
     Stats(Counts),
     /// The result of `Command::Version`.
-    Version(String),
+    Version(&'static str),
 }
 
 impl Report {
@@ -16,7 +16,7 @@ impl Report {
     pub fn to_text(&self) -> String {
         match self {
             Self::Stats(Counts { lines, bytes }) => format!("{lines} lines, {bytes} bytes"),
-            Self::Version(version) => String::from(version),
+            Self::Version(version) => String::from(*version),
         }
     }
 }

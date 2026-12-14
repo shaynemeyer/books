@@ -24,8 +24,8 @@ pub fn run(command: &Command) -> Report {
 /// ```
 /// assert!(textkit::version().starts_with("textkit "));
 /// ```
-pub fn version() -> String {
-    format!("textkit {}", env!("CARGO_PKG_VERSION"))
+pub fn version() -> &'static str {
+    concat!("textkit ", env!("CARGO_PKG_VERSION"))
 }
 
 fn read_input(config: &Config) -> String {
