@@ -1418,3 +1418,26 @@ D["f81c6a07-e2d5"] = """<h1>A &amp;dyn Check is two addresses</h1>
                  [("name", "for Disk"), ("is_ok", "for Disk"), ("report", "for Disk")], "green", "vtab"),
     line_of(2, 290, "The gray boxes are the vtables. Each holds the address of every method of Check, for one type."),
 ]) + "</svg>"
+
+
+# Chapter 8: a const parameter is settled by the type that the result is for
+def field_call(x, width, color, call, reason, result):
+    middle = x + width / 2
+    return "".join([
+        f'<path d="M{middle} 66 V94" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#len)"/>',
+        f'<rect x="{x}" y="96" width="{width}" height="78" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>',
+        line_of(x + 12, 118, call, 12.5, "ink", 650, CODE),
+        line_of(x + 12, 140, reason[0]), line_of(x + 12, 160, reason[1]),
+        f'<path d="M{middle} 176 V204" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#len)"/>',
+        slot(x, 206, width, *result, color),
+    ])
+
+
+D["3d95a7e0-c1b8"] = """<h1>The result decides how many bytes are read</h1>
+<svg viewBox="0 0 628 276" width="628" height="276">""" + marker("len") + "".join([
+    line_of(2, 14, "The header: six bytes"),
+    cells(64, 26, ["1", "0"], "blue", 70), cells(324, 26, ["44", "1", "0", "0"], "green", 70),
+    field_call(2, 264, "blue", "field(bytes, 0)", ("u16::from_le_bytes takes a [u8; 2],", "so N is 2"), ("version", "1")),
+    field_call(324, 280, "green", "field(bytes, 2)", ("u32::from_le_bytes takes a [u8; 4],", "so N is 4"), ("entries", "300")),
+    line_of(2, 270, "The lowest byte comes first, so 44 and 1 make 44 + 1 × 256 = 300."),
+]) + "</svg>"

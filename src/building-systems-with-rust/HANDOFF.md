@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 7 and sections 8.1 to 8.5 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 7 and sections 8.1 to 8.6 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -84,8 +84,9 @@ Not created yet: the published page and `fuzz/`.
 - Section 8.2 drafted: Figures 8.3 (`5b7e2c94-a1f0`) and 8.4 (`e60f9d3b-48c7`), Tables 8.3 and 8.4, references 206 to 210, 4 glossary entries. It uses a throwaway `health-checks` project. The examples are in `ch08/checks.rs`, tested in dev and release builds on macOS and in CI (commit `90fe51c`). The error messages were captured on macOS on December 14, 2026. It keeps three earlier promises: `Add` for `LineIndex` (5.1), a trait that adds a method to `str` (5.2), and why a trait must be in scope (3.4). It promises `type Output` in 8.4. The trait `Check` can be used again for bounds in 8.3 and trait objects in 8.5.
 - Section 8.3 drafted: Figure 8.5 (`2c8d4fa6-03be`), Tables 8.5 and 8.6, references 211 to 213, 4 glossary entries. It continues the throwaway `health-checks` project from 8.2, and adds `Display` to `Numbered<T>` in `generic-tools` from 8.1. The examples are in `ch08/bounds.rs`, tested in dev and release builds on macOS and in CI (commit `fd9c764`). The error messages were captured on macOS on December 14, 2026. It keeps the promises to make `larger` compile (8.1) and to explain `impl Fn` (4.6). It promises different types in one list in 8.5.
 - Section 8.4 drafted: Figure 8.6 (`a7036be9-5dc1`), Tables 8.7 and 8.8, references 214 and 215, 2 glossary entries. It uses a throwaway `log-formats` project. The examples are in `ch08/associated.rs`, tested in dev and release builds on macOS and in CI (commit `5262a84`). The error messages were captured on macOS on December 14, 2026. It keeps the promise to explain `type Output` (8.2), and promises that Chapter 9 builds on `Iterator`.
-- Section 8.5 drafted: Figure 8.7 (`f81c6a07-e2d5`), Tables 8.9 and 8.10, references 216 to 218, 5 glossary entries. It continues the throwaway `health-checks` project. The examples are in `ch08/objects.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages, the sizes and the `nm` output were captured on macOS on December 14, 2026. The cost of dynamic dispatch is described, not measured. It keeps the promises of different types in one list (8.3) and a single copy of the code (8.1). `Box` is introduced just enough to use it; Chapter 11 covers it.
-- Next: section 8.6, const generics and advanced patterns. The chapter's project work, in 8.7, is input sources and output formats (text, JSON, CSV) defined by traits. 7.7 ends by promising that.
+- Section 8.5 drafted: Figure 8.7 (`f81c6a07-e2d5`), Tables 8.9 and 8.10, references 216 to 218, 5 glossary entries. It continues the throwaway `health-checks` project. The examples are in `ch08/objects.rs`, tested in dev and release builds on macOS and in CI (commit `039800c`). The error messages, the sizes and the `nm` output were captured on macOS on December 14, 2026. The cost of dynamic dispatch is described, not measured. It keeps the promises of different types in one list (8.3) and a single copy of the code (8.1). `Box` is introduced just enough to use it; Chapter 11 covers it.
+- Section 8.6 drafted: Figure 8.8 (`3d95a7e0-c1b8`), Tables 8.11 and 8.12, references 219 and 220, 3 glossary entries. It uses a throwaway `fixed-sizes` project, then `health-checks` again. The examples are in `ch08/sizes.rs` and `ch08/forwarding.rs`, tested in dev and release builds on macOS, not yet in CI. `forwarding.rs` has its own copy of `Check`, because implementing `checks::Check` for `Box<T>` would make a claim of 8.5 (and its `compile_fail` doctest) false. The error messages were captured on macOS on December 14, 2026. That `cargo check` misses the failing `const` block was checked by hand, and has no test.
+- Next: section 8.7, the summary. The chapter's project work is input sources (file, standard input) and output formats (text, JSON, CSV) defined by traits, with `--format`. 7.7 ends by promising that.
 
 ## Chapter 1 notes
 
@@ -98,7 +99,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 219. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 221. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
