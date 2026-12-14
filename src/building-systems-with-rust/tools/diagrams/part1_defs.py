@@ -1053,3 +1053,24 @@ D["0e95b7c4-d26a"] = """<h1>How long first borrows the list</h1>
     [("Before", [(1, 2, BORROWED), (3, 5, TOO_LONG)]), ("Now", [(1, 2, BORROWED)])], left=390, width=110,
 ) + line_of(2, 278, "Before: the borrow ran to the closing brace, so push was an error.") \
     + line_of(2, 298, "Now: it ends at the last use of first, so push is fine.") + "</svg>"
+
+
+# Chapter 6: what a closure holds for each way of capturing
+def capture(y, code, holds, color, variable_name, note, path, gone=False):
+    target = (f'<rect x="440" y="{y + 12}" width="186" height="38" fill="var(--{"grey" if gone else "blue"}-bg)" stroke="var(--{"grey" if gone else "blue"}-border)" '
+              f'stroke-width="1.5"{" stroke-dasharray=" + chr(34) + "4 3" + chr(34) if gone else ""}/>'
+              f'<text x="452" y="{y + 36}" font-size="13.5" font-weight="650" fill="var(--svg-{"muted" if gone else "ink"})">{variable_name}</text>'
+              f'<text x="614" y="{y + 36}" text-anchor="end" font-size="12" fill="var(--svg-muted)">{"can&#39;t be used" if gone else "still the owner"}</text>')
+    arrow = "" if gone else link(f"M360 {y + 31} H438", 360, y + 31, "cap")
+    return (line_of(2, y, code, 12.5, "ink", 650, CODE) + slot(2, y + 12, 370, "The closure holds", holds, color)
+            + target + arrow + line_of(2, y + 70, note))
+
+
+D["8c3de592-70b1"] = """<h1>What a closure holds</h1>
+<svg viewBox="0 0 628 306" width="628" height="306">""" + marker("cap") + "".join([
+    capture(14, "|line: &amp;str| line.contains(&amp;word)", "a shared reference", "green", "word", "Others can read word too.", ""),
+    '<path d="M0 98 H628" stroke="var(--divider)" stroke-width="1"/>',
+    capture(122, "|| errors += 1", "a mutable reference", "warm", "errors", "Nobody else can use errors until the last call.", ""),
+    '<path d="M0 206 H628" stroke="var(--divider)" stroke-width="1"/>',
+    capture(230, "move |line: &amp;str| line.contains(&amp;word)", "the String itself", "acc", "word", "The closure is the owner now, and drops the String when it's dropped.", "", gone=True),
+]) + "</svg>"
