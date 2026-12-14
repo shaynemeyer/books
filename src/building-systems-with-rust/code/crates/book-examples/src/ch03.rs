@@ -94,7 +94,40 @@
 //! ```compile_fail,E0603
 //! book_examples::ch03::facade::stats::summary("one\ntwo");
 //! ```
+//!
+//! A struct can't be printed for debugging until it implements `Debug`:
+//!
+//! ```compile_fail,E0277
+//! struct Counts {
+//!     lines: usize,
+//! }
+//! println!("{:?}", Counts { lines: 2 });
+//! ```
+//!
+//! A type can derive a trait only if its fields have that trait too:
+//!
+//! ```compile_fail,E0277
+//! struct Source;
+//!
+//! #[derive(Debug)]
+//! struct Report {
+//!     source: Source,
+//! }
+//! ```
+//!
+//! `cfg!` doesn't remove code, so both branches must compile on every platform:
+//!
+//! ```compile_fail,E0425
+//! #[cfg(false)]
+//! fn only_elsewhere() {}
+//!
+//! if cfg!(false) {
+//!     only_elsewhere();
+//! }
+//! ```
 
+pub mod derived;
+pub mod platform;
 pub mod report;
 pub mod stats_in_files;
 

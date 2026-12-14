@@ -474,3 +474,54 @@ D["0fa4d762-3c9b"] = ("<h1>One structure inside, a simpler one outside</h1>"
     + nest("crate::stats::words", "pub(crate) module", '<div class="box" style="padding:7px 10px"><span class="mono">pub fn count</span></div>', "grey")
     + '</div><div style="width:74px;flex:none"></div><div class="box" style="flex:1;border-style:dashed;background:transparent">'
     '<span class="b">Nothing</span><br><span class="s">Not re-exported, so it stays inside the crate</span></div></div></div>')
+
+
+# Chapter 3: what a derive macro does
+def code(*lines):
+    return '<div class="mono" style="white-space:pre;line-height:1.55;margin-top:6px">' + "<br>".join(lines) + "</div>"
+
+
+D["7be09a4f-62d1"] = "<h1>What a derive macro does</h1>" + DOWN.join([
+    band("You write",
+         '<div class="box blue" style="flex:1"><span class="b">A struct, with one line above it</span>'
+         + code("<b>#[derive(PartialEq)]</b>", "pub struct Counts {", "    pub lines: usize,", "    pub words: usize,", "}") + "</div>"),
+    band("While it compiles the crate, rustc runs the macro",
+         box("The PartialEq derive macro", "Reads the struct's name and fields, and writes code to match. Your struct isn't changed", "acc")),
+    band("The compiler carries on as if you had written",
+         '<div class="box grey" style="flex:1"><span class="b">The struct</span><br><span class="s">Exactly as before</span></div>'
+         '<div class="box green" style="flex:2.6"><span class="b">New code beside it</span>'
+         + code("impl PartialEq for Counts {", "    fn eq(&amp;self, other: &amp;Self) -> bool {", "        self.lines == other.lines", "            && self.words == other.words", "    }", "}") + "</div>"),
+])
+
+
+# Chapter 3: three forms of cfg
+def cfg_form(title, example, true, false, cls):
+    return (f'<div class="box {cls}" style="flex:1"><span class="mono"><b>{title}</b></span>'
+            f'<div class="s" style="margin-top:6px">{example}</div>'
+            f'<div class="s" style="margin-top:10px"><b>If the condition is true</b><br>{true}</div>'
+            f'<div class="s" style="margin-top:10px"><b>If it is false</b><br>{false}</div></div>')
+
+
+D["c5d20e8b-47fa"] = ("<h1>Three ways to use a condition</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:2;padding-right:5px">These remove code</div>'
+    '<div class="lbl" style="flex:1">This one doesn\'t</div></div><div class="row">'
+    + cfg_form("#[cfg(…)]", "Goes above one item, such as a function or a module", "The item is kept", "The item is gone. Its types are never checked", "acc")
+    + cfg_form("cfg_select! { … }", "Chooses between several versions", "The first version that matches is kept", "That version is gone, and the next one is tried", "acc")
+    + cfg_form("cfg!(…)", "Goes inside an expression, such as an if", "It becomes <b>true</b>", "It becomes <b>false</b>. The code around it stays, and must still compile", "blue")
+    + "</div>" + DOWN + box("The rest of the compiler sees only what is left", "Type checking, borrow checking and code generation all come afterward", "green"))
+
+
+# Project A after Chapter 3
+D["96e3b1af-08d7"] = ("<h1>Project A after Chapter 3: the library is divided into modules</h1>" + DOWN.join([
+    band("The program",
+         box("src/main.rs", "Unchanged. It still calls <b>textkit::version()</b>", "blue")),
+    band("The library's public face",
+         box("src/lib.rs", "Declares the modules, and re-exports <b>version</b>, <b>Config</b> and <b>Counts</b>", "acc")),
+    band("Private modules, each in a file of its own",
+         box("cli", "The command-line front end.<br>Now: <b>version</b>, with its tests", "acc"),
+         box("config", "The settings for one run.<br>Now: <b>Config</b>, with the file to read", "acc"),
+         box("stats", "The first part of the core.<br>Now: <b>Counts</b>, with nothing to fill it in yet", "acc")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Arguments", "cli, Chapter 4") + later("Counting", "stats, Chapters 4 to 7") + later("search", "Chapter 7")
+    + later("freq", "Chapter 9") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
