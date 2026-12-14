@@ -17,6 +17,22 @@ ICON = {
     "menu": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
 }
 
+# Little books that drift up through the hero background (closed, bookmarked, open).
+MINI_BOOKS = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M4 19.5V4.5A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v14H6.5A2.5 2.5 0 0 0 4 19.5Z" fill="currentColor" fill-opacity=".2" stroke="none"/>'
+    '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>'
+    '<path d="M8.5 7h7M8.5 10.5h4.5"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M4 19.5V4.5A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v14H6.5A2.5 2.5 0 0 0 4 19.5Z" fill="currentColor" fill-opacity=".2" stroke="none"/>'
+    '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>'
+    '<path d="M13 2v7l2-1.5L17 9V2" fill="currentColor" fill-opacity=".35"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h5A3.5 3.5 0 0 1 12 7.5 3.5 3.5 0 0 1 15.5 4h5A1.5 1.5 0 0 1 22 5.5V16a1.5 1.5 0 0 1-1.5 1.5h-6c-1.3 0-2.1.7-2.5 1.7-.4-1-1.2-1.7-2.5-1.7h-6A1.5 1.5 0 0 1 2 16V5.5Z" fill="currentColor" fill-opacity=".18"/>'
+    '<path d="M12 7.5V19"/>'
+    '<path d="M5.5 8.5h3M5.5 12h3M15.5 8.5h3M15.5 12h3" stroke-opacity=".75"/></svg>',
+)
+
 
 def _cover(meta, cls=""):
     """A book cover: the book's own architecture stack over its title, in the book's colors."""
@@ -47,10 +63,24 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 <a class="btn primary" href="{meta["slug"]}/">Start reading {ICON["arrow"]}</a>
 </article>""")
 
-    # Floating citation marks in the hero, numbers taken from the lead book.
-    marks = "".join(f'<span class="mark" style="--x:{x}%;--d:{d}s;--t:{t}s;--s:{sc}">[{n}]</span>'
-                    for n, x, d, t, sc in [(7, 6, 0, 19, 1), (22, 18, 6, 23, .8), (78, 31, 11, 21, 1.1), (55, 47, 3, 25, .9),
-                                           (68, 62, 14, 20, 1), (92, 74, 8, 24, .85), (13, 88, 2, 22, 1.05), (41, 95, 17, 26, .8)])
+    # Floating little books in the hero, subtly tinted with the catalog's own book colors.
+    palette = [m.get("theme", {}).get("link_dark", "#C9CCFF") for m, _ in books] or ["#C9CCFF"]
+    slots = [
+        # (variant, x%, delay_s, duration_s, scale, start_rot, drift_rot, drift_x)
+        (0, 6, -3, 21, 1.0, -14, 14, 14),
+        (2, 18, -12, 25, 0.9, 10, -12, -12),
+        (1, 31, -7, 22, 1.15, -9, 12, 10),
+        (0, 47, -18, 26, 0.88, 13, -15, -14),
+        (2, 62, -5, 20, 1.05, -11, 13, 12),
+        (1, 74, -15, 24, 0.92, 9, -11, -10),
+        (0, 88, -1, 23, 1.1, -15, 16, -12),
+        (2, 95, -11, 27, 0.85, 12, -14, 10),
+    ]
+    float_books = "".join(
+        f'<span class="float-book" style="--x:{x}%;--d:{d}s;--t:{t}s;--s:{sc};--r:{r}deg;--dr:{dr}deg;--dx:{dx}px;--c:{palette[i % len(palette)]}">'
+        f'{MINI_BOOKS[v]}</span>'
+        for i, (v, x, d, t, sc, r, dr, dx) in enumerate(slots)
+    )
 
     sample = ""
     app_excerpt = (f'<div class="excerpt">{lead["app_html"]}<p class="hint">Every chapter closes with a box like this, '
@@ -103,7 +133,7 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 </div></nav>
 
 <header class="hero" id="top">
-<div class="marks" aria-hidden="true">{marks}</div>
+<div class="float-books" aria-hidden="true">{float_books}</div>
 <div class="wrap">
 <div class="hero-text">
 <a class="pill" href="{slug}/"><b>New</b>{html.escape(lead_meta["title"])}, {lead["chapters"]} chapters</a>
