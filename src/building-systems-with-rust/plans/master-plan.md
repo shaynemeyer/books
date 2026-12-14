@@ -28,6 +28,7 @@ A comprehensive guide to building reliable, secure and efficient systems softwar
 | 14 | **Project B syncs through an explicit `close()`, not `Drop`** | `Drop` can't return an error, so a failed fsync would go unreported. |
 | 15 | **cargo-fuzz is the main fuzzer in Ch 31** | It matches the planned `fuzz/` folder and How PDF Works. |
 | 16 | **The projects run on Windows too, except Project C's macOS parts** | Rust and the main libraries support Windows, and portable code is easier to write from the start than to add later. The OS chapters stay centered on macOS and Linux. |
+| 17 | **"Writing to a Database" added to Ch 24** (2026-12-14) | Project D writes to SQLite, but no section explained how. It's one section, not a chapter, to keep the focus on systems programming. |
 
 **Net result:** 32 chapters become 34. Every chapter either moves a project forward or uses one.
 
@@ -441,6 +442,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 - Event Loops and Reactor Pattern
 - Hybrid Sync/Async Architectures
 - Backpressure and Flow Control
+- Writing to a Database 🆕 (Project D's SQLite output: parameterized queries and SQL injection, transactions, and batched inserts as part of backpressure; ends with a short look at what changes with a networked database such as PostgreSQL: async clients, connection pools and lost connections)
 - Deadlock, Livelock and Starvation
 - Choosing Between Concurrency Models
 - Summary
@@ -589,6 +591,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 - [ ] Keep atomics out of Ch 14 (forward reference to Ch 22 only)
 - [ ] Cover Mutex guards and RwLock in Ch 20, not Ch 11
 - [ ] Cover oneshot and watch channels in Ch 23, not Ch 21
+- [ ] Write "Writing to a Database" in Ch 24; keep PostgreSQL to prose, with no server needed for the code or CI
 - [ ] Write Ch 33 as the MCP capstone
 - [x] Write Ch 1, including "The Book's Approach and Projects" from the Appendix A text
 
@@ -610,6 +613,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 - [ ] Tag a checkpoint per chapter (`rust-ch05-end`, `rust-ch10-end`, …) so readers can jump in anywhere
 - [x] Add a CI workflow (format, Clippy and tests on macOS, Linux and Windows; Project C's macOS module is tested on macOS only)
 - [ ] Add a `fuzz/` folder for Project B
+- [ ] Decide on the SQLite library for Project D
 - [ ] Decide on the C library for Project E (libarchive recommended, zstd as a simpler fallback)
 
 ### Visuals and citations
@@ -723,7 +727,7 @@ A starting list of planned diagrams for each chapter. Each chapter's concept map
 | 21 | Channel variants side by side; actor message flow; scanner → TUI pipeline (Project C); ETL stages with bounded channels (Project D) |
 | 22 | Memory-ordering happens-before diagrams (Relaxed, Acquire/Release, SeqCst); lock-free stack push/pop; ABA sequence |
 | 23 | Future state machine; poll/wake sequence between executor, reactor and task; select and cancellation timeline; MCP stdio message flow (Project F) |
-| 24 | Reactor pattern; hybrid sync/async bridge; backpressure with full vs drained buffers; deadlock cycle |
+| 24 | Reactor pattern; hybrid sync/async bridge; backpressure with full vs drained buffers; one transaction per row vs per batch (Project D); deadlock cycle |
 | 25 | Rust ↔ C call sequence; ownership handoff across the boundary; callback trampoline; libarchive wrapper layers (Project E) |
 | 26 | Static vs dynamic linking; Mach-O/ELF/PE section layout; proc-macro expansion flow |
 | 27 | `core`/`alloc`/`std` layers; memory-mapped register layout |
@@ -763,7 +767,7 @@ Starting points for citations. Confirm each URL and pin the version when writing
 | 18 | std docs for byte-order methods (`to_le_bytes` etc.); serde docs (serde.rs); format specs for anything implemented |
 | 19 | RFC 793 / RFC 9293 (TCP); std `net` docs; mio docs |
 | 20–22 | std `thread`, `sync` and `sync::atomic` docs; *Rust Atomics and Locks* by Mara Bos (marabos.nl/atomics); C++ memory-model reference (cppreference) for ordering semantics; crossbeam and rayon docs |
-| 23–24 | Asynchronous Programming in Rust (rust-lang.github.io/async-book); std `future` and `task` docs; Tokio docs and tutorial (tokio.rs); the original C10K article by Dan Kegel |
+| 23–24 | Asynchronous Programming in Rust (rust-lang.github.io/async-book); std `future` and `task` docs; Tokio docs and tutorial (tokio.rs); the original C10K article by Dan Kegel; SQLite docs on transactions and bound parameters (sqlite.org); docs for the chosen SQLite library |
 | 25–26 | Rustonomicon FFI chapter; Rust Reference on external blocks and linkage; bindgen user guide (rust-lang.github.io/rust-bindgen); libarchive docs (libarchive.org); Apple Mach-O docs; ELF spec; Microsoft PE format docs |
 | 27 | The Embedded Rust Book (doc.rust-lang.org/embedded-book); `core` and `alloc` docs |
 | 28 | RustSec advisory database (rustsec.org); cargo-audit and cargo-deny docs; OWASP guidance on path traversal |
