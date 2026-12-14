@@ -1335,3 +1335,37 @@ D["d3a8f61e-70b4"] = ("<h1>One function in the source, one copy for each type</h
     + copy_of("first_and_last(&amp;sizes)", ("The copy for i32", "(items: &amp;[i32])<br>-&gt; Option&lt;(&amp;i32, &amp;i32)&gt;"), "blue")
     + copy_of("first_and_last(&amp;names)", ("The copy for String", "(items: &amp;[String])<br>-&gt; Option&lt;(&amp;String, &amp;String)&gt;"), "green")
     + '</div><div class="s" style="margin-top:12px">Both copies end up in the program. A type that you never use gets no copy.</div>')
+
+
+# Chapter 8: a trait and two types that implement it
+def methods(title, rows):
+    return (f'<div style="flex:1"><div class="lbl" style="margin-bottom:5px">{title}</div><div class="col" style="gap:7px">' + "".join(
+        f'<div class="box {cls}" style="padding:7px 10px"><span class="mono">{name}</span><br><span class="s">{note}</span></div>'
+        for name, note, cls in rows) + '</div></div>')
+
+
+D["5b7e2c94-a1f0"] = "<h1>One trait, two types</h1>" + '<div class="row" style="gap:14px">' + "".join([
+    methods("trait Check", [
+        ("name", "Required", "acc"), ("is_ok", "Required", "acc"), ("report", "Has a default", "blue")]),
+    methods("impl Check for Service", [
+        ("name", "Its own code", "green"), ("is_ok", "Is it running?", "green"), ("report", "The default from the trait", "blue")]),
+    methods("impl Check for Disk", [
+        ("name", "Its own code", "green"), ("is_ok", "Is it under 90% full?", "green"), ("report", "Its own code, not the default", "green")]),
+]) + ('</div><div class="s" style="margin-top:12px">Orange has no code yet. Blue is written once, in the trait. '
+      'Green is written for one type.</div>')
+
+
+# Chapter 8: the orphan rule
+def rule_row(label, *boxes):
+    return (f'<div class="row" style="margin-top:10px"><div class="lbl" style="width:110px;flex:none;align-self:center">{label}</div>'
+            + "".join(boxes) + '</div>')
+
+
+D["e60f9d3b-48c7"] = ("<h1>Which traits can you implement for which types?</h1>"
+    '<div class="row"><div style="width:110px;flex:none"></div><div class="lbl" style="flex:1">Your type</div>'
+    '<div class="lbl" style="flex:1">Somebody else\'s type</div></div>'
+    + rule_row("Your trait", box("Allowed", '<span class="mono">impl Check for Disk</span>', "green"),
+               box("Allowed", '<span class="mono">impl LogText for str</span>', "green"))
+    + rule_row("Somebody else's trait", box("Allowed", '<span class="mono">impl Add&lt;usize&gt; for LineIndex</span>', "green"),
+               box("Error E0117", '<span class="mono">impl Display for Vec&lt;String&gt;</span>', "warm"))
+    + '<div class="s" style="margin-top:12px">"Yours" means defined in the crate you\'re writing. The standard library is somebody else\'s.</div>')
