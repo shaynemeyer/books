@@ -1382,3 +1382,17 @@ D["2c8d4fa6-03be"] = ("<h1>A bound is checked on both sides</h1>"
         ("first &gt; second", "Fine: PartialOrd allows it", "green"),
         ('println!("{first}")', "Error E0277: T may not have Display", "warm")])
     + '</div><div class="s" style="margin-top:12px">Neither side looks at the other. The signature is all they share.</div>')
+
+
+# Chapter 8: an associated type is filled in by each implementation
+def format_lane(name, record, cls):
+    return (f'<div style="flex:1">{DOWN}<div class="box {cls} c"><span class="b">impl LineFormat for {name}</span><br>'
+            f'<span class="mono">type Record = {record};</span></div>{DOWN}'
+            f'<div class="box grey c"><span class="mono">parse_all(&amp;{name}, log)</span><br><span class="s">returns</span> '
+            f'<span class="mono">Vec&lt;{record}&gt;</span></div></div>')
+
+
+D["a7036be9-5dc1"] = ("<h1>The trait leaves a blank, and each type fills it in</h1>"
+    '<div class="box acc c"><span class="b">trait LineFormat</span><br><span class="mono">type Record;</span></div>'
+    '<div class="row">' + format_lane("Sizes", "u64", "blue") + format_lane("Levels", "String", "green")
+    + '</div><div class="s" style="margin-top:12px">parse_all is written once, with Vec&lt;F::Record&gt; as its result. Choosing the format also chooses the record.</div>')

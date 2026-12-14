@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 7 and sections 8.1 to 8.3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 7 and sections 8.1 to 8.4 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -82,8 +82,9 @@ Not created yet: the published page and `fuzz/`.
 - Chapter 7 is fully drafted: sections 7.1 to 7.7, Figures 7.1 to 7.9, Tables 7.1 to 7.10.
 - Chapter 8's opening and section 8.1 drafted: Figures 8.1 (`91b5e0c7-2d4f`, the concept map) and 8.2 (`d3a8f61e-70b4`), Tables 8.1 and 8.2, references 201 to 205, 2 glossary entries (Monomorphization was extended). It uses a throwaway `generic-tools` project, so `textkit` is unchanged. The examples are in `ch08/generics.rs`, tested in dev and release builds on macOS and in CI (commit `cb00cc0`). The error messages, the sizes and the `nm` output were captured on macOS on December 14, 2026. The text says that `nm` works on Linux too, which wasn't tried. It promises trait bounds in 8.3 (which can make `larger` compile), a single copy for many types in 8.5, and `Result` in Chapter 10.
 - Section 8.2 drafted: Figures 8.3 (`5b7e2c94-a1f0`) and 8.4 (`e60f9d3b-48c7`), Tables 8.3 and 8.4, references 206 to 210, 4 glossary entries. It uses a throwaway `health-checks` project. The examples are in `ch08/checks.rs`, tested in dev and release builds on macOS and in CI (commit `90fe51c`). The error messages were captured on macOS on December 14, 2026. It keeps three earlier promises: `Add` for `LineIndex` (5.1), a trait that adds a method to `str` (5.2), and why a trait must be in scope (3.4). It promises `type Output` in 8.4. The trait `Check` can be used again for bounds in 8.3 and trait objects in 8.5.
-- Section 8.3 drafted: Figure 8.5 (`2c8d4fa6-03be`), Tables 8.5 and 8.6, references 211 to 213, 4 glossary entries. It continues the throwaway `health-checks` project from 8.2, and adds `Display` to `Numbered<T>` in `generic-tools` from 8.1. The examples are in `ch08/bounds.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It keeps the promises to make `larger` compile (8.1) and to explain `impl Fn` (4.6). It promises different types in one list in 8.5.
-- Next: section 8.4, associated types and type aliases. It has to explain `type Output` from 8.2. The chapter's project work, in 8.7, is input sources and output formats (text, JSON, CSV) defined by traits. 7.7 ends by promising that.
+- Section 8.3 drafted: Figure 8.5 (`2c8d4fa6-03be`), Tables 8.5 and 8.6, references 211 to 213, 4 glossary entries. It continues the throwaway `health-checks` project from 8.2, and adds `Display` to `Numbered<T>` in `generic-tools` from 8.1. The examples are in `ch08/bounds.rs`, tested in dev and release builds on macOS and in CI (commit `fd9c764`). The error messages were captured on macOS on December 14, 2026. It keeps the promises to make `larger` compile (8.1) and to explain `impl Fn` (4.6). It promises different types in one list in 8.5.
+- Section 8.4 drafted: Figure 8.6 (`a7036be9-5dc1`), Tables 8.7 and 8.8, references 214 and 215, 2 glossary entries. It uses a throwaway `log-formats` project. The examples are in `ch08/associated.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It keeps the promise to explain `type Output` (8.2), and promises that Chapter 9 builds on `Iterator`.
+- Next: section 8.5, trait objects and dynamic dispatch. It has to show different types in one list (promised in 8.3) and a single copy of the code for many types (promised in 8.1). The trait `Check` from 8.2 can be used again. The chapter's project work, in 8.7, is input sources and output formats (text, JSON, CSV) defined by traits. 7.7 ends by promising that.
 
 ## Chapter 1 notes
 
@@ -96,7 +97,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 214. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 216. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
