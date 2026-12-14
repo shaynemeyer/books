@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction and Chapters 1 to 4 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 4 and section 5.1 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -55,7 +55,8 @@ Not created yet: the published page and `fuzz/`.
 - Section 4.6 drafted: Figure 4.8 (`e04b9d73-c81a`), Table 4.8, references 131 to 134, 3 glossary entries. It uses a throwaway `line-filter` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS and in CI (commit `4e3e516`). It promises how closures capture in Chapter 6, `impl Fn` in Chapter 8 and iterators in Chapter 9.
 - Section 4.7, the summary, drafted: Figure 4.9 (`72d1fe4a-95b3`), reference 135, 1 glossary entry. `textkit stats [FILE]` counts lines and bytes, from a file or standard input. `--version` prints the version, and anything else prints usage on standard error with exit code 2. The source files and `tests/cli.rs` match the text, so keep them in step. Missing files and invalid UTF-8 still panic, until Chapter 10. Tested on macOS and in CI (commit `4e3e516`).
 - Chapter 4 is fully drafted: sections 4.1 to 4.7, Figures 4.1 to 4.9, Tables 4.1 to 4.8.
-- Next: Chapter 5, starting with its opening and concept map. Its project work is a `Command` enum for `run` to match on, and the result types.
+- Chapter 5's opening and section 5.1 drafted: Figures 5.1 (`0d6b82f5-91ae`, the concept map) and 5.2 (`b3e7195c-08fd`), Table 5.1, references 136 to 140, 4 glossary entries. It uses a throwaway `line-rules` project, so `textkit` is unchanged. The examples are in `ch05.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages and the 24-byte size of `Rules` were captured on macOS on December 14, 2026. It promises handwritten default values in 5.2, moves and lifetimes in Chapter 6, operators for newtypes in Chapter 8 and layout in Chapter 12.
+- Next: section 5.2, methods and associated functions. `keeps(&rules, line)` from 5.1 is ready to become a method. The chapter's project work is a `Command` enum for `run` to match on, and the result types.
 
 ## Chapter 1 notes
 
@@ -68,7 +69,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 136. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 141. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

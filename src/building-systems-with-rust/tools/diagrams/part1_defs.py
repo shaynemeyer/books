@@ -709,3 +709,37 @@ D["72d1fe4a-95b3"] = ("<h1>Project A after Chapter 4: textkit counts lines and b
     + later("Command enum", "Chapter 5") + later("Words, search", "Chapter 7") + later("freq", "Chapter 9")
     + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 5: concept map
+D["0d6b82f5-91ae"] = "<h1>Chapter 5 at a glance: types that describe your problem</h1>" + DOWN.join([
+    band("Values that belong together (5.1 and 5.2)",
+         box("Structs", "Every field at once, each with a name", "blue"),
+         box("Methods", "Functions attached to a type, written in an <b>impl</b> block", "blue")),
+    band("One choice out of several (5.3 and 5.4)",
+         box("Enums", "Exactly one variant, which can carry data of its own", "acc"),
+         box("Option", "The standard library's enum for a value that may be missing", "acc")),
+    band("Get the data back out (5.5)",
+         box("Patterns", "Find out which variant you have, name its parts, and cover every case", "warm")),
+    band("Design with them (5.6)",
+         box("State as an enum", "Each state holds only what makes sense in it, so impossible combinations can't be written", "warm")),
+    band("Put it together (5.7)",
+         box("textkit gets a Command type", "<b>run</b> matches on real choices instead of pieces of text", "green")),
+])
+
+
+# Chapter 5: struct update syntax
+def field_row(name, old, new, source, cls):
+    return (f'<div class="row" style="align-items:center"><div class="box grey" style="width:214px;flex:none"><span class="mono">{name}: {old}</span></div>'
+            f'<div class="c" style="flex:1"><span class="s">{source}</span></div>'
+            f'<div class="box {cls}" style="width:214px;flex:none"><span class="mono">{name}: <b>{new}</b></span></div></div>')
+
+
+D["b3e7195c-08fd"] = ("<h1>Where each field of wide comes from</h1>"
+    '<div class="box blue">' + code("let wide = Rules { <b>max_length: 200</b>, ..normal };") + "</div>" + DOWN
+    + '<div class="row" style="margin-bottom:5px"><div class="lbl" style="width:214px;flex:none">normal</div><div style="flex:1"></div>'
+    '<div class="lbl" style="width:214px;flex:none">wide</div></div><div class="col">'
+    + field_row("min_length", "1", "1", "copied from normal →", "grey")
+    + field_row("max_length", "80", "200", "80 isn't used. You gave 200", "acc")
+    + field_row("skip_comments", "true", "true", "copied from normal →", "grey")
+    + '</div><div class="s" style="margin-top:12px">Orange marks the field you set. normal is unchanged, and the two values are separate from here on.</div>')
