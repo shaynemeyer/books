@@ -525,3 +525,88 @@ D["96e3b1af-08d7"] = ("<h1>Project A after Chapter 3: the library is divided int
     + later("Arguments", "cli, Chapter 4") + later("Counting", "stats, Chapters 4 to 7") + later("search", "Chapter 7")
     + later("freq", "Chapter 9") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 4: concept map
+D["4a91c7e2-b6d3"] = "<h1>Chapter 4 at a glance: from single values to a working command</h1>" + DOWN.join([
+    band("Describe the data (4.1 to 4.3)",
+         box("Primitive types", "Numbers, <b>bool</b> and <b>char</b>, each with a known size", "blue"),
+         box("Type inference", "The compiler works out most types, and you fill in the rest", "blue"),
+         box("Tuples and arrays", "Several values held together as one", "blue")),
+    band("Name a piece of work (4.4)",
+         box("Functions", "Typed values go in, and a typed value comes out", "acc")),
+    band("Decide what runs (4.5)",
+         box("if and match", "Choose between paths", "acc"),
+         box("Loops", "Repeat a step", "acc")),
+    band("Pass work around (4.6)",
+         box("Closures", "Small functions written where they are used, often handed to another function", "warm")),
+    band("Put it together (4.7)",
+         box("textkit reads its arguments and counts", "The first version of <b>textkit stats</b> reports lines and bytes", "green")),
+])
+
+
+# Chapter 4: integer overflow
+def outcome(method, result, meaning, cls):
+    return (f'<div class="box {cls}" style="flex:1"><span class="mono"><b>{method}</b></span>'
+            f'<div class="b" style="font-size:17px;margin:7px 0 4px">{result}</div><span class="s">{meaning}</span></div>')
+
+
+D["1b8f53d0-2ae9"] = ("""<h1>250 + 10 doesn't fit in a u8</h1>
+<svg viewBox="0 0 628 112" width="628" height="112">
+<defs><marker id="over" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--svg-acc)"/></marker></defs>
+<rect x="20" y="52" width="450" height="26" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>
+<rect x="470" y="52" width="138" height="26" rx="5" fill="none" stroke="var(--svg-stroke)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="245" y="69" text-anchor="middle" font-size="12" fill="var(--svg-ink)">Values a u8 can hold</text>
+<text x="539" y="69" text-anchor="middle" font-size="12" fill="var(--svg-muted)">Out of range</text>
+<path d="M430 48 C450 14 540 14 560 46" fill="none" stroke="var(--svg-acc)" stroke-width="2" marker-end="url(#over)"/>
+<text x="495" y="14" text-anchor="middle" font-size="12" font-weight="650" fill="var(--svg-acc)">+ 10</text>
+"""
+    + "".join(f'<text x="{x}" y="98" text-anchor="middle" font-size="12" fill="var(--svg-ink)">{n}</text>'
+              for x, n in [(24, 0), (430, 250), (466, 255), (560, 260)])
+    + '</svg><div class="lbl" style="margin:12px 0 5px">Say what should happen, and you get the same result in every build</div><div class="row">'
+    + outcome("checked_add", "None", "There is no answer, and your code decides what to do", "green")
+    + outcome("strict_add", "Panic", "The program stops here", "acc")
+    + outcome("saturating_add", "255", "Stay at the largest value", "warm")
+    + outcome("wrapping_add", "4", "Start again from 0", "warm")
+    + '</div><div class="lbl" style="margin:16px 0 5px">Use a plain +, and it depends on the profile</div><div class="row">'
+    + box("dev", "Panics, like strict_add", "grey") + box("release", "Wraps, like wrapping_add", "grey") + "</div>"
+    '<div class="s" style="margin-top:10px">The number line isn\'t to scale. The profiles are shown with their default settings.</div>')
+
+
+# Chapter 4: type inference
+def infer(n, title, line, knows, cls):
+    return (f'<div class="box {cls}" style="display:flex;gap:12px;align-items:flex-start"><div class="step-badge">{n}</div>'
+            f'<div style="flex:1"><span class="b">{title}</span>{code(line)}</div>'
+            f'<div style="width:196px;flex:none"><span class="s">What is known about limit</span><br>{knows}</div></div>')
+
+
+D["6c0e94ab-35f7"] = ("<h1>How the compiler finds the type of limit</h1>"
+    + infer(1, "The variable is created", 'let limit = "80".parse().unwrap();', "Some type that text can be parsed into", "grey")
+    + DOWN + infer(2, "Later, it is passed to a function", "is_too_long(line, limit)", "The same type as the second parameter", "blue")
+    + DOWN + infer(3, "The function's signature gives the type", "fn is_too_long(line: &amp;str, limit: <b>usize</b>) -> bool", "<b>usize</b>", "acc")
+    + DOWN + box("The answer applies from the start", "limit is a usize on every line. This is settled during the build, so when the program runs, <b>parse</b> reads the text as a usize", "green"))
+
+
+# Chapter 4: array indexing
+def cell(i, value):
+    x = 14 + 118 * i
+    return (f'<text x="{x + 59}" y="14" text-anchor="middle" font-size="12" fill="var(--svg-muted)">index {i}</text>'
+            f'<rect x="{x}" y="24" width="118" height="44" fill="var(--{"acc" if i == 2 else "blue"}-bg)" stroke="var(--{"acc" if i == 2 else "blue"}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + 59}" y="51" text-anchor="middle" font-size="15" font-weight="650" fill="var(--svg-ink)">{value}</text>'
+            f'<text x="{x}" y="86" text-anchor="middle" font-size="12" fill="var(--svg-ink)">{4 * i}</text>')
+
+
+D["d27b4e08-91cf"] = ("""<h1>Finding an element of a [u32; 4]</h1>
+<svg viewBox="0 0 628 110" width="628" height="110">
+""" + "".join(cell(i, v) for i, v in enumerate([70, 80, 90, 100])) + """
+<rect x="486" y="24" width="118" height="44" fill="none" stroke="var(--svg-stroke)" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="545" y="51" text-anchor="middle" font-size="12" fill="var(--svg-muted)">Something else</text>
+<text x="486" y="86" text-anchor="middle" font-size="12" fill="var(--svg-ink)">16</text>
+<text x="250" y="106" text-anchor="middle" font-size="12" fill="var(--svg-muted)">Bytes from the start of the array. Each u32 takes 4</text>
+</svg>"""
+    '<div class="row" style="margin-top:14px"><div class="col" style="flex:1;gap:5px">'
+    + box("values[2]", "Is 2 less than the length, 4? Yes", "acc") + '<div class="c arrow">↓</div>'
+    + box("Read the element", "It starts 2 × 4 = 8 bytes in. The value is 90", "green")
+    + '</div><div class="col" style="flex:1;gap:5px">'
+    + box("values[4]", "Is 4 less than the length, 4? No", "acc") + '<div class="c arrow">↓</div>'
+    + box("Panic", "Nothing outside the array is read", "warm") + "</div></div>")

@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction and Chapters 1 to 3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 3, and Chapter 4's opening and sections 4.1 to 4.3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -46,7 +46,10 @@ Not created yet: the published page and `fuzz/`.
 - Section 3.6 drafted: Figure 3.7 (`c5d20e8b-47fa`), Table 3.7, references 95 to 97, 1 glossary entry. `ch03/platform.rs` has one file per platform. CI passed on macOS, Linux, Windows and Rust 1.100 (commit `abdcc03`), so both sides are tested. The misspelled-condition warning and the missing `windows.rs` case were captured on macOS on December 14, 2026.
 - Section 3.7, the summary, drafted: Figure 3.8 (`96e3b1af-08d7`), no new references. `textkit` now has private modules `cli`, `config` and `stats`, and `lib.rs` re-exports `version`, `Config` and `Counts`. The source files match the text, so keep them in step. `Config` and `Counts` aren't used by the program yet.
 - Chapter 3 is fully drafted: sections 3.1 to 3.7, Figures 3.1 to 3.8, Tables 3.1 to 3.7.
-- Next: Chapter 4, starting with its opening and concept map. Its project work is argument parsing (in `cli`, filling in `Config`) and a first `stats` that counts lines and bytes (filling in `Counts`).
+- Chapter 4's opening and section 4.1 drafted: Figures 4.1 (`4a91c7e2-b6d3`, the concept map) and 4.2 (`1b8f53d0-2ae9`), Tables 4.1 and 4.2, references 98 to 109, 2 glossary entries. It uses a throwaway `last-line` project, so `textkit` is unchanged. The examples are tested in `ch04.rs`, in dev and release builds, on macOS only so far; not yet run in CI. It promises `Option` in Chapter 5, character counts in Chapter 7 and handling `try_from` errors in Chapter 10.
+- Section 4.2 drafted: Figure 4.3 (`6c0e94ab-35f7`), Table 4.3, references 110 to 115, 2 glossary entries. It uses a throwaway `line-limit` project. The examples are in `ch04.rs`, tested in dev and release builds on macOS only so far; the exact error messages were captured on macOS on December 14, 2026. It promises `()` in 4.3 and `mut` and loops in 4.5.
+- Section 4.3 drafted: Figure 4.4 (`d27b4e08-91cf`), Table 4.4, references 116 to 119, 4 glossary entries. It uses a throwaway `byte-counts` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS only so far. The stack overflow from a 100 MB array was checked by hand on macOS on December 14, 2026, and has no test. It promises the usual cause of a stray `()` in 4.4, and the stack, heap and layout in Chapter 12.
+- Next: section 4.4, functions, parameters and return values. It should explain the stray semicolon that makes a function return `()`. The chapter's project work, in 4.7, is argument parsing (in `cli`, filling in `Config`) and a first `stats` that counts lines and bytes (filling in `Counts`).
 
 ## Chapter 1 notes
 
@@ -59,7 +62,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 98. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 120. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
