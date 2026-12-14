@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 5 and section 6.1 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 5 and sections 6.1 and 6.2 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -64,7 +64,8 @@ Not created yet: the published page and `fuzz/`.
 - Section 5.7, the summary, drafted: Figure 5.8 (`4be17a9d-02fc`), reference 154, 1 glossary entry. `textkit` gains `command.rs` (`Command`, with `from_args`) and `report.rs` (`Report`, with `to_text`), and `run` takes a `&Command` and returns a `Report`. What the program does is unchanged, and so is `tests/cli.rs`. The source files match the text, so keep them in step. `Command` has only `Stats` and `Version`; `Search` and `Freq` come with their chapters. The two errors shown for a new variant and a new field were captured on macOS on December 14, 2026. Tested on macOS and in CI (commit `570ea55`).
 - Chapter 5 is fully drafted: sections 5.1 to 5.7, Figures 5.1 to 5.8, Tables 5.1 to 5.7.
 - Chapter 6 opening and section 6.1 drafted: Figures 6.1 (`c8027be4-69d1`) and 6.2 (`27d5e9b0-a46c`), Table 6.1, references 155 to 158, 6 glossary entries. It uses a throwaway `ownership-rules` project. The examples are in `ch06/rules.rs`, tested in dev and release builds on macOS, not yet in CI. Stack and heap are introduced briefly here, with the details left to Chapter 12, and `Drop` to Chapter 15.
-- Next: section 6.2, move semantics, including `Copy` and `Clone`. The chapter's project work, in 6.8, is to pass data through `textkit` by reference, and to explain the ownership decisions.
+- Section 6.2 drafted: Figure 6.3 (`e1b40d93-58f7`), Table 6.2, references 159 to 163, 4 glossary entries. It uses a throwaway `moving-values` project. The examples are in `ch06/moves.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It promises lending a value in 6.3, and what happens to `&mut` references in 6.4.
+- Next: section 6.3, borrowing and references. The chapter's project work, in 6.8, is to pass data through `textkit` by reference, and to explain the ownership decisions.
 
 ## Chapter 1 notes
 
@@ -77,7 +78,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 159. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 164. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

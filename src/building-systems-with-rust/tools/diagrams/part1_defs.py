@@ -905,3 +905,42 @@ D["27d5e9b0-a46c"] = """<h1>One String, in two places</h1>
 <text x="300" y="84" font-size="12" fill="var(--svg-muted)">11 bytes in use, and room for 3 more (dashed)</text>
 <text x="2" y="172" font-size="12" fill="var(--svg-muted)">The part on the stack always has the same size. The part on the heap can grow.</text>
 <text x="2" y="192" font-size="12" fill="var(--svg-muted)">When name goes out of scope, both are given back.</text></svg>"""
+
+
+# Chapter 6: the same String after a move and after a clone
+def variable(y, name, gone=False):
+    color, dash = ("grey", ' stroke-dasharray="4 3"') if gone else ("blue", "")
+    ink = "var(--svg-muted)" if gone else "var(--svg-ink)"
+    note = "can't be used" if gone else "address, 7, 7"
+    return (f'<rect x="2" y="{y}" width="226" height="38" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
+            f'<text x="14" y="{y + 24}" font-size="13.5" font-weight="650" fill="{ink}">{name}</text>'
+            f'<text x="204" y="{y + 24}" text-anchor="end" font-size="12.5" fill="{ink}">{note}</text>')
+
+
+def owns(y1, y2):
+    return (f'<circle cx="216" cy="{y1 + 19}" r="4" fill="var(--arrow)"/>'
+            f'<path d="M216 {y1 + 19} L358 {y2 + 19}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own2)"/>')
+
+
+def line_of(x, y, text, size=12, color="muted", weight=400, font="inherit"):
+    return f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" style="font-family:{font}" fill="var(--svg-{color})">{text}</text>'
+
+
+CODE = "ui-monospace, Menlo, monospace"
+D["e1b40d93-58f7"] = """<h1>A move hands over the text, and a clone makes another</h1>
+<svg viewBox="0 0 628 336" width="628" height="336">
+<defs><marker id="own2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--arrow)"/></marker></defs>
+""" + "".join([
+    line_of(2, 14, "let saved = name;", 13.5, "ink", 650, CODE),
+    line_of(360, 14, "Heap", 13, "muted", 650),
+    variable(28, "name", gone=True), variable(74, "saved"),
+    cells(360, 74, list("app.log"), "acc", 30), owns(74, 74),
+    line_of(2, 136, "One text, with one owner. It's given back once, when saved goes out of scope."),
+    '<path d="M0 162 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 194, "let saved = name.clone();", 13.5, "ink", 650, CODE),
+    line_of(360, 194, "Heap", 13, "muted", 650),
+    variable(208, "name"), variable(254, "saved"),
+    cells(360, 208, list("app.log"), "acc", 30), owns(208, 208),
+    cells(360, 254, list("app.log"), "acc", 30), owns(254, 254),
+    line_of(2, 316, "Two texts, each with its own owner. Each is given back when its owner goes out of scope."),
+]) + "</svg>"
