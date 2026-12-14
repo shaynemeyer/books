@@ -819,3 +819,26 @@ D["a8d25f90-e1b7"] = ("<h1>Matching a request for /old that returned 404</h1>"
     + lined_up('path: "/old"', "path", "Name", "Anything fits. Call it path", "warm")
     + lined_up("status: 404", "status: 404", "Test", "Is the status 404? Yes", "blue")
     + "</div>" + DOWN + box("Every test passed, so this arm runs", 'It can use path, and gives <b>"/old not found"</b>', "green"))
+
+
+# Chapter 5: a state machine
+def state(x, y, name, data, color):
+    return (f'<rect x="{x}" y="{y}" width="168" height="62" rx="9" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + 84}" y="{y + 26}" text-anchor="middle" font-size="14" font-weight="650" fill="var(--svg-ink)">{name}</text>'
+            f'<text x="{x + 84}" y="{y + 46}" text-anchor="middle" font-size="12" fill="var(--svg-muted)">{data}</text>')
+
+
+D["93f6d0c2-4ae8"] = """<h1>The states of a download</h1>
+<svg viewBox="0 0 628 262" width="628" height="262">
+<defs><marker id="st" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--arrow)"/></marker></defs>
+""" + state(2, 56, "Waiting", "no data", "grey") + state(230, 56, "Running", "received, total", "blue") + state(458, 56, "Done", "size", "green") + state(230, 172, "Failed", "reason", "warm") + "".join(
+    f'<path d="{p}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#st)"/>'
+    for p in ["M170 87 H228", "M398 87 H456", "M290 56 C290 22 338 22 338 54", "M314 118 V170", "M86 118 V203 H228"]
+) + "".join(
+    f'<text x="{x}" y="{y}" text-anchor="{a}" font-size="12" font-weight="{w}" fill="var(--svg-{c})">{label}</text>'
+    for x, y, a, w, c, label in [
+        (199, 78, "middle", 650, "acc", "start"),
+        (427, 78, "middle", 650, "acc", "receive"), (427, 106, "middle", 400, "muted", "the last"), (427, 121, "middle", 400, "muted", "bytes"),
+        (314, 20, "middle", 650, "acc", "receive"), (352, 34, "start", 400, "muted", "more to come"),
+        (322, 149, "start", 650, "acc", "fail"), (94, 160, "start", 650, "acc", "fail")]
+) + '<text x="0" y="256" font-size="11.5" fill="var(--svg-muted)">No arrows leave Done or Failed, so a download that reaches one of them stays there.</text></svg>'
