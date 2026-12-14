@@ -804,3 +804,18 @@ D["1c94e8a7-5db0"] = ("<h1>Where each call to first_message ends</h1>"
     + try_row("The log has only <b>INFO started</b>", "None", None, "None")
     + try_row("The log has only the word <b>ERROR</b>, with nothing after it", "Some(line)", "None", "None")
     + '</div><div class="s" style="margin-top:12px">Gold marks a None. The first one ends the function, and becomes its result.</div>')
+
+
+# Chapter 5: a value lined up with a pattern
+def lined_up(value, pattern, title, body, cls):
+    return (f'<div class="col" style="flex:1;gap:5px"><div class="box grey c"><span class="mono">{value}</span></div>'
+            f'<div class="box {cls} c"><span class="mono"><b>{pattern}</b></span></div>'
+            f'<div class="c arrow">↓</div><div class="box {cls}" style="flex:1"><span class="b">{title}</span><br><span class="s">{body}</span></div></div>')
+
+
+D["a8d25f90-e1b7"] = ("<h1>Matching a request for /old that returned 404</h1>"
+    '<div class="lbl" style="margin-bottom:5px">The value, with the pattern below it</div><div class="row">'
+    + lined_up("Event::Request", "Event::Request", "Test", "Is it this variant? Yes", "blue")
+    + lined_up('path: "/old"', "path", "Name", "Anything fits. Call it path", "warm")
+    + lined_up("status: 404", "status: 404", "Test", "Is the status 404? Yes", "blue")
+    + "</div>" + DOWN + box("Every test passed, so this arm runs", 'It can use path, and gives <b>"/old not found"</b>', "green"))

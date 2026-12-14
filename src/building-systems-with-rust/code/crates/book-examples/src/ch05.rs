@@ -53,6 +53,7 @@
 pub mod absence;
 pub mod events;
 pub mod methods;
+pub mod patterns;
 
 /// Which lines of a log to keep.
 #[derive(Debug, Default, PartialEq)]
