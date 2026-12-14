@@ -1134,3 +1134,33 @@ D["3fa6d18c-72e0"] = """<h1>Three variables, and two copies of the text</h1>
     line_of(2, 268, "A &amp;str is an address and a length, wherever the text is. A String also has a capacity."),
     line_of(2, 288, "borrowed leads straight to the text, not to the variable owned."),
 ]) + "</svg>"
+
+
+# Chapter 7: the characters and bytes of a word
+def byte_map(chars, unit=84, left=100):
+    parts, at = [], 0
+    for char in chars:
+        data = char.encode()
+        color, x = "acc" if len(data) > 1 else "blue", left + at * unit
+        parts.append(f'<rect x="{x}" y="4" width="{unit * len(data)}" height="38" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+                     + line_of(x + unit * len(data) / 2, 29, char, 16, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '))
+        parts.append(cells(x, 54, [str(b) for b in data], color, unit))
+        for i in range(len(data)):
+            parts.append(boundary(x + i * unit, at + i, i == 0))
+        at += len(data)
+    return "".join(parts) + boundary(left + at * unit, at, True)
+
+
+def boundary(x, position, good):
+    color, dash = ("arrow", "") if good else ("svg-red", ' stroke-dasharray="4 3"')
+    return (f'<path d="M{x} 98 V116" stroke="var(--{color})" stroke-width="1.5"{dash}/>'
+            f'<text x="{x}" y="132" text-anchor="middle" font-size="13" font-weight="650" fill="var(--{color})">{position}</text>')
+
+
+D["a5c83e19-0d74"] = """<h1>Five characters, six bytes</h1>
+<svg viewBox="0 0 628 196" width="628" height="196">""" + "".join([
+    line_of(2, 28, "Characters", 13, "muted", 650), line_of(2, 78, "Bytes", 13, "muted", 650),
+    line_of(2, 132, "Positions", 13, "muted", 650), byte_map("naïve"),
+    line_of(2, 168, "A text can be cut at 0, 1, 2, 4, 5 and 6. Those are the character boundaries."),
+    line_of(2, 188, "Position 3 (dashed) is inside ï, so cutting there is an error."),
+]) + "</svg>"
