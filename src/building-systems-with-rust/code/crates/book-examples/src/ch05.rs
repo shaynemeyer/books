@@ -50,6 +50,8 @@
 //! println!("{normal:?}");
 //! ```
 
+pub mod methods;
+
 /// Which lines of a log to keep.
 #[derive(Debug, Default, PartialEq)]
 pub struct Rules {

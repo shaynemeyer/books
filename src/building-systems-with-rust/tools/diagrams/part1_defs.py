@@ -743,3 +743,18 @@ D["b3e7195c-08fd"] = ("<h1>Where each field of wide comes from</h1>"
     + field_row("max_length", "80", "200", "80 isn't used. You gave 200", "acc")
     + field_row("skip_comments", "true", "true", "copied from normal →", "grey")
     + '</div><div class="s" style="margin-top:12px">Orange marks the field you set. normal is unchanged, and the two values are separate from here on.</div>')
+
+
+# Chapter 5: the three forms of self
+def self_form(form, call, passes, can, after, cls):
+    return (f'<div style="flex:1"><div class="box {cls}"><span class="mono" style="font-size:14px"><b>{form}</b></span>{code(call)}</div>'
+            + DOWN + box("The method gets", passes, "grey") + DOWN + box("It can", can, "grey")
+            + DOWN + box("Afterward", after, cls) + "</div>")
+
+
+D["e5a90c34-7d2f"] = ("<h1>What each form of self means</h1>"
+    '<div class="row">'
+    + self_form("&amp;self", "rules.keeps(line)", "A loan of rules, to look at", "Read the fields", "You still have rules, unchanged", "blue")
+    + self_form("&amp;mut self", "rules.make_room_for(line)", "A loan of rules, to work on", "Read and change the fields", "You still have rules, perhaps changed", "warm")
+    + self_form("self", "rules.without_comments()", "The rules value itself", "Do anything, even take it apart", "rules is gone. Keep what the method returns", "acc")
+    + "</div>")
