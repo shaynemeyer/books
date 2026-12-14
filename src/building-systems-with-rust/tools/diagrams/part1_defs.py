@@ -177,3 +177,131 @@ D["a8e351fc-0d64"] = "<h1>Is Rust the right choice? Four questions</h1>" + NO.jo
     question("Would a garbage collector be a problem?", "Tight memory, strict latency, or embedding in other programs", "Rust is a strong fit", "green"),
     question("Is a crash or a security hole expensive?", "Untrusted input, shared data, long-running services", "Rust is a good fit", "green"),
 ]) + NO + box("Use what your team knows best", "Rust would work, but it may not repay the time spent learning it", "grey")
+
+
+# Chapter 2: concept map
+D["b94d20e7-61cf"] = "<h1>Chapter 2 at a glance: from source code to a tested program</h1>" + DOWN.join([
+    band("Install the tools (2.1)",
+         box("rustup", "Installs Rust, keeps it up to date and adds support for other targets", "blue")),
+    band("Describe the project (2.3)",
+         box("Cargo.toml", "The package's name, edition, minimum Rust version and dependencies", "grey"),
+         box("src/ and tests/", "Library, program and test code, each in the place Cargo looks for it", "grey")),
+    band("Cargo plans the build (2.4, 2.5)",
+         box("Dependencies", "Picks a version of each one and records it in Cargo.lock", "acc"),
+         box("Features and profiles", "Choose which code is included and how it is optimized", "acc"),
+         box("Build scripts", "Run before the package that needs them is compiled", "acc")),
+    band("rustc compiles each crate (2.2)",
+         box("Check, then generate code", "Types and borrows are checked first, then LLVM turns the result into machine code", "acc")),
+    band("What you get (2.6, 2.7)",
+         box("A native program", "Runs on your machine:<br>cargo build", "green"),
+         box("A cross-compiled one", "Runs on another target:<br>cargo build --target …", "green"),
+         box("Test results", "Unit, integration and doc tests:<br>cargo test", "green")),
+])
+
+
+# Chapter 2: how rustup picks a toolchain
+def rule(n, title, example):
+    return (f'<div style="display:flex;gap:10px;align-items:center;padding:4px 0"><div class="step-badge">{n}</div>'
+            f'<div style="flex:1"><span class="b">{title}</span></div><div class="mono">{example}</div></div>')
+
+
+D["3e71a0d9-c45b"] = "<h1>How rustup picks a toolchain</h1>" + DOWN.join([
+    band("You run a command",
+         box("cargo test", "The shell finds <b>cargo</b> in ~/.cargo/bin. It is a proxy, not the real Cargo", "blue")),
+    '<div class="lbl" style="margin-bottom:5px">The proxy uses the first of these that is set</div><div class="box acc">' + "".join([
+        rule(1, "A toolchain named on the command line", "cargo +1.100.0 test"),
+        rule(2, "An environment variable", "RUSTUP_TOOLCHAIN"),
+        rule(3, "An override for this directory", "rustup override set"),
+        rule(4, "A file in the project", "rust-toolchain.toml"),
+        rule(5, "Your default", "rustup default"),
+    ]) + '<div class="s" style="margin-top:4px">Rules 3 and 4 also search parent directories. The closest match wins.</div></div>',
+    band("The real tool runs, from one of the installed toolchains",
+         box("stable", "cargo, rustc, rust-std, clippy, rustfmt …", "green"),
+         box("1.100.0", "A fixed version, with its own copy of each tool", "grey"),
+         box("nightly", "Experimental features, with its own copy of each tool", "grey")),
+])
+
+
+# Chapter 2: the rustc pipeline
+def stage(name, form, work, cls):
+    return (f'<div class="box {cls}" style="display:flex;gap:14px;align-items:center">'
+            f'<div style="width:172px;flex:none"><span class="b">{name}</span><br><span class="s">{form}</span></div>'
+            f'<div style="font-size:12.5px">{work}</div></div>')
+
+
+D["7c4d15be-82fa"] = "<h1>What rustc does to one crate</h1>" + DOWN.join([
+    stage("Source code", "Text in .rs files", "Split into tokens and parsed. Macros are expanded and names are resolved", "blue"),
+    stage("HIR", "Simplified Rust", "<b>Type checking.</b> Types are inferred, and each trait use is matched to an impl", "acc"),
+    stage("MIR", "Simple steps and jumps", "<b>Borrow checking,</b> then the first optimizations", "acc"),
+]) + """<div style="display:flex;align-items:center;gap:10px;margin:12px 0">
+<div style="flex:1;border-top:2px dashed var(--acc-border)"></div>
+<div class="lbl">cargo check stops about here. cargo build carries on</div>
+<div style="flex:1;border-top:2px dashed var(--acc-border)"></div></div>""" + DOWN.join([
+    stage("LLVM IR", "Typed, low-level code", "<b>LLVM optimizes it.</b> Generic code has been copied out for each type it's used with", "warm"),
+    stage("Object files", "Machine code", "<b>For a program, the linker joins them</b> with the other crates it uses. A library is packed into an archive", "warm"),
+    stage("Program or library", "Ready to use", "One crate in, one program or library out", "green"),
+])
+
+
+# Chapter 2: workspace, package and crates
+def nest(label, note, body, cls):
+    return (f'<div class="box {cls}" style="flex:1;padding:11px 13px 13px"><span class="b">{label}</span> '
+            f'<span class="s">{note}</span><div style="margin-top:9px">{body}</div></div>')
+
+
+D["9b2e60fa-17dc"] = "<h1>How the book's workspace fits together</h1>" + nest(
+    "Workspace", "Cargo.toml lists the members and shared settings",
+    '<div class="col">' + nest(
+        "Package: project-a-textkit", "in crates/project-a-textkit, with its own Cargo.toml",
+        '<div class="row">'
+        + box("Library crate", '<span class="mono">src/lib.rs</span><br>Named textkit. All the real work goes here', "acc")
+        + box("Binary crate", '<span class="mono">src/main.rs</span><br>Also named textkit. The command you run', "acc")
+        + box("Test crate", '<span class="mono">tests/cli.rs</span><br>Added in 2.7. Runs the command', "green")
+        + "</div>", "blue")
+    + '<div class="row">'
+    + box("Package: book-examples", "Short examples from the text, as one library crate", "blue")
+    + box("Later projects", "One package each, added when the project starts", "blue")
+    + "</div>"
+    + '<div class="row">'
+    + box("Cargo.lock", "One for the whole workspace. Commit it", "warm")
+    + box("target/", "One shared build folder. Don't commit it", "warm")
+    + "</div></div>", "grey")
+
+
+# Chapter 2: from a requirement to a locked version
+D["d85f3c21-6e0b"] = "<h1>How Cargo chooses a version</h1>" + DOWN.join([
+    band("You write a range in Cargo.toml",
+         box('<span class="mono">regex = "1.10"</span>', "Any 1.x version from 1.10.0 up, but never 2.0.0", "blue")),
+    band("Cargo looks in Cargo.lock first",
+         box("It has a version in range", "Use that one, even if a newer version exists. <b>Nothing changes</b>", "green"),
+         box("It has none, or it no longer fits", "Pick a version, following the rules below", "acc")),
+    band("Picking a version",
+         box("1. In range", "It meets every package's requirements", "acc"),
+         box("2. Supports your Rust", "Versions that work with your rust-version are preferred", "acc"),
+         box("3. Newest", "The highest version left", "acc")),
+    band("The choice is written to Cargo.lock",
+         box('<span class="mono">regex 1.13.2</span>', "Exact, for this package and everything it depends on. The next build starts from here", "warm")),
+])
+
+
+# Chapter 2: shared and duplicated dependencies
+def wants(a, b, results, note):
+    return ('<div class="box grey" style="flex:1">' + '<div class="row">' + a + b + "</div>" + DOWN
+            + '<div class="row">' + results + f'</div><div class="s" style="margin-top:8px">{note}</div></div>')
+
+
+def req(name, line):
+    return box(name, f'<span class="mono">{line}</span>', "blue")
+
+
+D["41ac97e5-b2d8"] = ("<h1>When two packages want the same dependency</h1>"
+    '<div class="row"><div class="lbl" style="flex:1">Compatible: they share one version</div>'
+    '<div class="lbl" style="flex:1">Incompatible: each gets its own</div></div>'
+    '<div class="row" style="margin-top:5px">'
+    + wants(req("Package A", 'bitflags = "1.0"'), req("Package B", 'bitflags = "1.1"'),
+            box("bitflags 1.2.1", "One copy, compiled once", "green"),
+            "Values can pass freely between A and B.")
+    + wants(req("Package A", 'rand = "0.7"'), req("Package B", 'rand = "0.6"'),
+            box("rand 0.7.3", "For A", "warm") + box("rand 0.6.5", "For B", "warm"),
+            "Two copies to compile. To the compiler, their types are unrelated.")
+    + "</div>")
