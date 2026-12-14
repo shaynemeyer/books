@@ -20,6 +20,18 @@ pub fn double(n: u32) -> u32 {
     n * 2
 }
 
+/// Names the environment variable that holds the user's home folder.
+#[cfg(unix)]
+pub fn home_variable() -> &'static str {
+    "HOME"
+}
+
+/// Names the environment variable that holds the user's home folder.
+#[cfg(windows)]
+pub fn home_variable() -> &'static str {
+    "USERPROFILE"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,5 +52,10 @@ mod tests {
     #[cfg(not(debug_assertions))]
     fn overflow_wraps_in_a_release_build() {
         assert_eq!(double(u32::MAX), u32::MAX - 1);
+    }
+
+    #[test]
+    fn home_variable_is_set() {
+        assert!(std::env::var_os(home_variable()).is_some());
     }
 }

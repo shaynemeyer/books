@@ -305,3 +305,51 @@ D["41ac97e5-b2d8"] = ("<h1>When two packages want the same dependency</h1>"
             box("rand 0.7.3", "For A", "warm") + box("rand 0.6.5", "For B", "warm"),
             "Two copies to compile. To the compiler, their types are unrelated.")
     + "</div>")
+
+
+# Chapter 2: what changes a build
+D["c20d7a58-93ef"] = "<h1>Three ways to change a build, and when each one acts</h1>" + DOWN.join([
+    band("1. Cargo works out what to build",
+         box("Features", "Decide which optional dependencies are needed, and which parts of the code are included", "blue")),
+    band("2. Before the package is compiled",
+         box("Build script", "<b>build.rs</b> is compiled and run on your machine. It can generate code, build C libraries and send instructions to Cargo", "warm")),
+    band("3. rustc compiles the package, using all of this",
+         box("Your source", "Minus the parts whose features are off", "grey"),
+         box("The script's results", "Generated code, libraries to link and variables", "warm"),
+         box("The profile", "Optimization, overflow checks, debug information", "acc")),
+    band("4. The result",
+         box("target/debug", "From the dev profile", "green"),
+         box("target/release", "From the release profile", "green")),
+])
+
+
+# Chapter 2: cross-compilation
+D["5ea9c3b7-14d0"] = "<h1>What you need to build for another platform</h1>" + DOWN.join([
+    band("On your machine, the host",
+         box("Your source code", "The same for every platform, apart from any parts marked with cfg", "grey")),
+    band("To check it: cargo check --target …",
+         box("rustc", "You already have this. One compiler can generate code for many targets", "blue"),
+         box("The target's standard library", "Add it with <b>rustup target add</b>", "acc")),
+    band("To build it, you also need: cargo build --target …",
+         box("A linker for the target", "The one for your own system often won't do. Set it in .cargo/config.toml", "acc"),
+         box("The target's C libraries", "glibc for a gnu target, and any others your dependencies use. musl targets include their own", "warm")),
+    band("To run it",
+         box("The target itself", "A real machine, a container or an emulator", "green")),
+])
+
+
+# Chapter 2: three kinds of test
+def kind(title, where, sees, question, cls):
+    return (f'<div class="box {cls}" style="flex:1"><span class="b">{title}</span><br>'
+            f'<span class="mono">{where}</span>'
+            f'<div class="s" style="margin-top:8px"><b>Can use</b><br>{sees}</div>'
+            f'<div class="s" style="margin-top:8px"><b>Answers</b><br>{question}</div></div>')
+
+
+D["e6b84f02-7d1c"] = ("<h1>Three kinds of test, from the inside out</h1>"
+    '<div class="lbl" style="margin-bottom:5px">cargo test builds and runs them in this order</div><div class="row">'
+    + kind("1. Unit tests", "src/lib.rs", "Everything in the file, including private functions", "Does this piece of code work?", "blue")
+    + kind("2. Integration tests", "tests/cli.rs", "The library's public functions, and the finished program", "Do the pieces work together, as a user would see them?", "acc")
+    + kind("3. Doc tests", "/// in src/lib.rs", "The library's public functions", "Are the examples in the documentation still right?", "green")
+    + "</div>" + DOWN
+    + box("If anything fails", "Cargo stops after the group that failed, and reports an error. Use --no-fail-fast to run the rest", "warm"))

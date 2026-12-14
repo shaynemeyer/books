@@ -28,11 +28,15 @@ Not created yet: the published page and `fuzz/`.
 - Chapter 2 code: `textkit` prints its name and version, with one unit test, one doc test and one integration test (`tests/cli.rs`) for section 2.7 to use. Passes on macOS; not yet run in CI. Counting lines and bytes waits for Chapter 4.
 - Chapter 2's concept map is Figure 2.1 (`b94d20e7-61cf`). It follows the order of a build, so 2.3 comes before 2.2; the opening explains this.
 - Shayne approved Chapter 1's style for the rest of the book (December 13, 2026).
-- Chapter 2's opening and section 2.1 drafted: Figure 2.2 (`3e71a0d9-c45b`), Table 2.1, references 32 to 41, 4 glossary entries. The commands were run on macOS only; the Linux and Windows setup steps come from the official docs.
+- Chapter 2's opening and section 2.1 drafted: Figure 2.2 (`3e71a0d9-c45b`), Table 2.1, references 32 to 41, 4 glossary entries. The Windows setup steps come from the official docs and are untested. Shayne will test Windows once the book is complete, so keep a list here of what to check: the install steps in 2.1, the walkthroughs in 2.3 to 2.5, building a Linux program with `rust-lld` in 2.6, and adding the three tests in 2.7.
 - Section 2.2 drafted: Figure 2.3 (`7c4d15be-82fa`), references 42 to 48, 5 glossary entries. Its examples are in `book-examples/src/ch02.rs`. The MIR and assembly come from Rust 1.100.0 on Apple silicon, so recheck them if the version changes. It leaves overflow settings, codegen units and incremental builds for 2.5 to explain.
-- Section 2.3 drafted: Figure 2.4 (`9b2e60fa-17dc`), Tables 2.2 and 2.3, references 49 to 56, 3 glossary entries. The reader creates a `systems` workspace and the first `textkit`; every step was run on macOS. With Cargo 1.100, `cargo new crates/x` makes a nested Git repository if `crates/` doesn't exist yet, so the steps create it first. Recheck that if the version changes. The doc test and integration test are left for 2.7.
+- Section 2.3 drafted: Figure 2.4 (`9b2e60fa-17dc`), Tables 2.2 and 2.3, references 49 to 56, 3 glossary entries. The reader creates a `systems` workspace and the first `textkit`; every step was run on macOS and Linux. With Cargo 1.100, `cargo new crates/x` makes a nested Git repository if `crates/` doesn't exist yet, so the steps create it first. Recheck that if the version changes. The doc test and integration test are left for 2.7.
 - Section 2.4 drafted: Figures 2.5 (`d85f3c21-6e0b`) and 2.6 (`41ac97e5-b2d8`), Table 2.4, references 57 to 63, 3 glossary entries. It uses a throwaway `finder` project with `regex`, because `textkit` has no dependencies yet. Crate versions and Cargo output were captured on December 14, 2026, and aren't covered by a test.
-- Next: section 2.5, on features, profiles and build scripts. It must explain the overflow, codegen unit and incremental settings promised in 2.2.
+- Section 2.5 drafted: Figure 2.7 (`c20d7a58-93ef`), Table 2.5, references 64 to 66, 3 glossary entries. It continues the throwaway `finder` project. The program sizes were measured once, on December 14, 2026, with Rust 1.100.0 on Apple silicon. No test covers the `finder` or build script examples.
+- Checked on Linux, December 14, 2026: the install steps in 2.1, the walkthroughs in 2.3 to 2.5 and the workspace tests (dev, and `book-examples` in release) all passed in a clean Ubuntu 24.04 arm64 container under Podman, with Rust 1.100.1. The overflow check setting and the program sizes were only tried on macOS.
+- Section 2.6 drafted: Figure 2.8 (`5ea9c3b7-14d0`), Table 2.6, references 67 to 72, 2 glossary entries, and `home_variable` in `ch02.rs`. On December 14, 2026, `textkit` was cross-compiled on a Mac with `rust-lld` for both musl targets: the Arm build ran in Ubuntu and Alpine containers, and the Intel build ran in Alpine under emulation. Only a Mac was tried as the host.
+- Section 2.7 drafted: Figure 2.9 (`e6b84f02-7d1c`), Table 2.7, references 73 to 77, 3 glossary entries. The reader adds the same three tests that are in the repository, so `lib.rs` and `tests/cli.rs` now match the text. Keep them in step.
+- Next: Chapter 2's summary and the project diagram for Project A, then Chapter 3.
 
 ## Chapter 1 notes
 
@@ -45,7 +49,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 64. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 78. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
