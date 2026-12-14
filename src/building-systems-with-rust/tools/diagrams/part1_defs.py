@@ -1396,3 +1396,25 @@ D["a7036be9-5dc1"] = ("<h1>The trait leaves a blank, and each type fills it in</
     '<div class="box acc c"><span class="b">trait LineFormat</span><br><span class="mono">type Record;</span></div>'
     '<div class="row">' + format_lane("Sizes", "u64", "blue") + format_lane("Levels", "String", "green")
     + '</div><div class="s" style="margin-top:12px">parse_all is written once, with Vec&lt;F::Record&gt; as its result. Choosing the format also chooses the record.</div>')
+
+
+# Chapter 8: trait objects and their vtables
+def trait_object(y, label, value, methods, color, tip):
+    return "".join([
+        line_of(2, y, label, 13, "muted", 650, CODE),
+        slot(2, y + 10, 178, "value", "address", "acc"), slot(2, y + 48, 178, "vtable", "address", "acc"),
+        slot(262, y + 4, 364, *value, color),
+        "".join(slot(262 + i * 122, y + 52, 120, name, "", "grey") + line_of(274 + i * 122, y + 108, note, 11.5)
+                for i, (name, note) in enumerate(methods)),
+        link(f"M168 {y + 29} H260", 168, y + 29, tip), link(f"M168 {y + 67} H260", 168, y + 67, tip),
+    ])
+
+
+D["f81c6a07-e2d5"] = """<h1>A &amp;dyn Check is two addresses</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("vtab") + "".join([
+    trait_object(14, "items[0]: &amp;dyn Check", ("Service", 'name: "web-1", running: false'),
+                 [("name", "for Service"), ("is_ok", "for Service"), ("report", "the default")], "blue", "vtab"),
+    trait_object(160, "items[1]: &amp;dyn Check", ("Disk", 'name: "logs", percent_full: 93'),
+                 [("name", "for Disk"), ("is_ok", "for Disk"), ("report", "for Disk")], "green", "vtab"),
+    line_of(2, 290, "The gray boxes are the vtables. Each holds the address of every method of Check, for one type."),
+]) + "</svg>"

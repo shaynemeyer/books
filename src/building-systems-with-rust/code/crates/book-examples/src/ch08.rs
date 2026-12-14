@@ -4,3 +4,4 @@ pub mod associated;
 pub mod bounds;
 pub mod checks;
 pub mod generics;
+pub mod objects;
