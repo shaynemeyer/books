@@ -1041,3 +1041,15 @@ D["d74b19e6-a03f"] = """<h1>The result is valid only while both inputs are</h1>
      ("winner", [(4, 4, ("green", "", "valid")), (5, 6, ("warm", ' stroke-dasharray="4 3"', "not valid"))])],
 ).replace("<text ", '<text xml:space="preserve" ') + line_of(2, 314, "winner may refer to second, and second is dropped at the inner closing brace.") \
     + line_of(2, 334, "The last line uses winner after that, so the program doesn't compile.") + "</svg>"
+
+
+# Chapter 6: the same borrow under the old rule and the new one
+BORROWED = ("green", "", "borrowed")
+TOO_LONG = ("warm", ' stroke-dasharray="4 3"', "still borrowed")
+D["0e95b7c4-d26a"] = """<h1>How long first borrows the list</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + borrow_lanes(
+    ["let mut names = vec![…];", "let first = &amp;names[0];", 'println!("{first}");',
+     "names.push(String::from(…));", 'println!("{}", names.len());', "}"],
+    [("Before", [(1, 2, BORROWED), (3, 5, TOO_LONG)]), ("Now", [(1, 2, BORROWED)])], left=390, width=110,
+) + line_of(2, 278, "Before: the borrow ran to the closing brace, so push was an error.") \
+    + line_of(2, 298, "Now: it ends at the last use of first, so push is fine.") + "</svg>"

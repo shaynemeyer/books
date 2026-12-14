@@ -1,5 +1,6 @@
 //! Chapter 6: Ownership, Borrowing and Lifetimes.
 
+pub mod last_use;
 pub mod lifetimes;
 pub mod moves;
 pub mod reborrowing;

@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 5 and sections 6.1 to 6.5 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 5 and sections 6.1 to 6.6 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -67,8 +67,9 @@ Not created yet: the published page and `fuzz/`.
 - Section 6.2 drafted: Figure 6.3 (`e1b40d93-58f7`), Table 6.2, references 159 to 163, 4 glossary entries. It uses a throwaway `moving-values` project. The examples are in `ch06/moves.rs`, tested in dev and release builds on macOS and in CI (commit `3060156`). The error messages were captured on macOS on December 14, 2026. It promises lending a value in 6.3, and what happens to `&mut` references in 6.4.
 - Section 6.3 drafted: Figures 6.4 (`50c7d2ae-1f96`) and 6.5 (`b96e3f08-d4a1`), Tables 6.3 and 6.4, 5 glossary entries, no new references. It uses a throwaway `lending-values` project. The examples are in `ch06/references.rs`, tested in dev and release builds on macOS and in CI (commit `27c74db`). The error messages were captured on macOS on December 14, 2026. It promises `&str` and `String` in Chapter 7, returned references in 6.5, and when a borrow ends in 6.6. The glossary entries for Module and Module tree, which had ended up in a list in 2.2, were moved to the glossary.
 - Section 6.4 drafted: Figure 6.6 (`6fa2d815-03ce`), Table 6.5, references 164 to 167, 2 glossary entries. It uses a throwaway `passing-edits` project. The examples are in `ch06/reborrowing.rs`, tested in dev and release builds on macOS and in CI (commit `a4b6ae8`). When a reference is reborrowed automatically isn't fully documented, so Table 6.5 rests on tests with Rust 1.100; recheck it if the version changes. `borrow_lanes` in `part1_defs.py` draws the timeline, and can be used again for 6.6.
-- Section 6.5 drafted: Figure 6.7 (`d74b19e6-a03f`), Table 6.6, references 168 to 170, 2 glossary entries. It uses a throwaway `returned-text` project. The examples are in `ch06/lifetimes.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It promises that `search` in Chapter 7 will return results that borrow from the input, like `Match` here.
-- Next: section 6.6, non-lexical lifetimes. The chapter's project work, in 6.8, is to pass data through `textkit` by reference, and to explain the ownership decisions.
+- Section 6.5 drafted: Figure 6.7 (`d74b19e6-a03f`), Table 6.6, references 168 to 170, 2 glossary entries. It uses a throwaway `returned-text` project. The examples are in `ch06/lifetimes.rs`, tested in dev and release builds on macOS and in CI (commit `8d6bc6c`). The error messages were captured on macOS on December 14, 2026. It promises that `search` in Chapter 7 will return results that borrow from the input, like `Match` here.
+- Section 6.6 drafted: Figure 6.8 (`0e95b7c4-d26a`), Table 6.7, references 171 to 173, 1 glossary entry. It uses a throwaway `last-use` project. The examples are in `ch06/last_use.rs`, tested in dev and release builds on macOS, not yet in CI. It says that `first_or_add` is still refused by Rust 1.100. If a later version accepts it (Polonius), its `compile_fail` doctest will fail, and the text needs changing. It promises locks in Chapter 20 and `entry` in Chapter 9.
+- Next: section 6.7, closure capture. The chapter's project work, in 6.8, is to pass data through `textkit` by reference, and to explain the ownership decisions.
 
 ## Chapter 1 notes
 
@@ -81,7 +82,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 171. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 174. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
