@@ -3,5 +3,6 @@
 pub mod bytes;
 pub mod characters;
 pub mod joining;
+pub mod service;
 pub mod slices;
 pub mod text_types;

@@ -1256,3 +1256,29 @@ D["c7f1a842-3e6b"] = """<h1>What the bytes mean depends on the encoding</h1>
     line_of(2, 198, "Only the wrong UTF-8 reading is noticed. Latin-1 accepts any bytes, even when the"),
     line_of(2, 216, "result makes no sense."),
 ]) + "</svg>"
+
+
+# Chapter 7: every ServiceName goes through new
+def gate(x, y, width, text, color, dash=""):
+    return (f'<rect x="{x}" y="{y}" width="{width}" height="38" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
+            + line_of(x + width / 2, y + 24, text, 12.5, "ink", 400, CODE).replace("<text ", '<text text-anchor="middle" xml:space="preserve" '))
+
+
+def flow(path):
+    return f'<path d="{path}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#gate)"/>'
+
+
+D["f2a6d05b-71c9"] = """<h1>One way in, so the rule always holds</h1>
+<svg viewBox="0 0 628 218" width="628" height="218">""" + marker("gate") + "".join([
+    line_of(2, 14, "Any text", 13, "muted", 650), line_of(206, 14, "The only way in", 13, "muted", 650),
+    line_of(434, 14, "What comes out", 13, "muted", 650),
+    gate(2, 26, 130, '" Web-1 "', "grey"), gate(2, 78, 130, '"web-1"', "grey"), gate(2, 130, 130, '"   "', "grey"),
+    '<rect x="206" y="26" width="154" height="142" rx="9" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(283, 56, "ServiceName::new", 12.5, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    "".join(line_of(283, 84 + i * 22, t, 12).replace("<text ", '<text text-anchor="middle" ')
+            for i, t in enumerate(["removes outer spaces", "refuses an empty name", "changes to lowercase"])),
+    flow("M132 45 H204"), flow("M132 97 H204"), flow("M132 149 H204"),
+    gate(434, 52, 192, 'ServiceName("web-1")', "green"), gate(434, 130, 192, "None", "warm", ' stroke-dasharray="4 3"'),
+    flow("M360 71 H432"), flow("M360 149 H432"),
+    line_of(2, 206, "The first two give the same name. Code that has a ServiceName never needs to check it again."),
+]) + "</svg>"
