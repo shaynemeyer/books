@@ -1,0 +1,15 @@
+rebuild,2000,1549.5
+append,2000,9.2
+rebuild,4000,5919.9
+append,4000,16.1
+rebuild,6000,10673.3
+append,6000,23.6
+rebuild,8000,17075.0
+append,8000,32.1
+rebuild,10000,25520.3
+append,10000,39.7
+append,100000,580.4
+append_with_plus,100000,584.6
+append_with_capacity,100000,390.9
+number_with_format,100000,9775.6
+number_with_write,100000,1683.5
