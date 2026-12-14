@@ -1,4 +1,5 @@
 """The library page (index.html). Called by build.py."""
+import hashlib
 import html
 
 from themes import card_vars, inline_vars, stack_html
@@ -19,15 +20,15 @@ ICON = {
 
 # Little books that drift up through the hero background (closed, bookmarked, open).
 MINI_BOOKS = (
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M4 19.5V4.5A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v14H6.5A2.5 2.5 0 0 0 4 19.5Z" fill="currentColor" fill-opacity=".2" stroke="none"/>'
     '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>'
     '<path d="M8.5 7h7M8.5 10.5h4.5"/></svg>',
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M4 19.5V4.5A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v14H6.5A2.5 2.5 0 0 0 4 19.5Z" fill="currentColor" fill-opacity=".2" stroke="none"/>'
     '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>'
     '<path d="M13 2v7l2-1.5L17 9V2" fill="currentColor" fill-opacity=".35"/></svg>',
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h5A3.5 3.5 0 0 1 12 7.5 3.5 3.5 0 0 1 15.5 4h5A1.5 1.5 0 0 1 22 5.5V16a1.5 1.5 0 0 1-1.5 1.5h-6c-1.3 0-2.1.7-2.5 1.7-.4-1-1.2-1.7-2.5-1.7h-6A1.5 1.5 0 0 1 2 16V5.5Z" fill="currentColor" fill-opacity=".18"/>'
     '<path d="M12 7.5V19"/>'
     '<path d="M5.5 8.5h3M5.5 12h3M15.5 8.5h3M15.5 12h3" stroke-opacity=".75"/></svg>',
@@ -110,6 +111,8 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 {fig_html}
 </div></div></section>"""
 
+    css_v = hashlib.sha256((root / "assets" / "library.css").read_bytes()).hexdigest()[:8]
+
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -119,7 +122,7 @@ def build_library(root, books, long_date, theme_head="", theme_button=""):
 <meta property="og:description" content="Long-form technical books, free to read online. Every claim cites its source.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/library.css">
+<link rel="stylesheet" href="assets/library.css?v={css_v}">
 {theme_head}
 </head>
 <body>
