@@ -1164,3 +1164,23 @@ D["a5c83e19-0d74"] = """<h1>Five characters, six bytes</h1>
     line_of(2, 168, "A text can be cut at 0, 1, 2, 4, 5 and 6. Those are the character boundaries."),
     line_of(2, 188, "Position 3 (dashed) is inside ï, so cutting there is an error."),
 ]) + "</svg>"
+
+
+# Chapter 7: a slice of a Vec
+def counted(x, y, count, width):
+    return "".join(line_of(x + (i + 0.5) * width, y, str(i), 12).replace("<text ", '<text text-anchor="middle" ') for i in range(count))
+
+
+D["6eb2f947-c1d8"] = """<h1>Two variables, and one list of sizes</h1>
+<svg viewBox="0 0 628 228" width="628" height="228">""" + marker("slice1") + "".join([
+    line_of(2, 14, "Stack: the variables", 13, "muted", 650), line_of(368, 14, "Heap: the sizes", 13, "muted", 650),
+    slot(2, 26, 270, "sizes: Vec&lt;u64&gt;", "address, 4, 4", "blue"),
+    slot(2, 128, 270, "middle: &amp;[u64]", "address, 2", "green"),
+    cells(368, 26, ["120", "", "", "96"], "acc", 64).replace(' stroke-dasharray="4 3"', ""),
+    cells(432, 26, ["80", "4200"], "green", 64),
+    link("M260 45 H366", 260, 45, "slice1"), link("M260 147 H440 V66", 260, 147, "slice1"),
+    counted(368, 80, 4, 64), line_of(290, 80, "In sizes", 12),
+    counted(432, 100, 2, 64), line_of(290, 100, "In middle", 12),
+    line_of(2, 198, "middle is an address and a length. It leads into the list that sizes owns."),
+    line_of(2, 218, "Each slice counts from 0, so middle[0] is the same number as sizes[1]."),
+]) + "</svg>"
