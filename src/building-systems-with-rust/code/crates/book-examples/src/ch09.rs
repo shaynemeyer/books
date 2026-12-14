@@ -1,4 +1,5 @@
 //! Chapter 9: Collections, Iterators and Data Structures.
 
 pub mod lists;
+pub mod maps;
 pub mod queues;

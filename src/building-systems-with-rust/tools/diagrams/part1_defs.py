@@ -1579,3 +1579,44 @@ D["c37f05d8-6ba1"] = """<h1>Three names in a Vec, and in a LinkedList</h1>
     both_ways(122, 166, 248, 206), both_ways(370, 206, 498, 172),
     line_of(2, 280, "Each item also holds the addresses of the ones before and after it."),
 ]) + "</svg>"
+
+
+# Chapter 9: how a HashMap finds the place for a key
+def centered(x, y, text, size=12, color="muted", weight=400, font="inherit"):
+    return line_of(x, y, text, size, color, weight, font).replace("<text ", '<text text-anchor="middle" ')
+
+
+def hashed(x, key, number, place, color):
+    """A key, its hash, and an arrow to the place in the table."""
+    target = place * 78.5 + 39
+    return "".join([
+        cells(x, 26, [key], color, 130).replace('font-size="14"', 'font-size="12.5"'),
+        f'<path d="M{x + 65} 64 V92" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#hash)"/>',
+        centered(x + 65, 110, number, 13.5, "ink", 650, CODE),
+        f'<path d="M{x + 65} 118 L{target} 178" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#hash)"/>',
+    ])
+
+
+D["7f2b90e6-c41a"] = """<h1>The key itself tells you where to look</h1>
+<svg viewBox="0 0 628 304" width="628" height="304">""" + marker("hash") + "".join([
+    line_of(2, 14, "The keys, and the number that the hash function makes of each", 13, "muted", 650),
+    hashed(2, "app.log", "2026", 2, "blue"), hashed(248, "web.log", "913", 1, "green"), hashed(494, "db.log", "4711", 7, "acc"),
+    "".join(f'<rect x="{i * 78.5}" y="180" width="78.5" height="50" fill="var(--{c}-bg)" stroke="var(--{c}-border)" stroke-width="1.5"'
+            + ('' if k else ' stroke-dasharray="4 3"') + '/>'
+            + centered(i * 78.5 + 39, 201, k, 12.5, "ink", 650) + centered(i * 78.5 + 39, 219, v, 12) + centered(i * 78.5 + 39, 248, str(i))
+            for i, (k, v, c) in enumerate([("", "", "grey"), ("web.log", "310", "green"), ("app.log", "4200", "blue")]
+                                          + [("", "", "grey")] * 4 + [("db.log", "80", "acc")])),
+    line_of(2, 276, "The table has 8 places. Divide the number by 8, and the remainder is the place: 4711 = 588 × 8 + 7."),
+    line_of(2, 296, "To find db.log again, do the same sum, and look in place 7."),
+]) + "</svg>"
+
+
+# Chapter 9: what entry does
+D["ba650d3e-98f7"] = ('<h1>entry looks once, and always ends with a value</h1>'
+    '<div class="box acc c"><span class="mono">counts.entry(level)</span><br><span class="s">Looks for the key</span></div>'
+    '<div class="row" style="gap:14px">'
+    + "".join(f'<div style="flex:1">{DOWN}<div class="box {cls} c"><span class="b">{title}</span><br><span class="s">{body}</span></div></div>'
+              for title, body, cls in [("The key is there", "<b>or_insert(0)</b> leaves the value alone", "blue"),
+                                       ("The key isn't there", "<b>or_insert(0)</b> adds the key, with the value 0", "warm")])
+    + f'</div>{DOWN}<div class="box green c"><span class="mono">*… += 1</span><br>'
+    '<span class="s">Either way, you get a mutable reference to the value, and can add 1</span></div>')

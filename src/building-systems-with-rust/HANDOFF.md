@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 8 and sections 9.1 and 9.2 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 8 and sections 9.1 to 9.3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -90,8 +90,9 @@ Not created yet: the published page and `fuzz/`.
 - Chapter 8 is fully drafted: sections 8.1 to 8.7, Figures 8.1 to 8.9, Tables 8.1 to 8.12.
 - Chapter 9's opening and section 9.1 drafted: Figures 9.1 (`a1f74c26-e8d0`, the concept map), 9.2 (`6b03e9d7-52fc`) and 9.3 (`d81c5a4f-07e3`), Tables 9.1 and 9.2, references 227 to 230, 3 glossary entries. It uses a throwaway `file-list` project, so `textkit` is unchanged. The examples are in `ch09/lists.rs`, tested in dev and release builds on macOS and in CI (commit `3dd7d7a`). The output, the capacities and the error messages were captured on macOS on December 14, 2026. The 5 billion moves for `remove(0)` are worked out, not measured. It keeps the promise to cover sorting (3.5), and promises `VecDeque` for taking items from the front in 9.2, `HashSet` for removing duplicates in order in 9.3, and a fixed order for words that occur equally often in 9.10. Big O notation is introduced here, so later sections can use it.
 - When `cargo test` gets a name, such as `ch09`, it may skip the doctests. Run `cargo test -p book-examples --doc ch09` for those. Without a name, they all run, also in CI.
-- Section 9.2 drafted: Figures 9.4 (`4e8a1c73-d92b`) and 9.5 (`c37f05d8-6ba1`), Tables 9.3 and 9.4, references 231 and 232, 3 glossary entries. It uses a throwaway `recent-lines` project. The examples are in `ch09/queues.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages, and where the items wrap around in Figure 9.4, were captured on macOS on December 14, 2026. That linked lists are slower is cited, not measured. It introduces `while let`, which 5.5 had left out. It promises the processor's cache in Chapter 29, and queues between threads that make the sender wait in Chapter 21.
-- Next: section 9.3, HashMap and HashSet. It has to keep the promises of `entry` (6.6), `Hash` with `Eq` for keys (3.5), and a `HashSet` for removing duplicates in order (9.1). The chapter's project work, in 9.10, is `freq`, which ranks the most common words with `--top`. 8.7 ends by promising that, and its "Break it on purpose" hints at a method for words in `Format`.
+- Section 9.2 drafted: Figures 9.4 (`4e8a1c73-d92b`) and 9.5 (`c37f05d8-6ba1`), Tables 9.3 and 9.4, references 231 and 232, 3 glossary entries. It uses a throwaway `recent-lines` project. The examples are in `ch09/queues.rs`, tested in dev and release builds on macOS and in CI (commit `c9002bb`). The error messages, and where the items wrap around in Figure 9.4, were captured on macOS on December 14, 2026. That linked lists are slower is cited, not measured. It introduces `while let`, which 5.5 had left out. It promises the processor's cache in Chapter 29, and queues between threads that make the sender wait in Chapter 21.
+- Section 9.3 drafted: Figures 9.6 (`7f2b90e6-c41a`) and 9.7 (`ba650d3e-98f7`), Tables 9.5 and 9.6, references 233 to 236, 3 glossary entries. It uses a throwaway `log-counts` project. The examples are in `ch09/maps.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. The hashes in Figure 9.6 are made up, and the figure is simplified: the real table compares groups of places at once. It keeps the promises of `entry` (6.6), keys with `Hash` and `Eq` (3.5) and removing duplicates in order (9.1). It promises `BTreeMap` for a fixed order in 9.4, and `into_iter` and `collect` in 9.6 and 9.7. Its `count_levels` and the sorting after it are nearly what `freq` needs in 9.10.
+- Next: section 9.4, BinaryHeap and BTreeMap. The chapter's project work, in 9.10, is `freq`, which ranks the most common words with `--top`. 8.7 ends by promising that, and its "Break it on purpose" hints at a method for words in `Format`.
 
 ## Chapter 1 notes
 
@@ -104,7 +105,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 233. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 237. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
