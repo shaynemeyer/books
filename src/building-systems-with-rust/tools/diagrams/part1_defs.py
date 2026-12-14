@@ -1812,3 +1812,28 @@ D["4fb61a09-d3e2"] = """<h1>Each trait opens one more door</h1>""" + "".join(
         ("FromIterator", "Starts empty, and calls <b>extend</b>", "acc", "times.collect()", "Makes a new one"),
         ("Index", "Asks the <b>VecDeque</b>", "warm", "last[0]", "Reaches one item"),
     ])
+
+
+# Chapter 9: choosing a collection
+D["b3f70d2c-95ae"] = "<h1>What do you do with the items most often?</h1>" + NO.join([
+    question("Look something up by its key?", "A count for a word, an address for a name", "HashMap, or BTreeMap if the order matters", "blue"),
+    question("Only ask whether something is there?", "Words already seen, names that are taken", "HashSet, or BTreeSet if the order matters", "blue"),
+    question("Always take the most important one?", "New items arrive in between", "BinaryHeap", "warm"),
+    question("Take items from the front?", "Jobs that wait their turn, the last few lines", "VecDeque", "warm"),
+]) + NO + box("Vec", "Add at the end, go through them all, sort them, reach one by its position", "green")
+
+
+# Chapter 9: one log, three collections
+def answer(name, what, rows, cls):
+    lines = "<br>".join(rows)
+    return f'<div class="box {cls}" style="flex:1"><span class="b">{what}</span><br><span class="s">{name}</span><div class="s" style="margin-top:8px;line-height:1.7">{lines}</div></div>'
+
+
+D["1ad8e654-7c30"] = """<h1>One log, three questions</h1>""" + DOWN.join([
+    band("The log", box("Four requests", "10:15 cem /home<br>09:40 ana /search<br>10:20 cem /search<br>09:55 ben /home", "grey")),
+    '<div class="row">' + "".join([
+        answer("BTreeMap, sorted by hour", "How many per hour?", ["09 → 2", "10 → 2"], "blue"),
+        answer("HashMap with a Vec for each user", "Who asked for what?", ["cem → /home, /search", "ana → /search", "ben → /home"], "acc"),
+        answer("Vec, with a HashSet to check", "Who was there, in order?", ["cem", "ana", "ben"], "green"),
+    ]) + "</div>",
+])

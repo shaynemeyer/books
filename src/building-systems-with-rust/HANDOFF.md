@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 8 and sections 9.1 to 9.8 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 8 and sections 9.1 to 9.9 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -96,8 +96,9 @@ Not created yet: the published page and `fuzz/`.
 - Section 9.5 drafted: Figures 9.10 (`8b0d47c1-e3f6`) and 9.11 (`f6392ea5-0c7b`), Table 9.9, references 240 and 241, 1 glossary entry. It uses a throwaway `lazy-lines` project. The examples are in `ch09/lazy.rs`, tested in dev and release builds on macOS and in CI (commit `db5e198`). The error messages were captured on macOS on December 14, 2026. The overflow panic of an endless `count` was checked by hand, starting near the largest `i32`, and has no test. It promises what a `for` loop does in 9.7.
 - Section 9.6 drafted: Figures 9.12 (`a3d7158e-6b4f`) and 9.13 (`5e90c2b4-d718`), Tables 9.10 to 9.12, reference 242, 2 glossary entries. It uses a throwaway `request-times` project. The examples are in `ch09/chains.rs`, tested in dev and release builds on macOS and in CI (commit `f3c3093`). The error messages were captured on macOS on December 14, 2026. It explains `collect`, as 9.3 promised, and points to 9.7 for `iter`.
 - Section 9.7 drafted: Figures 9.14 (`c17a4e83-f09d`) and 9.15 (`6d25f9b0-3ac8`), Tables 9.13 and 9.14, reference 243, no new glossary entries. It uses a throwaway `upload-batch` project. The examples are in `ch09/loops.rs`, tested in dev and release builds on macOS and in CI (commit `bd317ef`). The error messages were captured on macOS on December 14, 2026. It keeps the promises of `into_iter` (9.3) and of what a `for` loop does (9.5), and explains `copied` and `cloned`.
-- Section 9.8 drafted: Figures 9.16 (`e82c5f17-0da9`) and 9.17 (`4fb61a09-d3e2`), Table 9.15, references 244 and 245, no new glossary entries. It uses a throwaway `recent-items` project. The examples are in `ch09/recent.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. `Recent<T, N>` is a new version of `Recent<N>` from 8.6, and does the job of `last_lines` from 9.2. The message of the index panic (`out of bounds access`) is the one of Rust 1.100, and a test checks it. It points to Chapter 13 for `unsafe`.
-- Next: section 9.9, Choosing the Right Collection. Tables 9.3 and 9.7 already compare the costs, so it can refer to them. The chapter's project work, in 9.10, is `freq`, which ranks the most common words with `--top`. 8.7 ends by promising that, and its "Break it on purpose" hints at a method for words in `Format`.
+- Section 9.8 drafted: Figures 9.16 (`e82c5f17-0da9`) and 9.17 (`4fb61a09-d3e2`), Table 9.15, references 244 and 245, no new glossary entries. It uses a throwaway `recent-items` project. The examples are in `ch09/recent.rs`, tested in dev and release builds on macOS and in CI (commit `749cc4a`). The error messages were captured on macOS on December 14, 2026. `Recent<T, N>` is a new version of `Recent<N>` from 8.6, and does the job of `last_lines` from 9.2. The message of the index panic (`out of bounds access`) is the one of Rust 1.100, and a test checks it. It points to Chapter 13 for `unsafe`.
+- Section 9.9 drafted: Figures 9.18 (`b3f70d2c-95ae`) and 9.19 (`1ad8e654-7c30`), Tables 9.16 and 9.17, reference 246, no new glossary entries. It uses a throwaway `access-report` project. The example is in `ch09/choosing.rs`, tested in dev and release builds on macOS, not yet in CI. The timings in Table 9.16 come from `cargo run --release --example looking_up` in `book-examples`, run on December 14, 2026 on an Apple M4 Pro with macOS 27.2 and Rust 1.100.0. That run is saved in `tools/diagrams/looking_up.csv`. If you measure again, save the new output there, and update the table and the numbers in the text below it. The `indexmap` crate is only pointed to, and wasn't tried.
+- Next: section 9.10, the summary, with the project work: `freq` in `textkit`, which counts words in a `HashMap` and ranks them with `--top`, using iterator chains. 8.7 ends by promising that, and its "Break it on purpose" hints at a method for words in `Format`. Follow the form of the earlier summaries, such as 8.7.
 - To check a section's page in a headless screenshot, remove `loading="lazy"` from a copy first, or the figures may be blank. Even then, one was blank once (9.5) and fine in the next four runs. The images also have `decoding="async"`, which may be why, but that isn't proven. Take the screenshot again before looking for a fault in the figure.
 
 ## Chapter 1 notes
@@ -111,7 +112,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 246. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 247. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
