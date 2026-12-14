@@ -1369,3 +1369,16 @@ D["e60f9d3b-48c7"] = ("<h1>Which traits can you implement for which types?</h1>"
     + rule_row("Somebody else's trait", box("Allowed", '<span class="mono">impl Add&lt;usize&gt; for LineIndex</span>', "green"),
                box("Error E0117", '<span class="mono">impl Display for Vec&lt;String&gt;</span>', "warm"))
     + '<div class="s" style="margin-top:12px">"Yours" means defined in the crate you\'re writing. The standard library is somebody else\'s.</div>')
+
+
+# Chapter 8: the two sides of a trait bound
+D["2c8d4fa6-03be"] = ("<h1>A bound is checked on both sides</h1>"
+    '<div class="box acc c"><span class="mono">fn larger&lt;T: PartialOrd&gt;(first: T, second: T) -&gt; T</span></div>'
+    '<div class="row" style="gap:14px;margin-top:14px">'
+    + methods("The caller has to meet the bound", [
+        ("larger(120, 48)", "Fine: numbers can be compared", "green"),
+        ("larger(web, db)", "Error E0277: Service doesn't have PartialOrd", "warm")])
+    + methods("The body may use the bound, and no more", [
+        ("first &gt; second", "Fine: PartialOrd allows it", "green"),
+        ('println!("{first}")', "Error E0277: T may not have Display", "warm")])
+    + '</div><div class="s" style="margin-top:12px">Neither side looks at the other. The signature is all they share.</div>')
