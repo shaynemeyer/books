@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use super::Format;
+use crate::freq::WordCount;
 use crate::search::Match;
 use crate::stats::Counts;
 
@@ -30,6 +31,15 @@ impl Format for Csv {
             } = found;
             let line = field(line);
             writeln!(text, "{line_number},{column},{line}").expect("a String accepts any text");
+        }
+        text
+    }
+
+    fn freq(&self, words: &[WordCount]) -> String {
+        let mut text = String::from("word,count\n");
+        for WordCount { word, count } in words {
+            let word = field(word);
+            writeln!(text, "{word},{count}").expect("a String accepts any text");
         }
         text
     }
@@ -78,5 +88,15 @@ mod tests {
     fn only_special_fields_are_quoted() {
         assert_eq!(field("disk full"), "disk full");
         assert_eq!(field(r#"disk "a""#), r#""disk ""a""""#);
+    }
+
+    #[test]
+    fn words_are_shown_with_their_counts() {
+        let found = WordCount {
+            word: "disk",
+            count: 3,
+        };
+        assert_eq!(Csv.freq(&[found]), "word,count\ndisk,3\n");
+        assert_eq!(Csv.freq(&[]), "word,count\n");
     }
 }

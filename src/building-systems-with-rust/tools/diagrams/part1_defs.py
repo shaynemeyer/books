@@ -1837,3 +1837,22 @@ D["1ad8e654-7c30"] = """<h1>One log, three questions</h1>""" + DOWN.join([
         answer("Vec, with a HashSet to check", "Who was there, in order?", ["cem", "ana", "ben"], "green"),
     ]) + "</div>",
 ])
+
+
+# Chapter 9: Project A with freq
+D["96c2e0b7-4af3"] = ("<h1>Project A after Chapter 9: textkit ranks words</h1>" + DOWN.join([
+    band("The front end: src/main.rs, src/cli.rs and src/command.rs",
+         box("Command", "Has a new variant, <b>Freq</b>", "acc"),
+         box("read_input", "Reads from any <b>Source</b>", "blue"),
+         box("run", "Returns a <b>Report</b>, which can now be <b>Freq</b>", "acc")),
+    band("The core: src/stats.rs, src/search.rs and src/freq.rs",
+         box("count", "Returns <b>Counts</b>", "blue"),
+         box("search", "Returns a <b>Match</b> for each line it finds", "blue"),
+         box("freq", "Counts in a <b>HashMap</b>, and returns a sorted list of <b>WordCount</b>", "acc")),
+    band("src/format.rs: trait Format, with a new method, freq",
+         box("Text", "One word per line, after its count", "acc"),
+         box("Json", "A list of objects", "acc"),
+         box("Csv", "Two columns, with names", "acc")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')

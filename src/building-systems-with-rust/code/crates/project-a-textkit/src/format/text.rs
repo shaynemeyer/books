@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use super::Format;
+use crate::freq::WordCount;
 use crate::search::Match;
 use crate::stats::Counts;
 
@@ -29,6 +30,14 @@ impl Format for Text {
                 line,
             } = found;
             writeln!(text, "{line_number}:{column}: {line}").expect("a String accepts any text");
+        }
+        text
+    }
+
+    fn freq(&self, words: &[WordCount]) -> String {
+        let mut text = String::new();
+        for WordCount { word, count } in words {
+            writeln!(text, "{count} {word}").expect("a String accepts any text");
         }
         text
     }
@@ -65,5 +74,15 @@ mod tests {
         };
         assert_eq!(Text.search(&[found]), "2:7: ERROR disk full\n");
         assert_eq!(Text.search(&[]), "");
+    }
+
+    #[test]
+    fn words_are_shown_with_their_counts() {
+        let found = WordCount {
+            word: "disk",
+            count: 3,
+        };
+        assert_eq!(Text.freq(&[found]), "3 disk\n");
+        assert_eq!(Text.freq(&[]), "");
     }
 }

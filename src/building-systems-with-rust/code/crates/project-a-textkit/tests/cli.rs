@@ -76,6 +76,16 @@ fn writes_json_and_csv() {
 }
 
 #[test]
+fn ranks_the_most_common_words() {
+    let path = sample("ranks_words.txt");
+    fs::write(&path, "two one\ntwo three\n").unwrap();
+    let mut command = textkit();
+    let output = command.arg("freq").arg(path).args(["--top", "2"]).output();
+
+    assert_eq!(output.unwrap().stdout, b"2 two\n1 one\n");
+}
+
+#[test]
 fn explains_itself_without_arguments() {
     let output = textkit().output().unwrap();
 

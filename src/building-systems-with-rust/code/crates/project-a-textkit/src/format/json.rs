@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use super::Format;
+use crate::freq::WordCount;
 use crate::search::Match;
 use crate::stats::Counts;
 
@@ -35,6 +36,16 @@ impl Format for Json {
                 "{{\"line_number\":{line_number},\"column\":{column},\"line\":{line}}}"
             ));
         }
+        format!("[{}]\n", items.join(","))
+    }
+
+    fn freq(&self, words: &[WordCount]) -> String {
+        let items: Vec<String> = words
+            .iter()
+            .map(|WordCount { word, count }| {
+                format!("{{\"word\":{},\"count\":{count}}}", quoted(word))
+            })
+            .collect();
         format!("[{}]\n", items.join(","))
     }
 
@@ -93,5 +104,15 @@ mod tests {
         assert_eq!(quoted(r#"C:\logs "new""#), r#""C:\\logs \"new\"""#);
         assert_eq!(quoted("a\tb"), r#""a\u0009b""#);
         assert_eq!(quoted("café"), "\"café\"");
+    }
+
+    #[test]
+    fn words_are_shown_with_their_counts() {
+        let found = WordCount {
+            word: "disk",
+            count: 3,
+        };
+        assert_eq!(Json.freq(&[found]), "[{\"word\":\"disk\",\"count\":3}]\n");
+        assert_eq!(Json.freq(&[]), "[]\n");
     }
 }

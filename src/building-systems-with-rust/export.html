@@ -5578,6 +5578,192 @@ fn main() {
 
 <blockquote><p><strong>What this means for your code.</strong> This is judgment. Start with a <code>Vec</code> for things you go through, and a <code>HashMap</code> for things you look up. Choose another type when it makes the code say what you mean: a <code>VecDeque</code> tells the reader that this is a queue, even if it only ever holds five jobs. Change for speed only if you've measured, or if you see a search inside a loop over data that can grow. And if you can't decide between two types, take the simpler one. You now know how to change it later.</p></blockquote>
 
+<h3 id="910-summary">9.10 Summary</h3>
+<p>You now know where to keep your values, and how to go through them. These are the ideas to keep from this chapter:</p>
+<ul><li><p><strong><code>Vec</code> (9.1).</strong> Items side by side, which grow at the end. It's the one to start with.</p></li><li><p><strong><code>VecDeque</code> and <code>LinkedList</code> (9.2).</strong> Use a <code>VecDeque</code> when items leave at the front. You'll hardly ever need a <code>LinkedList</code>.</p></li><li><p><strong><code>HashMap</code> and <code>HashSet</code> (9.3).</strong> They find a key quickly, and have no order. <code>entry</code> looks up and inserts in one step.</p></li><li><p><strong><code>BTreeMap</code> and <code>BinaryHeap</code> (9.4).</strong> One keeps its keys sorted, and the other always has the largest item ready.</p></li><li><p><strong>Iterators (9.5).</strong> <code>next</code> supplies one item at a time, and nothing happens until somebody asks.</p></li><li><p><strong>Adapters and consumers (9.6).</strong> Adapters change what comes through. One consumer at the end gives the result.</p></li><li><p><strong><code>IntoIterator</code> (9.7).</strong> <code>&amp;</code>, <code>&amp;mut</code> or neither decides whether a loop reads, changes or takes the items.</p></li><li><p><strong>Your own collection (9.8).</strong> Wrap a ready-made one, keep it private, and add the traits you need.</p></li><li><p><strong>Choosing (9.9).</strong> Ask what you do most. If you aren't sure, take a <code>Vec</code> or a <code>HashMap</code>.</p></li></ul>
+
+<p>Now <code>textkit</code> gets its third command. <code>textkit freq app.log --top 3</code> shows the three most common words in a file. Go back to your <code>systems</code> workspace. The files are in <code>crates/project-a-textkit/src</code>.</p>
+
+<p><strong>Count and rank.</strong> Make a new file, <code>freq.rs</code>:</p>
+<pre><code>//! Counts how often each word appears.
+
+use std::collections::HashMap;
+
+/// A word, and how often it appears.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WordCount&lt;'a> {
+    /// The word, borrowed from the input.
+    pub word: &amp;'a str,
+    /// How often it appears.
+    pub count: usize,
+}
+
+/// Finds the `top` most common words of `input`, with the most common first.
+/// Words with the same count are in alphabetical order.
+///
+/// ```
+/// let words = textkit::freq("disk full\ndisk ready", 1);
+/// assert_eq!((words[0].word, words[0].count), ("disk", 2));
+/// ```
+pub fn freq(input: &amp;str, top: usize) -> Vec&lt;WordCount&lt;'_>> {
+    let mut counts = HashMap::new();
+    for word in input.split_whitespace() {
+        *counts.entry(word).or_insert(0) += 1;
+    }
+    let mut ranked: Vec&lt;WordCount> = counts
+        .into_iter()
+        .map(|(word, count)| WordCount { word, count })
+        .collect();
+    ranked.sort_by(|a, b| b.count.cmp(&amp;a.count).then_with(|| a.word.cmp(b.word)));
+    ranked.truncate(top);
+    ranked
+}</code></pre>
+<p>You know all the parts. The loop counts with <code>entry</code> (9.3). Then <code>into_iter</code> takes the pairs out of the map, <code>map</code> turns each into a <code>WordCount</code>, and <code>collect</code> makes a list that can be sorted (9.6). <code>sort_by</code> puts the highest count first, and equal counts in order of the word (9.1). <code>truncate</code> drops everything after the first <code>top</code> items, and does nothing if there are fewer.</p>
+<p>No text is copied. Each <code>word</code> is a <code>&amp;str</code> that borrows from the input, as in <code>Match</code> (7.7). A word is what <code>split_whitespace</code> returns, the same as in <code>stats</code>, so the counts of all words add up to the number that <code>stats</code> shows.</p>
+
+<p><strong>The command.</strong> In <code>command.rs</code>, add a variant to <code>Command</code>, before <code>Version</code>:</p>
+<pre><code>/// Show the most common words.
+Freq {
+    /// How many words to show.
+    top: usize,
+    /// Where to look.
+    config: Config,
+},</code></pre>
+<p>And add this above the enum:</p>
+<pre><code>/// How many words `freq` shows without `--top`.
+const DEFAULT_TOP: usize = 10;</code></pre>
+<p>Until now, <code>from_args</code> had two arms for <code>stats</code> and two for <code>search</code>, one with a file and one without. <code>freq</code> would need four. It's time for a function that deals with the optional file. Put it below the <code>impl</code> block:</p>
+<pre><code>/// Returns the settings for one file or none, or `None` if there are more.
+fn config(files: &amp;[OsString]) -> Option&lt;Config> {
+    match files {
+        [] => Some(Config { file: None }),
+        [file] => Some(Config {
+            file: Some(PathBuf::from(file)),
+        }),
+        _ => None,
+    }
+}</code></pre>
+<p>With that, the <code>match</code> in <code>from_args</code> becomes shorter, though it does more:</p>
+<pre><code>match (name.to_str()?, rest) {
+    ("stats", files) => Some(Self::Stats(config(files)?)),
+    ("search", [text, files @ ..]) => Some(Self::Search {
+        text: String::from(text.to_str()?),
+        config: config(files)?,
+    }),
+    ("freq", [files @ .., option, top]) if option == "--top" => Some(Self::Freq {
+        top: top.to_str()?.parse().ok()?,
+        config: config(files)?,
+    }),
+    ("freq", [option]) if option == "--top" => None,
+    ("freq", files) => Some(Self::Freq {
+        top: DEFAULT_TOP,
+        config: config(files)?,
+    }),
+    ("--version", []) => Some(Self::Version),
+    _ => None,
+}</code></pre>
+<p><code>files @ ..</code> stands for any number of arguments, as <code>rest @ ..</code> did in 8.7. In the first arm for <code>freq</code>, it comes at the start: the last two arguments have to be <code>--top</code> and a number, and what's before them goes to <code>config</code>. If <code>parse</code> fails, <code>ok</code> turns the error into <code>None</code>, and the user sees how to use the command. The second arm catches a <code>--top</code> with nothing after it, which would otherwise be taken for the name of a file. The option has to come last, so <code>freq --top 3 app.log</code> is refused.</p>
+
+<p><strong>The formats.</strong> In <code>report.rs</code>, add a variant before <code>Version</code>, and the line <code>use crate::freq::WordCount;</code> at the top:</p>
+<pre><code>/// The result of `Command::Freq`, with words borrowed from the input.
+Freq(Vec&lt;WordCount&lt;'a>>),</code></pre>
+<p><code>format.rs</code> needs the same <code>use</code> line, a new method in the trait, and an arm in <code>report</code>:</p>
+<pre><code>/// Writes the result of `Command::Freq`.
+fn freq(&amp;self, words: &amp;[WordCount]) -> String;</code></pre>
+<pre><code>Report::Freq(words) => self.freq(words),</code></pre>
+<p>As you saw at the end of Chapter 8, the compiler now asks for this method in each format. All three files need the <code>use</code> line too. This is the one for <code>format/text.rs</code>:</p>
+<pre><code>fn freq(&amp;self, words: &amp;[WordCount]) -> String {
+    let mut text = String::new();
+    for WordCount { word, count } in words {
+        writeln!(text, "{count} {word}").expect("a String accepts any text");
+    }
+    text
+}</code></pre>
+<p>The pattern in the <code>for</code> line takes each <code>WordCount</code> apart. <code>format/csv.rs</code> is almost the same, with a first line for the names:</p>
+<pre><code>fn freq(&amp;self, words: &amp;[WordCount]) -> String {
+    let mut text = String::from("word,count\n");
+    for WordCount { word, count } in words {
+        let word = field(word);
+        writeln!(text, "{word},{count}").expect("a String accepts any text");
+    }
+    text
+}</code></pre>
+<p>For <code>format/json.rs</code>, a chain fits well, because <code>join</code> needs a list:</p>
+<pre><code>fn freq(&amp;self, words: &amp;[WordCount]) -> String {
+    let items: Vec&lt;String> = words
+        .iter()
+        .map(|WordCount { word, count }| {
+            format!("{{\"word\":{},\"count\":{count}}}", quoted(word))
+        })
+        .collect();
+    format!("[{}]\n", items.join(","))
+}</code></pre>
+
+<p><strong>Connect it.</strong> In <code>cli.rs</code>, add <code>use crate::freq;</code>, and this line to <code>USAGE</code>, after <code>search</code>:</p>
+<pre><code>       freq [FILE] [--top N]</code></pre>
+<p>Both functions with a <code>match</code> on the command get a new case:</p>
+<pre><code>pub fn read_input(command: &amp;Command) -> String {
+    match command {
+        Command::Stats(config) | Command::Search { config, .. } | Command::Freq { config, .. } => {
+            config.source().read()
+        }
+        Command::Version => String::new(),
+    }
+}</code></pre>
+<pre><code>pub fn run&lt;'a>(command: &amp;Command, input: &amp;'a str) -> Report&lt;'a> {
+    match command {
+        Command::Stats(_) => Report::Stats(stats::count(input)),
+        Command::Search { text, .. } => Report::Search(search::search(input, text)),
+        Command::Freq { top, .. } => Report::Freq(freq::freq(input, *top)),
+        Command::Version => Report::Version(version()),
+    }
+}</code></pre>
+<p>Last, <code>lib.rs</code> needs <code>mod freq;</code> and <code>pub use freq::{WordCount, freq};</code>. <code>main.rs</code> doesn't change at all.</p>
+
+<p><strong>Test it.</strong> This goes into <code>tests/cli.rs</code>:</p>
+<pre><code>#[test]
+fn ranks_the_most_common_words() {
+    let path = sample("ranks_words.txt");
+    fs::write(&amp;path, "two one\ntwo three\n").unwrap();
+    let mut command = textkit();
+    let output = command.arg("freq").arg(path).args(["--top", "2"]).output();
+
+    assert_eq!(output.unwrap().stdout, b"2 two\n1 one\n");
+}</code></pre>
+<p>The book's code also has unit tests for counting, for each format and for the arguments. One of them checks that the counts add up to the number from <code>stats</code>.</p>
+
+<p><strong>Try it.</strong> Use the <code>app.log</code> from 7.7 again:</p>
+<pre><code>$ cargo run -q -p project-a-textkit -- freq app.log --top 3
+2 INFO
+2 café
+2 door
+$ cargo run -q -p project-a-textkit -- --format csv freq app.log --top 2
+word,count
+INFO,2
+café,2</code></pre>
+<p><code>INFO</code> comes before <code>café</code> because texts are compared by the numbers of their characters, and in Unicode, the capital letters A to Z come before all the small ones. Then try it on something larger, such as a log from your own computer.</p>
+
+<blockquote><p><strong>Watch out: words are taken as they are.</strong> <code>disk</code>, <code>Disk</code> and <code>disk,</code> count as three different words. For a log, that's often fine, and it keeps <code>freq</code> in step with <code>stats</code>. For ordinary prose, you'd want to remove punctuation and ignore case. But <code>to_lowercase</code> makes a new <code>String</code>, so the words couldn't all be borrowed from the input anymore.</p></blockquote>
+
+<p><strong>Break it on purpose.</strong> How much does the second half of the sorting rule matter? Remove <code>.then_with(|| a.word.cmp(b.word))</code> from <code>freq.rs</code>, and run the first command a few times. It still compiles. Here are two of the results:</p>
+<pre><code>2 door
+2 INFO
+2 café</code></pre>
+<pre><code>2 café
+2 INFO
+2 door</code></pre>
+<p>The file is the same, and so is the program. But the three words have the same count, so the sorting leaves them as they came out of the <code>HashMap</code>, and that's in arbitrary order (9.3). With <code>--top 2</code>, you'd even get different words. No compiler error warns you about this. A test can. The one you just added has a tie between <code>one</code> and <code>three</code>, so it fails in some runs and passes in others, when the order is right by chance. The book's code has one with four equal words, which is much harder to pass by luck. Put the code back.</p>
+
+<blockquote><p><strong>What this means for your code.</strong> This is judgment. <code>freq</code> sorts all the words to show ten. A small heap, as in 9.4, could do it with less work, and it was left out on purpose. Counting has to go through the whole input anyway, there are usually far fewer different words than words, and everybody understands a sorted list. Keep the heap in mind for a day when you've measured that sorting is the slow part. The order of the output deserves more care. If people compare results from one day to the next, or if a test does, every tie needs a rule.</p></blockquote>
+
+<p><strong>Project A so far.</strong> Figure 9.20 shows where the new command fits in.</p>
+<figure data-embed="node/96c2e0b7-4af3"><figcaption>Figure 9.20. Project A after Chapter 9. A new command needs one new file, and a few lines in the others.</figcaption></figure>
+<p>Run the usual checks before you go on:</p>
+<pre><code>$ cargo fmt --check
+$ cargo clippy --all-targets -- -D warnings
+$ cargo test</code></pre>
+<p>All three commands share a weak spot. Give any of them a file that doesn't exist, and <code>textkit</code> panics, with a message meant for programmers. If an argument is wrong, it shows how to use the command, but not what the mistake was. Chapter 10 is about errors: how to pass them along, how to describe them, and how to tell the user what went wrong.</p>
+
 <h1 id="back-matter">Back Matter</h1>
 <h2 id="glossary">Glossary</h2>
 <ul><li><p><strong>Adapter</strong>: A method that turns an iterator into another iterator, such as <code>map</code> (9.6).</p></li><li><p><strong>Algebraic data type</strong>: A type built by combining others, either all together (a struct) or one at a time (an enum) (5.3).</p></li><li><p><strong>Allocation</strong>: Asking for a piece of the heap while the program runs (7.4).</p></li><li><p><strong>Arm</strong>: One line of a <code>match</code>: a pattern, and the code to run if the value fits it (4.5).</p></li><li><p><strong>Array</strong>: A fixed number of values of the same type, stored side by side (4.3).</p></li><li><p><strong>Associated function</strong>: A function defined in an <code>impl</code> block and reached through the type's name (5.2).</p></li><li><p><strong>Associated type</strong>: A type that belongs to a trait, and that each implementation chooses, such as <code>Item</code> in <code>Iterator</code> (8.4).</p></li><li><p><strong>Big O notation</strong>: A way to write how a cost grows with the number of items, such as O(1) or O(n) (9.1).</p></li><li><p><strong>Blanket implementation</strong>: An implementation of a trait for every type that meets a bound (8.3).</p></li><li><p><strong>Borrow</strong>: Using a value through a reference without taking ownership of it (1.2).</p></li><li><p><strong>B-tree</strong>: A way to keep keys sorted in small connected groups, used by <code>BTreeMap</code> (9.4).</p></li><li><p><strong>Build script</strong>: A program named <code>build.rs</code> that Cargo runs just before it compiles a package (2.5).</p></li><li><p><strong>Byte order mark</strong>: The character U+FEFF at the start of a file, used as a sign that the file is Unicode (7.5).</p></li><li><p><strong>Capacity</strong>: How much a <code>String</code> or <code>Vec</code> can hold before it needs a bigger piece of memory (6.1).</p></li><li><p><strong>Capture</strong>: What a closure does when it uses a variable from the code around it, by borrowing it or taking it over (4.6, 6.7).</p></li><li><p><strong>Character boundary</strong>: A position in a text where one character ends and the next begins (7.2).</p></li><li><p><strong>Clone</strong>: To make a separate second value by calling <code>clone</code>, including any data on the heap (6.2).</p></li><li><p><strong>Closure</strong>: A small function with no name that can use the variables around it (4.6).</p></li><li><p><strong>Code point</strong>: The number that Unicode gives to a character, written like U+00E9 (7.2).</p></li><li><p><strong>Collection</strong>: A type that holds any number of values, such as <code>Vec</code> or <code>HashMap</code> (Chapter 9).</p></li><li><p><strong>Component</strong>: One piece of a Rust toolchain, such as <code>rustc</code>, <code>cargo</code> or <code>clippy</code> (2.1).</p></li><li><p><strong>Conditional compilation</strong>: Including code in a build, or leaving it out, depending on the platform, features or kind of build (2.5, 3.6).</p></li><li><p><strong>Const block</strong>: A block marked <code>const</code>, which runs while the program is compiled (8.6).</p></li><li><p><strong>Const parameter</strong>: A name, such as <code>N</code>, that stands for a value in generic code, often a length (8.6).</p></li><li><p><strong>Constructor</strong>: An associated function that creates a value of its type, often named <code>new</code> (5.2).</p></li><li><p><strong>Consumer</strong>: A method that asks an iterator for its items and gives a result, such as <code>sum</code> (9.6).</p></li><li><p><strong>Copy type</strong>: A type whose values are copied when you assign or pass them, so the original still works (6.2).</p></li><li><p><strong>Cow</strong>: An enum that holds either a borrowed value or an owned one, and copies only when it has to (7.5).</p></li><li><p><strong>Crate</strong>: The unit of code that <code>rustc</code> compiles in one run, producing one program or library (2.2).</p></li><li><p><strong>Crate root</strong>: The source file that <code>rustc</code> starts from, whose contents form the top module of the crate (2.2, 3.1).</p></li><li><p><strong>Cross-compilation</strong>: Building a program on one platform to run on another (2.6).</p></li><li><p><strong>Dangling reference</strong>: A reference to a value that no longer exists, which safe Rust doesn't allow (6.3).</p></li><li><p><strong>Data race</strong>: Two or more threads accessing the same memory at the same time, where at least one writes and at least one is unsynchronized (1.2).</p></li><li><p><strong>Default implementation</strong>: The body of a method in a trait, which a type gets unless it writes its own (8.2).</p></li><li><p><strong>Deref coercion</strong>: The automatic conversion of a reference to one type into a reference to another, such as <code>&amp;String</code> to <code>&amp;str</code> (7.1).</p></li><li><p><strong>Dereference</strong>: To get from a reference to the value it points to, written with <code>*</code> (6.3).</p></li><li><p><strong>Derive macro</strong>: A macro that reads a type and writes routine code for it, run with <code>#[derive(…)]</code> (3.5).</p></li><li><p><strong>Destructuring</strong>: Taking a value apart with a pattern that names its parts (4.3).</p></li><li><p><strong>Discriminant</strong>: The integer that identifies which variant an enum value holds (5.3).</p></li><li><p><strong>Doc test</strong>: An example in a documentation comment that Cargo compiles and runs as a test (2.7).</p></li><li><p><strong>Drop</strong>: To clean up a value and give back what it holds, which Rust does when the owner goes out of scope (6.1).</p></li><li><p><strong>Dyn compatible</strong>: Able to be used as a trait object, which not every trait is (8.5).</p></li><li><p><strong>Dynamic dispatch</strong>: Finding out which method to call while the program runs (8.5).</p></li><li><p><strong>Dynamically sized type</strong>: A type whose size isn't known when the program is compiled, such as <code>str</code>, so it's used through a pointer (7.1).</p></li><li><p><strong>Edition</strong>: A set of opt-in language changes that a Rust project selects, such as the 2024 edition (Introduction, 1.3).</p></li><li><p><strong>Encoding</strong>: A rule for storing characters as bytes, such as UTF-8 (7.5).</p></li><li><p><strong>Enum</strong>: A type whose values are each one of a listed set of variants (5.3).</p></li><li><p><strong>Exhaustive</strong>: Covering every possible value, as the arms of a <code>match</code> must (5.5).</p></li><li><p><strong>Exit code</strong>: The number a program gives back when it ends, where 0 means success (4.7).</p></li><li><p><strong>Expression</strong>: Code that produces a value, such as <code>bytes / lines</code> (4.4).</p></li><li><p><strong>Extension trait</strong>: A trait made to add methods to a type from another crate (8.2).</p></li><li><p><strong>Feature</strong>: A named switch in a package that includes optional code or dependencies (2.5).</p></li><li><p><strong>Field</strong>: One of the values inside a struct, reached by name or by number (5.1).</p></li><li><p><strong>Garbage collector</strong>: A part of a language's runtime that finds and releases unused memory while the program runs (1.3).</p></li><li><p><strong>Generic</strong>: Written for types that are filled in later, as <code>Vec&lt;T></code> is (8.1).</p></li><li><p><strong>Grapheme cluster</strong>: What a reader sees as one character, which can be made of several code points (7.2).</p></li><li><p><strong>Hash</strong>: A number worked out from a value. Equal values always have equal hashes (9.3).</p></li><li><p><strong>Heap</strong>: The area of memory for data whose size isn't known in advance or can change (6.1).</p></li><li><p><strong>HIR</strong>: The compiler's high-level form of a program, close to the source code, on which types are checked (2.2).</p></li><li><p><strong>Integer overflow</strong>: A calculation whose result is too large or too small for its integer type (4.1).</p></li><li><p><strong>Integration test</strong>: A test in the <code>tests</code> folder, compiled as a separate crate, that uses a library or program from the outside (2.7).</p></li><li><p><strong>Iterator</strong>: A value that supplies items one at a time (4.6).</p></li><li><p><strong>Lazy evaluation</strong>: Putting off work until its result is needed, as iterators do (9.5).</p></li><li><p><strong>Lifetime</strong>: The part of a program for which a reference is valid, with a name such as <code>'a</code> when it has to be written (6.5).</p></li><li><p><strong>Lifetime elision</strong>: Leaving lifetimes out of a signature, so that the compiler fills them in by fixed rules (6.5).</p></li><li><p><strong>Linked list</strong>: A list in which each item has its own piece of memory, and holds the addresses of its neighbors (9.2).</p></li><li><p><strong>Linker</strong>: The program that joins a compiler's output into one file (2.1).</p></li><li><p><strong>LLVM</strong>: The compiler project that <code>rustc</code> uses to optimize code and turn it into machine code (2.2).</p></li><li><p><strong>Lockfile</strong>: <code>Cargo.lock</code>, the file that records the exact version of every dependency (2.3, 2.4).</p></li><li><p><strong>Manifest</strong>: The <code>Cargo.toml</code> file that describes a package or a workspace (2.3).</p></li><li><p><strong>Map</strong>: A collection that connects keys to values, such as <code>HashMap</code> (9.3).</p></li><li><p><strong>MCP (Model Context Protocol)</strong>: An open standard for connecting AI applications to external systems (1.6).</p></li><li><p><strong>Method</strong>: An associated function whose first parameter is <code>self</code>, called on a value with a dot (5.2).</p></li><li><p><strong>MIR</strong>: The compiler's mid-level form of a program, made of simple steps and jumps, on which borrows are checked (2.2).</p></li><li><p><strong>Module</strong>: A named container for code inside a crate, which also controls what other code can use (3.1).</p></li><li><p><strong>Module tree</strong>: All the modules in a crate, arranged by which contains which, with <code>crate</code> at the top (3.1).</p></li><li><p><strong>Monomorphization</strong>: Making a separate copy of generic code for each type it is used with (2.2, 8.1).</p></li><li><p><strong>Move</strong>: To hand a value to a new owner, after which the old variable can't be used (6.2).</p></li><li><p><strong>Mutable reference</strong>: A reference, written <code>&amp;mut</code>, that can change the value, and must be the only one in use (6.3).</p></li><li><p><strong>Newtype</strong>: A tuple struct around a single value, used to give that value a type of its own, or a rule that always holds (5.1, 7.6).</p></li><li><p><strong>Non-lexical lifetimes (NLL)</strong>: The rule that a borrow lasts until the last use of the reference, not until the end of the block (6.6).</p></li><li><p><strong>Null</strong>: In many languages, a special value meaning that there is nothing there. Rust uses <code>Option</code> instead (5.4).</p></li><li><p><strong>Option</strong>: The standard library's enum for a value that may be missing: <code>Some(value)</code> or <code>None</code> (5.4).</p></li><li><p><strong>Orphan rule</strong>: The rule that you can implement a trait for a type only if the trait or the type is from your own crate (8.2).</p></li><li><p><strong>Owner</strong>: The variable or value that's responsible for another value, and decides when it's dropped (6.1).</p></li><li><p><strong>Ownership</strong>: Rust's rules for which part of a program is responsible for a value, checked by the compiler (1.2).</p></li><li><p><strong>Package</strong>: A folder with a <code>Cargo.toml</code> file that describes one or more crates (2.3).</p></li><li><p><strong>Panic</strong>: Rust's way of stopping when a program hits an error it can't continue from, such as an out-of-bounds index (1.2).</p></li><li><p><strong>Partial move</strong>: Moving one field out of a value, which leaves the other fields usable but not the whole (6.2).</p></li><li><p><strong>Pattern</strong>: A description of a value's shape, used to compare values and take them apart (4.3, 4.5).</p></li><li><p><strong>Prelude</strong>: The set of common standard library names that every module can use without a <code>use</code> line (3.4).</p></li><li><p><strong>Primitive type</strong>: A type built into the language, such as <code>u32</code>, <code>bool</code> or <code>char</code> (4.1).</p></li><li><p><strong>Priority queue</strong>: A collection that always gives you its most important item first (9.4).</p></li><li><p><strong>Profile</strong>: A named set of compiler options, such as <code>dev</code> or <code>release</code> (2.5).</p></li><li><p><strong>Queue</strong>: A list where items join at one end and leave at the other (9.2).</p></li><li><p><strong>Raw string literal</strong>: A string literal that starts with <code>r</code>, in which a backslash has no special meaning (7.1).</p></li><li><p><strong>Re-export</strong>: Offering an item under an additional path with <code>pub use</code> (3.4).</p></li><li><p><strong>Reborrow</strong>: To borrow a value through a reference you already have, which sets that reference aside until the new one is finished with (6.4).</p></li><li><p><strong>Refactoring</strong>: Rearranging code without changing what the program does (5.7).</p></li><li><p><strong>Reference</strong>: An address that leads to a value owned by something else, and is always valid (6.3).</p></li><li><p><strong>Refutable pattern</strong>: A pattern that some values of the type don't fit, such as <code>Some(line)</code> (5.5).</p></li><li><p><strong>Registry</strong>: A service that Cargo downloads packages from. The default is crates.io (2.4).</p></li><li><p><strong>Release channel</strong>: One of the three streams Rust is released through: stable, beta and nightly (2.1).</p></li><li><p><strong>Ring buffer</strong>: A fixed piece of memory used in a circle, so that after the last place comes the first (9.2).</p></li><li><p><strong>Scope</strong>: The part of a program where a variable can be used (6.1).</p></li><li><p><strong>Sealed trait</strong>: A public trait that only its own crate can implement (8.6).</p></li><li><p><strong>Semantic versioning (SemVer)</strong>: A numbering scheme in which the version number says whether a release is compatible with earlier ones (2.4).</p></li><li><p><strong>Set</strong>: A collection that holds each value only once, such as <code>HashSet</code> (9.3).</p></li><li><p><strong>Shared reference</strong>: A reference, written <code>&amp;</code>, for reading a value, which any number of parts of a program can hold at once (6.3).</p></li><li><p><strong>Signature</strong>: The first line of a function: its name, its parameters and the type it returns (4.2, 4.4).</p></li><li><p><strong>Slice</strong>: A view of several values in a row, such as <code>&amp;[u64]</code>: the address of the first one, and how many there are (7.3).</p></li><li><p><strong>Stable sort</strong>: A sort that leaves equal items in the order they were in (9.1).</p></li><li><p><strong>Stack</strong>: The area of memory that holds the local variables of the functions that are running (6.1).</p></li><li><p><strong>State machine</strong>: A description of the states something can be in, and of what moves it from one to another (5.6).</p></li><li><p><strong>Statement</strong>: Code that does something without producing a value, such as a <code>let</code> line (4.4).</p></li><li><p><strong>Static dispatch</strong>: Calling a method that the compiler has already chosen (8.5).</p></li><li><p><strong>String literal</strong>: Text written between quotes in the code and stored in the compiled program (7.1).</p></li><li><p><strong>String slice</strong>: A <code>&amp;str</code>: the address and length of some text that something else owns (7.1).</p></li><li><p><strong>Struct</strong>: A type that you define by grouping other types together as fields (5.1).</p></li><li><p><strong>Supertrait</strong>: A trait that a type must have before it can have another (8.3).</p></li><li><p><strong>Systems software</strong>: Software that other software depends on, such as operating systems, databases and runtimes (1.1).</p></li><li><p><strong>Target</strong>: The platform that a program is built for, named by its processor, vendor and operating system (2.6).</p></li><li><p><strong>Toolchain</strong>: A complete installation of the Rust compiler and its related tools (2.1).</p></li><li><p><strong>Trait</strong>: A named set of methods, and sometimes other items, that a type can implement (8.2).</p></li><li><p><strong>Trait bound</strong>: A condition that a type parameter must have a certain trait, as in <code>T: Display</code> (8.3).</p></li><li><p><strong>Trait object</strong>: A value of which only the trait is known, written <code>dyn Trait</code> and used through a pointer (8.5).</p></li><li><p><strong>Tuple</strong>: A fixed group of values that can have different types, reached by position (4.3).</p></li><li><p><strong>Tuple struct</strong>: A struct whose fields have numbers instead of names (5.1).</p></li><li><p><strong>Two-phase borrow</strong>: A mutable borrow that the compiler treats as a shared one until the call it's for begins (6.4).</p></li><li><p><strong>Type alias</strong>: A second name for an existing type, defined with <code>type</code> (8.4).</p></li><li><p><strong>Type annotation</strong>: A type written in the code, such as the <code>u32</code> in <code>let lines: u32</code> (4.2).</p></li><li><p><strong>Type inference</strong>: The compiler working out a type that the code leaves out (4.2).</p></li><li><p><strong>Type parameter</strong>: A name, such as <code>T</code>, that stands for a type in generic code (8.1).</p></li><li><p><strong>Typestate</strong>: A pattern in which each state is a type of its own, so that using the wrong state doesn't compile (5.6).</p></li><li><p><strong>Undefined behavior</strong>: An operation for which a language makes no promise about what the program does (1.2).</p></li><li><p><strong>Unicode scalar value</strong>: Any code point that isn't reserved for UTF-16, which is what a <code>char</code> holds (4.1, 7.2).</p></li><li><p><strong>Unit</strong>: The empty tuple, <code>()</code>, used when there is no useful value (4.3).</p></li><li><p><strong>Unit test</strong>: A test kept in the same file as the code it tests, able to use private functions (2.7).</p></li><li><p><strong>Unsafe Rust</strong>: Code in which five extra operations are allowed and the programmer must uphold some guarantees the compiler can't check (1.2).</p></li><li><p><strong>Use after free</strong>: Accessing memory after it has been released (1.1, 1.2).</p></li><li><p><strong>UTF-8</strong>: A way to store text as bytes, with one to four bytes for each character (7.2).</p></li><li><p><strong>Variant</strong>: One of the possibilities listed in an enum, which can carry data of its own (5.3).</p></li><li><p><strong>Visibility</strong>: Whether an item can be used from a particular place in the code, set with <code>pub</code> and its limited forms (3.3).</p></li><li><p><strong>Vtable</strong>: A table with the addresses of a trait's methods for one type, used by trait objects (8.5).</p></li><li><p><strong>Where clause</strong>: A part of a signature, after <code>where</code>, that lists trait bounds (8.3).</p></li><li><p><strong>Workspace</strong>: A group of packages that Cargo manages together, with one <code>Cargo.lock</code> and one <code>target</code> folder (2.3).</p></li><li><p><strong>Zero-cost abstraction</strong>: A higher-level feature that adds no run-time overhead compared with equivalent lower-level code (1.2).</p></li></ul>

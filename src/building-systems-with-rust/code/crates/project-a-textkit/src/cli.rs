@@ -4,6 +4,7 @@ use std::ffi::OsString;
 
 use crate::command::Command;
 use crate::format::{Format, Text, format_named};
+use crate::freq;
 use crate::report::Report;
 use crate::search;
 use crate::stats;
@@ -14,6 +15,7 @@ pub const USAGE: &str = "usage: textkit [--format text|json|csv] COMMAND
 commands:
        stats [FILE]
        search TEXT [FILE]
+       freq [FILE] [--top N]
        --version";
 
 /// Returns the format and the command that the arguments ask for, or `None` if
@@ -31,7 +33,9 @@ pub fn parse_args(args: &[OsString]) -> Option<(&'static dyn Format, Command)> {
 /// Reads the text that a command works on, which is empty if it needs none.
 pub fn read_input(command: &Command) -> String {
     match command {
-        Command::Stats(config) | Command::Search { config, .. } => config.source().read(),
+        Command::Stats(config) | Command::Search { config, .. } | Command::Freq { config, .. } => {
+            config.source().read()
+        }
         Command::Version => String::new(),
     }
 }
@@ -41,6 +45,7 @@ pub fn run<'a>(command: &Command, input: &'a str) -> Report<'a> {
     match command {
         Command::Stats(_) => Report::Stats(stats::count(input)),
         Command::Search { text, .. } => Report::Search(search::search(input, text)),
+        Command::Freq { top, .. } => Report::Freq(freq::freq(input, *top)),
         Command::Version => Report::Version(version()),
     }
 }

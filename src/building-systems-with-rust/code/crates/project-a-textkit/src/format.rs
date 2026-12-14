@@ -8,6 +8,7 @@ pub use csv::Csv;
 pub use json::Json;
 pub use text::Text;
 
+use crate::freq::WordCount;
 use crate::report::Report;
 use crate::search::Match;
 use crate::stats::Counts;
@@ -20,6 +21,9 @@ pub trait Format {
     /// Writes the result of `Command::Search`.
     fn search(&self, matches: &[Match]) -> String;
 
+    /// Writes the result of `Command::Freq`.
+    fn freq(&self, words: &[WordCount]) -> String;
+
     /// Writes the result of `Command::Version`.
     fn version(&self, version: &str) -> String;
 
@@ -28,6 +32,7 @@ pub trait Format {
         match report {
             Report::Stats(counts) => self.stats(counts),
             Report::Search(matches) => self.search(matches),
+            Report::Freq(words) => self.freq(words),
             Report::Version(version) => self.version(version),
         }
     }
