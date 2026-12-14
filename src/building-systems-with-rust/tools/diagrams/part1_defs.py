@@ -1778,3 +1778,37 @@ D["6d25f9b0-3ac8"] = """<h1>How a loop over &amp;batch gets its items</h1>""" + 
     '<div class="row">' + box("std::slice::Iter", "The iterator of the <b>Vec</b>. The loop calls <b>next</b> on it until it gets <b>None</b>", "blue") + "</div>",
     '<div class="row">' + box("&amp;Upload, &amp;Upload, …", "The body runs once for each item", "grey") + "</div>",
 ])
+
+
+# Chapter 9: every way into the collection leads through push
+def way_in(y, code, via):
+    return (small(2, y, code, "grey", 150)
+            + f'<path d="M153 {y + 19} H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#in)"/>'
+            + centered(184, y + 13, via, 11))
+
+
+D["e82c5f17-0da9"] = """<h1>Every item comes in through push</h1>
+<svg viewBox="0 28 628 206" width="628" height="206">""" + marker("in") + "".join([
+    way_in(34, "last.push(item)", ""), way_in(94, "last.extend(items)", ""), way_in(154, "items.collect()", ""),
+    '<rect x="218" y="34" width="110" height="158" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    centered(273, 108, "push", 14), centered(273, 128, "keeps the limit", 11.5),
+    '<path d="M329 113 H380" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#in)"/>',
+    '<rect x="384" y="34" width="242" height="158" rx="9" fill="none" stroke="var(--divider)" stroke-width="1.5" stroke-dasharray="5 4"/>',
+    centered(505, 60, "Recent&lt;u32, 2>", 13), line_of(405, 90, "items, which is private", 12),
+    "".join(cells(405, 98, ["85", "430"], "blue", 100)),
+    line_of(405, 160, "Never more than 2", 12),
+    line_of(2, 226, "The VecDeque inside has no limit of its own, so the only way to it is through push."),
+]) + "</svg>"
+
+
+# Chapter 9: which trait makes which code work
+D["4fb61a09-d3e2"] = """<h1>Each trait opens one more door</h1>""" + "".join(
+    f'<div class="row" style="margin-bottom:8px">{box(trait, body, color)}{box(use, why, "grey")}</div>'
+    for trait, body, color, use, why in [
+        ("IntoIterator for &amp;Recent", "Calls <b>iter</b>", "blue", "for time in &amp;last", "Reads the items"),
+        ("IntoIterator for &amp;mut Recent", "Calls <b>iter_mut</b>", "blue", "for time in &amp;mut last", "Changes the items"),
+        ("IntoIterator for Recent", "Hands over the items", "blue", "for time in last", "Takes the items"),
+        ("Extend", "Calls <b>push</b> for each item", "acc", "last.extend([97, 101])", "Adds many items"),
+        ("FromIterator", "Starts empty, and calls <b>extend</b>", "acc", "times.collect()", "Makes a new one"),
+        ("Index", "Asks the <b>VecDeque</b>", "warm", "last[0]", "Reaches one item"),
+    ])

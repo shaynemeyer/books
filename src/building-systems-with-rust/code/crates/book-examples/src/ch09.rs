@@ -6,4 +6,5 @@ pub mod lists;
 pub mod loops;
 pub mod maps;
 pub mod queues;
+pub mod recent;
 pub mod sorted;
