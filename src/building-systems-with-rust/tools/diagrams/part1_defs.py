@@ -1005,7 +1005,7 @@ D["b96e3f08-d4a1"] = """<h1>What could go wrong if push were allowed</h1>
 
 # Chapter 6: a reborrow over time
 def borrow_lanes(lines, lanes, top=34, height=36, left=330, width=100):
-    """Code down the left, and one lane per variable: 1 is usable, 0 is lent out."""
+    """Code down the left, and one lane per variable: 1 is usable, 0 is lent out, or (color, dash, label)."""
     parts = []
     for i, text in enumerate(lines):
         y = top + i * height
@@ -1014,7 +1014,8 @@ def borrow_lanes(lines, lanes, top=34, height=36, left=330, width=100):
         x = left + n * width
         parts.append(line_of(x + 45, 18, name, 13, "ink", 650).replace("<text ", '<text text-anchor="middle" '))
         for start, end, usable in runs:
-            color, dash, label = ("green", "", "in use") if usable else ("grey", ' stroke-dasharray="4 3"', "lent out")
+            color, dash, label = usable if isinstance(usable, tuple) else (
+                ("green", "", "in use") if usable else ("grey", ' stroke-dasharray="4 3"', "lent out"))
             y, h = top + start * height + 3, (end - start + 1) * height - 6
             parts.append(f'<rect x="{x}" y="{y}" width="90" height="{h}" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
                          f'<text x="{x + 45}" y="{y + h / 2 + 4}" text-anchor="middle" font-size="12" fill="var(--svg-{"ink" if usable else "muted"})">{label}</text>')
@@ -1028,3 +1029,15 @@ D["6fa2d815-03ce"] = """<h1>A reborrow is a loan on top of a loan</h1>
     [("name", [(0, 0, 1), (1, 4, 0), (5, 5, 1)]),
      ("editor", [(1, 1, 1), (2, 3, 0), (4, 4, 1)]),
      ("other", [(2, 3, 1)])]) + line_of(2, 278, "On every line, only one of the three can be used.") + "</svg>"
+
+
+# Chapter 6: the lifetimes of two texts and a reference to one of them
+LIVES = ("blue", "", "lives")
+D["d74b19e6-a03f"] = """<h1>The result is valid only while both inputs are</h1>
+<svg viewBox="0 0 628 346" width="628" height="346">""" + borrow_lanes(
+    ["let first = String::from(…);", "let winner;", "{", "    let second = String::from(…);",
+     "    winner = longer(&amp;first, &amp;second);", "}", 'println!("{winner}");'],
+    [("first", [(0, 6, LIVES)]), ("second", [(3, 4, LIVES)]),
+     ("winner", [(4, 4, ("green", "", "valid")), (5, 6, ("warm", ' stroke-dasharray="4 3"', "not valid"))])],
+).replace("<text ", '<text xml:space="preserve" ') + line_of(2, 314, "winner may refer to second, and second is dropped at the inner closing brace.") \
+    + line_of(2, 334, "The last line uses winner after that, so the program doesn't compile.") + "</svg>"
