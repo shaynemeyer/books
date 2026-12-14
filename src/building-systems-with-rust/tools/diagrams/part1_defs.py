@@ -1462,3 +1462,69 @@ D["7a41d8c5-90ef"] = ("<h1>Project A after Chapter 8: textkit writes JSON and CS
 ]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
     + later("freq", "Chapter 9") + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 9: concept map
+D["a1f74c26-e8d0"] = "<h1>Chapter 9 at a glance: where to keep things, and how to go through them</h1>" + DOWN.join([
+    band("In a row (9.1 and 9.2)",
+         box("Vec", "A list that grows at the end. The one to start with", "acc"),
+         box("VecDeque and LinkedList", "Lists that can also change at the front", "blue")),
+    band("By key, or by order (9.3 and 9.4)",
+         box("HashMap and HashSet", "Look up a value by its key", "acc"),
+         box("BTreeMap and BinaryHeap", "Keep keys sorted, or the largest item at hand", "blue")),
+    band("Go through them (9.5 to 9.7)",
+         box("Iterators", "Supply items one at a time, only when asked", "warm"),
+         box("Adapters and consumers", "Filter, change, count and collect", "warm"),
+         box("IntoIterator", "What a <b>for</b> loop uses", "warm")),
+    band("Build and choose (9.8 and 9.9)",
+         box("Your own collection", "A type that others can loop over", "grey"),
+         box("Choosing", "Which collection suits which job", "grey")),
+    band("Put it together (9.10)",
+         box("freq in textkit", "Counts words in a HashMap, and ranks them with iterators", "green")),
+])
+
+
+# Chapter 9: the length and the capacity of a Vec
+def room(y, code, used, capacity, note):
+    return (line_of(2, y + 24, code, 12.5, "ink", 400, CODE)
+            + cells(224, y, [str(size) for size in used] + [""] * (capacity - len(used)), "acc", 37).replace('font-size="14"', 'font-size="12.5"')
+            + line_of(534, y + 16, f"length {len(used)}", 12, "ink", 650) + line_of(534, y + 33, note))
+
+
+D["6b03e9d7-52fc"] = """<h1>The length is what's there, and the capacity is the room</h1>
+<svg viewBox="0 0 628 324" width="628" height="324">""" + "".join([
+    line_of(2, 14, "After this line", 13, "muted", 650), line_of(224, 14, "The list's piece of the heap", 13, "muted", 650),
+    line_of(2, 50, "let mut sizes = Vec::new();", 12.5, "ink", 400, CODE), line_of(224, 50, "No piece yet"),
+    line_of(534, 42, "length 0", 12, "ink", 650), line_of(534, 59, "capacity 0"),
+    room(76, "sizes.push(120);", [120], 4, "capacity 4"),
+    room(126, "sizes.push(96);", [120, 80, 4200, 96], 4, "capacity 4"),
+    room(176, "sizes.push(310);", [120, 80, 4200, 96, 310], 8, "capacity 8"),
+    room(226, "sizes.clear();", [], 8, "capacity 8"),
+    line_of(2, 296, "Solid boxes are items, and dashed ones are free room. Only the first push and the one of 310 ask for"),
+    line_of(2, 314, "memory, and the second of them moves the four items. clear drops the items, but keeps the room."),
+]) + "</svg>"
+
+
+# Chapter 9: two ways to remove an item
+def file_cells(y, names, colors):
+    return "".join(cells(92 + i * 100, y, [name], color, 100).replace('font-size="14"', 'font-size="12.5"')
+                   for i, (name, color) in enumerate(zip(names, colors)))
+
+
+def shift(x1, x2, y):
+    return (f'<path d="M{x1} {y} L{x2} {y + 30}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#shift)"/>')
+
+
+D["d81c5a4f-07e3"] = """<h1>Two ways to take out the second item</h1>
+<svg viewBox="0 0 628 322" width="628" height="322">""" + marker("shift") + "".join([
+    line_of(2, 14, "names.remove(1)", 13.5, "ink", 650, CODE),
+    line_of(2, 50, "Before"), file_cells(26, ["app.log", "db.log", "web.log", "old.log", "new.log"], ["blue", "warm", "acc", "acc", "acc"]),
+    shift(342, 248, 66), shift(442, 348, 66), shift(542, 448, 66),
+    line_of(2, 122, "After"), file_cells(98, ["app.log", "web.log", "old.log", "new.log", ""], ["blue", "acc", "acc", "acc", "grey"]),
+    '<path d="M0 154 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 180, "names.swap_remove(1)", 13.5, "ink", 650, CODE),
+    line_of(2, 216, "Before"), file_cells(192, ["app.log", "db.log", "web.log", "old.log", "new.log"], ["blue", "warm", "blue", "blue", "acc"]),
+    shift(542, 248, 232),
+    line_of(2, 288, "After"), file_cells(264, ["app.log", "new.log", "web.log", "old.log", ""], ["blue", "acc", "blue", "blue", "grey"]),
+]) + ('</svg><div class="s" style="margin-top:8px">Yellow is taken out, orange moves, and blue stays where it is. '
+      'remove keeps the order. swap_remove moves only one item, however long the list is.</div>')
