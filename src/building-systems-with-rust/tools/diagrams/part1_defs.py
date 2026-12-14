@@ -863,3 +863,45 @@ D["4be17a9d-02fc"] = ("<h1>Project A after Chapter 5: types between the steps</h
     + later("Words, search", "Chapter 7") + later("JSON and CSV", "Chapter 8") + later("freq", "Chapter 9")
     + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 6 at a glance
+D["c8027be4-69d1"] = "<h1>Chapter 6 at a glance: who is responsible for a value</h1>" + DOWN.join([
+    band("Own it (6.1 and 6.2)",
+         box("The rules", "One owner for each value, which cleans it up at the end", "blue"),
+         box("Moves", "Hand a value to a new owner, and the old one can't use it", "blue")),
+    band("Lend it (6.3 and 6.4)",
+         box("References", "Many readers, or one writer, but not both at once", "acc"),
+         box("Reborrowing", "Pass on a <b>&amp;mut</b> for a while, and get it back", "acc")),
+    band("For how long (6.5 and 6.6)",
+         box("Lifetimes", "Say which input a returned reference comes from", "warm"),
+         box("Non-lexical lifetimes", "A borrow ends at its last use, not at the closing brace", "warm")),
+    band("In closures (6.7)",
+         box("Capturing", "A closure borrows the variables it uses, or takes them over", "grey")),
+    band("Put it together (6.8)",
+         box("textkit, explained", "A reason for every <b>&amp;</b>, and for every value that's handed over", "green")),
+])
+
+
+# Chapter 6: a String on the stack and the heap
+def cells(x, y, texts, color, width=40):
+    return "".join(
+        f'<rect x="{x + i * width}" y="{y}" width="{width}" height="38" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
+        f'<text x="{x + i * width + width / 2}" y="{y + 24}" text-anchor="middle" font-size="14" font-family="ui-monospace, Menlo, monospace" fill="var(--svg-ink)">{t}</text>'
+        for i, t in enumerate(texts) for dash in ['' if t else ' stroke-dasharray="4 3"'])
+
+
+D["27d5e9b0-a46c"] = """<h1>One String, in two places</h1>
+<svg viewBox="0 0 628 206" width="628" height="206">
+<defs><marker id="own" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--arrow)"/></marker></defs>
+<text x="2" y="14" font-size="13" font-weight="650" fill="var(--svg-muted)">Stack: the variable name</text>
+<text x="300" y="14" font-size="13" font-weight="650" fill="var(--svg-muted)">Heap: the text</text>
+""" + "".join(
+    f'<rect x="2" y="{y}" width="196" height="38" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>'
+    f'<text x="14" y="{y + 24}" font-size="13.5" fill="var(--svg-ink)">{k}</text>'
+    f'<text x="186" y="{y + 24}" text-anchor="end" font-size="13.5" font-weight="650" fill="var(--svg-ink)">{v}</text>'
+    for y, k, v in [(26, "address", ""), (64, "length", "11"), (102, "capacity", "14")]
+) + '<circle cx="180" cy="45" r="4" fill="var(--arrow)"/><path d="M180 45 H298" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own)"/>' + cells(300, 26, list("app.log.old") + [""] * 3, "acc", 23) + """
+<text x="300" y="84" font-size="12" fill="var(--svg-muted)">11 bytes in use, and room for 3 more (dashed)</text>
+<text x="2" y="172" font-size="12" fill="var(--svg-muted)">The part on the stack always has the same size. The part on the heap can grow.</text>
+<text x="2" y="192" font-size="12" fill="var(--svg-muted)">When name goes out of scope, both are given back.</text></svg>"""
