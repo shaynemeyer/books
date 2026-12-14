@@ -1528,3 +1528,54 @@ D["d81c5a4f-07e3"] = """<h1>Two ways to take out the second item</h1>
     line_of(2, 288, "After"), file_cells(264, ["app.log", "new.log", "web.log", "old.log", ""], ["blue", "acc", "blue", "blue", "grey"]),
 ]) + ('</svg><div class="s" style="margin-top:8px">Yellow is taken out, orange moves, and blue stays where it is. '
       'remove keeps the order. swap_remove moves only one item, however long the list is.</div>')
+
+
+# Chapter 9: a VecDeque reuses the room at the start
+def ring(y, code, names, first, note):
+    """Four slots with the item in each, or "" for free room, and the slot where the queue starts."""
+    middle = 224 + first * 100 + 50
+    return "".join([
+        line_of(2, y + 44, code, 12.5, "ink", 400, CODE),
+        line_of(middle, y + 8, "front", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+        "".join(cells(224 + i * 100, y + 20, [name], "grey" if not name else "green" if name == "new.log" else "acc", 100)
+                .replace('font-size="14"', 'font-size="12.5"') for i, name in enumerate(names)),
+        line_of(224, y + 76, note),
+    ])
+
+
+D["4e8a1c73-d92b"] = """<h1>A VecDeque goes around in a circle</h1>
+<svg viewBox="0 0 628 346" width="628" height="346">""" + "".join([
+    line_of(2, 14, "After this line", 13, "muted", 650), line_of(224, 14, "Its piece of the heap, with room for 4", 13, "muted", 650),
+    ring(30, "VecDeque::from([…])", ["app.log", "db.log", "web.log", "old.log"], 0, "Full"),
+    ring(126, "pop_front(), twice", ["", "", "web.log", "old.log"], 2, "Nothing moves. The front is now further along"),
+    ring(222, 'push_back("new.log")', ["new.log", "", "web.log", "old.log"], 2, "Past the last place, it goes on at the first"),
+    line_of(2, 338, "The order is web.log, old.log, new.log, although new.log comes first in memory."),
+]) + "</svg>"
+
+
+# Chapter 9: side by side, or one by one
+def node(x, y, name):
+    return "".join([
+        f'<rect x="{x}" y="{y}" width="118" height="56" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+        line_of(x + 59, y + 22, name, 12.5, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+        f'<path d="M{x} {y + 32} H{x + 118} M{x + 59} {y + 32} V{y + 56}" stroke="var(--blue-border)" stroke-width="1"/>',
+        line_of(x + 29, y + 48, "before", 11).replace("<text ", '<text text-anchor="middle" '),
+        line_of(x + 89, y + 48, "after", 11).replace("<text ", '<text text-anchor="middle" '),
+    ])
+
+
+def both_ways(x1, y1, x2, y2):
+    return (f'<path d="M{x1} {y1} L{x2} {y2}" fill="none" stroke="var(--arrow)" stroke-width="1.5" '
+            'marker-start="url(#node)" marker-end="url(#node)"/>')
+
+
+D["c37f05d8-6ba1"] = """<h1>Three names in a Vec, and in a LinkedList</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("node").replace('orient="auto"', 'orient="auto-start-reverse"') + "".join([
+    line_of(2, 14, "Vec: one piece of the heap", 13, "muted", 650),
+    cells(2, 26, ["app.log", "db.log", "web.log"], "acc", 118).replace('font-size="14"', 'font-size="12.5"'),
+    '<path d="M0 88 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 114, "LinkedList: one piece for each item, anywhere on the heap", 13, "muted", 650),
+    node(2, 130, "app.log"), node(250, 186, "db.log"), node(500, 138, "web.log"),
+    both_ways(122, 166, 248, 206), both_ways(370, 206, 498, 172),
+    line_of(2, 280, "Each item also holds the addresses of the ones before and after it."),
+]) + "</svg>"
