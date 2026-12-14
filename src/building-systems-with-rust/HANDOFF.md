@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction and Chapters 1 to 6 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 6 and section 7.1 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -70,9 +70,10 @@ Not created yet: the published page and `fuzz/`.
 - Section 6.5 drafted: Figure 6.7 (`d74b19e6-a03f`), Table 6.6, references 168 to 170, 2 glossary entries. It uses a throwaway `returned-text` project. The examples are in `ch06/lifetimes.rs`, tested in dev and release builds on macOS and in CI (commit `8d6bc6c`). The error messages were captured on macOS on December 14, 2026. It promises that `search` in Chapter 7 will return results that borrow from the input, like `Match` here.
 - Section 6.6 drafted: Figure 6.8 (`0e95b7c4-d26a`), Table 6.7, references 171 to 173, 1 glossary entry. It uses a throwaway `last-use` project. The examples are in `ch06/last_use.rs`, tested in dev and release builds on macOS and in CI (commit `820d0b5`). It says that `first_or_add` is still refused by Rust 1.100. If a later version accepts it (Polonius), its `compile_fail` doctest will fail, and the text needs changing. It promises locks in Chapter 20 and `entry` in Chapter 9.
 - Section 6.7 drafted: Figure 6.9 (`8c3de592-70b1`), Table 6.8, references 174 to 176, no new glossary entries (Capture was extended). It uses a throwaway `captured-values` project. The examples are in `ch06/captures.rs`, tested in dev and release builds on macOS and in CI (commit `67cdbe5`). It promises `move` closures for threads in Chapter 20.
-- Section 6.8, the summary, drafted: Figure 6.10 (`b2f81ce4-39d7`), Table 6.9, reference 177. `textkit` already passed its data by reference, so the text explains each decision. The only code change is that `version` and `Report::Version` use `&'static str`. What the program does is unchanged, and so is `tests/cli.rs`. The source files match the text, so keep them in step. The two errors in "Break it on purpose" were captured on macOS on December 14, 2026. Tested on macOS, not yet in CI.
+- Section 6.8, the summary, drafted: Figure 6.10 (`b2f81ce4-39d7`), Table 6.9, reference 177. `textkit` already passed its data by reference, so the text explains each decision. The only code change is that `version` and `Report::Version` use `&'static str`. What the program does is unchanged, and so is `tests/cli.rs`. The source files match the text, so keep them in step. The two errors in "Break it on purpose" were captured on macOS on December 14, 2026. Tested on macOS and in CI (commit `e822f54`).
 - Chapter 6 is fully drafted: sections 6.1 to 6.8, Figures 6.1 to 6.10, Tables 6.1 to 6.9.
-- Next: Chapter 7's opening and section 7.1, `str`, `String` and string literals. The chapter's project work is word and character counts for `stats`, and `search` returning lines borrowed from the input. `run` drops the text before it returns, so for `search` the text needs an owner that lives longer, as 6.8 says.
+- Chapter 7's opening and section 7.1 drafted: Figures 7.1 (`e94c07b3-5a1d`, the concept map) and 7.2 (`3fa6d18c-72e0`), Tables 7.1 and 7.2, references 178 to 182, 5 glossary entries. It uses a throwaway `text-types` project, so `textkit` is unchanged. The examples are in `ch07/text_types.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages and the sizes in Table 7.1 were captured on macOS on December 14, 2026. It promises what joining text costs in 7.4.
+- Next: section 7.2, UTF-8 and character boundaries. The chapter's project work, in 7.7, is word and character counts for `stats`, and `search` returning lines borrowed from the input. `run` drops the text before it returns, so for `search` the text needs an owner that lives longer, as 6.8 says.
 
 ## Chapter 1 notes
 
@@ -85,7 +86,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 178. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 183. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

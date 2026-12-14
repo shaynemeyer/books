@@ -1095,3 +1095,42 @@ D["b2f81ce4-39d7"] = ("<h1>Project A after Chapter 6: who owns what</h1>" + DOWN
     + later("Words, search", "Chapter 7") + later("JSON and CSV", "Chapter 8") + later("freq", "Chapter 9")
     + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 7: concept map
+D["e94c07b3-5a1d"] = "<h1>Chapter 7 at a glance: text, and views of it</h1>" + DOWN.join([
+    band("Who owns the text? (7.1)",
+         box("Literal", "Text that's part of the program", "blue"),
+         box("String", "Text that a value owns, and that can grow", "blue"),
+         box("&amp;str", "A view of text that something else owns", "blue")),
+    band("What's inside it? (7.2 and 7.3)",
+         box("UTF-8", "A character takes one to four bytes, so positions need care", "acc"),
+         box("Slices", "A view of part of a text or a list, without a copy", "acc")),
+    band("At the edges (7.4 and 7.5)",
+         box("Performance", "Which operations copy text, and how to avoid it", "warm"),
+         box("Bytes and encodings", "Data that may not be valid text", "warm")),
+    band("Your own types (7.6)",
+         box("String-like types", "Text with a rule of its own, such as a name that's never empty", "grey")),
+    band("Put it together (7.7)",
+         box("Words and search in textkit", "More counts for <b>stats</b>, and matching lines borrowed from the input", "green")),
+])
+
+
+# Chapter 7: a literal, a String and a &str in memory
+D["3fa6d18c-72e0"] = """<h1>Three variables, and two copies of the text</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("str1") + "".join([
+    line_of(2, 14, "Stack: the variables", 13, "muted", 650),
+    line_of(400, 14, "In the program", 13, "muted", 650),
+    slot(2, 26, 270, "literal: &amp;str", "address, 7", "green"),
+    cells(400, 26, list("app.log"), "grey", 30),
+    line_of(400, 82, "Can't be changed"),
+    line_of(400, 112, "Heap", 13, "muted", 650),
+    slot(2, 124, 270, "owned: String", "address, 7, 7", "blue"),
+    cells(400, 124, list("app.log"), "acc", 30),
+    line_of(400, 180, "Given back when owned is dropped"),
+    slot(2, 194, 270, "borrowed: &amp;str", "address, 7", "green"),
+    link("M260 45 H398", 260, 45, "str1"), link("M260 143 H398", 260, 143, "str1"),
+    link("M260 213 H330 V155 H398", 260, 213, "str1"),
+    line_of(2, 268, "A &amp;str is an address and a length, wherever the text is. A String also has a capacity."),
+    line_of(2, 288, "borrowed leads straight to the text, not to the variable owned."),
+]) + "</svg>"
