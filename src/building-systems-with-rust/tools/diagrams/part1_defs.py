@@ -610,3 +610,66 @@ D["d27b4e08-91cf"] = ("""<h1>Finding an element of a [u32; 4]</h1>
     + '</div><div class="col" style="flex:1;gap:5px">'
     + box("values[4]", "Is 4 less than the length, 4? No", "acc") + '<div class="c arrow">↓</div>'
     + box("Panic", "Nothing outside the array is read", "warm") + "</div></div>")
+
+
+# Chapter 4: the value of a function body
+def body(title, last, steps, cls):
+    return (f'<div style="flex:1"><div class="lbl" style="margin-bottom:5px">{title}</div>'
+            f'<div class="box grey">{code("fn average(…) -> usize {", f"    <b>{last}</b>", "}")}</div>'
+            + DOWN + box(*steps[0], "blue") + DOWN + box(*steps[1], cls) + "</div>")
+
+
+D["a9f5017c-6ed2"] = ("<h1>What one semicolon changes</h1>"
+    '<div class="row">'
+    + body("The last line is an expression", "bytes / lines", [
+        ("The body has a value", "It is the value of the last expression"),
+        ("Returns a usize", "This matches the signature")], "green")
+    + body("The last line is a statement", "bytes / lines;", [
+        ("The body has no value to give", "The division's result is thrown away"),
+        ("Returns ()", "The signature says usize, so this is error E0308")], "acc")
+    + "</div>")
+
+
+# Chapter 4: choosing a match arm
+def arm(pattern, test, result, cls, style=""):
+    return (f'<div class="row" style="align-items:center"><div class="box {cls}" style="width:170px;flex:none;{style}"><span class="mono"><b>{pattern}</b></span></div>'
+            f'<div class="box {cls}" style="flex:1;{style}"><span class="s">{test}</span></div>'
+            f'<div class="arrow">→</div><div class="box {cls}" style="width:170px;flex:none;{style}"><span class="b">{result}</span></div></div>')
+
+
+D["f83d16b0-a24c"] = ("<h1>How match chooses, for a length of 120</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="width:170px;flex:none">Pattern</div><div class="lbl" style="flex:1">Does 120 fit?</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="width:170px;flex:none">Result</div></div>'
+    + arm("0", "No. Try the next one", "Skipped", "grey") + DOWN
+    + arm("1..=80", "No. Try the next one", "Skipped", "grey") + DOWN
+    + arm("_", "Yes. This matches anything", "too long", "acc")
+    + '<div class="s" style="margin-top:12px">The first pattern that fits is used, and the rest are never tried. The result becomes the value of the whole match.</div>')
+
+
+# Chapter 4: the path through a loop
+D["35ce82d7-0b9f"] = """<h1>Three ways through the body of a loop</h1>
+<svg viewBox="0 0 628 330" width="628" height="330">
+<defs><marker id="lp" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--arrow)"/></marker></defs>
+""" + "".join(
+    f'<rect x="{x}" y="{y}" width="{w}" height="44" rx="9" fill="var(--{c}-bg)" stroke="var(--{c}-border)" stroke-width="1.5"/>'
+    f'<text x="{x + w / 2}" y="{y + 27}" text-anchor="middle" font-size="13" font-weight="{b}" fill="var(--svg-ink)">{label}</text>'
+    for x, y, w, c, b, label in [
+        (190, 2, 250, "blue", 650, "Take the next line of the log"),
+        (190, 82, 250, "grey", 400, "Is the line empty?"),
+        (190, 162, 250, "grey", 400, "Is it the end marker?"),
+        (190, 242, 250, "acc", 650, "Count it if it is an error"),
+        (500, 242, 126, "green", 650, "After the loop")]
+) + "".join(
+    f'<path d="{p}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#lp)"/>'
+    for p in ["M315 46 V80", "M315 126 V160", "M315 206 V240",
+              "M190 104 H110 V34 H188", "M190 264 H50 V14 H188",
+              "M440 184 H545 V240", "M440 24 H590 V240"]
+) + "".join(
+    f'<text x="{x}" y="{y}" text-anchor="{a}" font-size="12" font-weight="{b}" fill="var(--svg-{c})">{label}</text>'
+    for x, y, a, b, c, label in [
+        (325, 67, "start", 400, "muted", "There is one"), (325, 147, "start", 400, "muted", "No"), (325, 227, "start", 400, "muted", "No"),
+        (150, 98, "middle", 400, "muted", "Yes"), (118, 74, "start", 650, "acc", "continue"),
+        (58, 180, "start", 400, "muted", "End of the body"),
+        (465, 178, "middle", 400, "muted", "Yes"), (537, 218, "end", 650, "acc", "break"),
+        (515, 18, "middle", 400, "muted", "No lines left")]
+) + '<text x="0" y="322" font-size="11.5" fill="var(--svg-muted)">Both continue and the end of the body go back for another line. Only break and running out of lines leave the loop.</text></svg>'

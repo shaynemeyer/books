@@ -68,6 +68,76 @@
 //! let days = ["Mon", "Tue", "Wed"];
 //! println!("{}", days[3]);
 //! ```
+//!
+//! A semicolon after the last expression throws its value away:
+//!
+//! ```compile_fail,E0308
+//! fn average(bytes: usize, lines: usize) -> usize {
+//!     bytes / lines;
+//! }
+//! ```
+//!
+//! A variable made inside a block can't be used outside it:
+//!
+//! ```compile_fail,E0425
+//! let average = {
+//!     let lines = 4;
+//!     120 / lines
+//! };
+//! println!("{average} {lines}");
+//! ```
+//!
+//! A parameter can't be changed unless it is marked `mut`:
+//!
+//! ```compile_fail,E0384
+//! fn add_one(count: usize) -> usize {
+//!     count += 1;
+//!     count
+//! }
+//! ```
+//!
+//! A call must give every argument:
+//!
+//! ```compile_fail,E0061
+//! book_examples::ch04::average(120);
+//! ```
+//!
+//! Two functions in a module can't share a name:
+//!
+//! ```compile_fail,E0428
+//! fn average(_total: u32) {}
+//! fn average(_total: u64) {}
+//! ```
+//!
+//! A variable can't be changed unless it is marked `mut`:
+//!
+//! ```compile_fail,E0384
+//! let errors = 0;
+//! errors += 1;
+//! ```
+//!
+//! A condition must be a `bool`:
+//!
+//! ```compile_fail,E0308
+//! let errors = 2;
+//! if errors {}
+//! ```
+//!
+//! An `if` that gives a value needs an `else`:
+//!
+//! ```compile_fail,E0317
+//! let label: &str = if true { "error" };
+//! ```
+//!
+//! A `match` must cover every value:
+//!
+//! ```compile_fail,E0004
+//! let length: usize = 120;
+//! match length {
+//!     0 => "empty",
+//!     1..=80 => "fits",
+//! };
+//! ```
 
 /// Returns the index of the last line, but overflows if the text is empty.
 pub fn last_line_index(text: &str) -> usize {
@@ -105,6 +175,71 @@ pub fn byte_counts(text: &str) -> [usize; 256] {
         counts[usize::from(byte)] += 1;
     }
     counts
+}
+
+/// Returns the average number of bytes in a line, or 0 if there are no lines.
+pub fn average(bytes: usize, lines: usize) -> usize {
+    if lines == 0 {
+        return 0;
+    }
+    bytes / lines
+}
+
+/// Adds one to its own copy of a number.
+pub fn add_one(mut count: usize) -> usize {
+    count += 1;
+    count
+}
+
+/// Prints a message and ends the program.
+pub fn fail(message: &str) -> ! {
+    eprintln!("{message}");
+    std::process::exit(2)
+}
+
+/// Returns the number of lines, or ends the program if there are none.
+pub fn require_lines(lines: usize) -> usize {
+    if lines == 0 {
+        fail("the file is empty")
+    } else {
+        lines
+    }
+}
+
+/// Counts the lines that start with `ERROR`, up to a line that marks the end.
+pub fn count_errors(log: &str) -> usize {
+    let mut errors = 0;
+    for line in log.lines() {
+        if line.is_empty() {
+            continue;
+        }
+        if line == "--- end ---" {
+            break;
+        }
+        if line.starts_with("ERROR") {
+            errors += 1;
+        }
+    }
+    errors
+}
+
+/// Says how a line's length compares with a limit of 80 bytes.
+pub fn describe(length: usize) -> &'static str {
+    match length {
+        0 => "empty",
+        1..=80 => "fits",
+        _ => "too long",
+    }
+}
+
+/// Returns the number of digits in a number.
+pub fn digits(mut number: u64) -> u32 {
+    let mut count = 1;
+    while number >= 10 {
+        number /= 10;
+        count += 1;
+    }
+    count
 }
 
 #[cfg(test)]
@@ -245,6 +380,124 @@ mod tests {
     fn array_elements_are_side_by_side() {
         assert_eq!(size_of::<[u32; 4]>(), 16);
         assert_eq!(size_of::<()>(), 0);
+    }
+
+    #[test]
+    fn average_returns_early_if_there_are_no_lines() {
+        assert_eq!(average(120, 4), 30);
+        assert_eq!(average(0, 0), 0);
+    }
+
+    #[test]
+    fn a_function_that_never_returns_fits_any_return_type() {
+        assert_eq!(require_lines(4), 4);
+        assert_eq!(120_usize.checked_div(0), None);
+    }
+
+    #[test]
+    fn swapped_arguments_still_compile() {
+        assert_eq!(average(4, 120), 0);
+    }
+
+    #[test]
+    fn a_block_has_the_value_of_its_last_expression() {
+        let text = "one\nthree";
+        let average = {
+            let lines = text.lines().count();
+            text.len() / lines
+        };
+        assert_eq!(average, 4);
+    }
+
+    #[test]
+    fn a_function_changes_its_own_copy() {
+        let lines = 4;
+        assert_eq!(add_one(lines), 5);
+        assert_eq!(lines, 4);
+    }
+
+    #[test]
+    fn continue_skips_a_line_and_break_stops() {
+        let log = "ERROR disk full\n\nINFO started\n--- end ---\nERROR timeout";
+        assert_eq!(count_errors(log), 1);
+    }
+
+    #[test]
+    fn match_takes_the_first_arm_that_fits() {
+        assert_eq!(describe(0), "empty");
+        assert_eq!(describe(80), "fits");
+        assert_eq!(describe(120), "too long");
+    }
+
+    #[test]
+    fn patterns_can_be_combined() {
+        let status = 404_u16;
+        let meaning = match status {
+            200..=299 => "ok",
+            404 | 410 => "missing",
+            400.. => "failed",
+            _ => "other",
+        };
+        assert_eq!(meaning, "missing");
+    }
+
+    #[test]
+    #[allow(unreachable_patterns, unused_variables, clippy::match_single_binding)]
+    fn a_variable_name_in_a_pattern_matches_anything() {
+        let limit = 80;
+        let result = match 12 {
+            limit => "at the limit",
+            _ => "some other length",
+        };
+        assert_eq!(result, "at the limit");
+    }
+
+    #[test]
+    fn a_constant_in_a_pattern_is_compared() {
+        const LIMIT: usize = 80;
+        let result = match 12 {
+            LIMIT => "at the limit",
+            _ => "some other length",
+        };
+        assert_eq!(result, "some other length");
+    }
+
+    #[test]
+    fn while_runs_as_long_as_its_condition_is_true() {
+        assert_eq!(digits(0), 1);
+        assert_eq!(digits(1234), 4);
+    }
+
+    #[test]
+    fn loop_can_give_a_value() {
+        let mut size = 1;
+        let capacity = loop {
+            if size >= 1000 {
+                break size;
+            }
+            size *= 2;
+        };
+        assert_eq!(capacity, 1024);
+    }
+
+    #[test]
+    fn a_range_leaves_out_its_end_unless_told_otherwise() {
+        assert_eq!((0..3).collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!((0..=3).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn a_label_chooses_which_loop_to_leave() {
+        let mut seen = 0;
+        'files: for file in ["a\nstop\nb", "c"] {
+            for line in file.lines() {
+                if line == "stop" {
+                    break 'files;
+                }
+                seen += 1;
+            }
+        }
+        assert_eq!(seen, 1);
     }
 
     #[test]

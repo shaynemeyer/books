@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 3, and Chapter 4's opening and sections 4.1 to 4.3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 3, and Chapter 4's opening and sections 4.1 to 4.5 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -49,7 +49,10 @@ Not created yet: the published page and `fuzz/`.
 - Chapter 4's opening and section 4.1 drafted: Figures 4.1 (`4a91c7e2-b6d3`, the concept map) and 4.2 (`1b8f53d0-2ae9`), Tables 4.1 and 4.2, references 98 to 109, 2 glossary entries. It uses a throwaway `last-line` project, so `textkit` is unchanged. The examples are tested in `ch04.rs`, in dev and release builds on macOS, and in dev builds by CI on macOS, Linux, Windows and Rust 1.100 (commit `b2bc957`). It promises `Option` in Chapter 5, character counts in Chapter 7 and handling `try_from` errors in Chapter 10.
 - Section 4.2 drafted: Figure 4.3 (`6c0e94ab-35f7`), Table 4.3, references 110 to 115, 2 glossary entries. It uses a throwaway `line-limit` project. The examples are in `ch04.rs`, tested in dev and release builds on macOS, and in dev builds by CI on macOS, Linux, Windows and Rust 1.100 (commit `b2bc957`); the exact error messages were captured on macOS on December 14, 2026. It promises `()` in 4.3 and `mut` and loops in 4.5.
 - Section 4.3 drafted: Figure 4.4 (`d27b4e08-91cf`), Table 4.4, references 116 to 119, 4 glossary entries. It uses a throwaway `byte-counts` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS, and in dev builds by CI on macOS, Linux, Windows and Rust 1.100 (commit `b2bc957`). The stack overflow from a 100 MB array was checked by hand on macOS on December 14, 2026, and has no test. It promises the usual cause of a stray `()` in 4.4, and the stack, heap and layout in Chapter 12.
-- Next: section 4.4, functions, parameters and return values. It should explain the stray semicolon that makes a function return `()`. The chapter's project work, in 4.7, is argument parsing (in `cli`, filling in `Config`) and a first `stats` that counts lines and bytes (filling in `Counts`).
+- Section 4.4 drafted: Figure 4.5 (`a9f5017c-6ed2`), Table 4.5, references 120 to 124, 3 glossary entries. It uses a throwaway `average-line` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS; not yet run in CI. It promises `if` and `match` as expressions in 4.5, and how arguments are copied, borrowed or moved in Chapter 6.
+- CI also runs the `book-examples` tests in a release build since commit `be7af82`.
+- Section 4.5 drafted: Figures 4.6 (`f83d16b0-a24c`) and 4.7 (`35ce82d7-0b9f`), Tables 4.6 and 4.7, references 125 to 130, 2 glossary entries. It uses a throwaway `log-levels` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS; not yet run in CI. It promises patterns for structs and enums in Chapter 5, and `'static` in Chapter 6.
+- Next: section 4.6, closures: syntax and basic use. How closures capture variables waits for Chapter 6. The chapter's project work, in 4.7, is argument parsing (in `cli`, filling in `Config`) and a first `stats` that counts lines and bytes (filling in `Counts`).
 
 ## Chapter 1 notes
 
@@ -62,7 +65,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 120. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 131. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
