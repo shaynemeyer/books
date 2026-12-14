@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction and Chapters 1 to 7 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 7 and section 8.1 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -78,9 +78,10 @@ Not created yet: the published page and `fuzz/`.
 - Section 7.4 drafted: Figures 7.5 (`4d9e60c2-b83f`, the first chart) and 7.6 (`b07d3ae6-94f1`), Tables 7.7 and 7.8, references 188 to 190, 1 glossary entry. It uses a throwaway `joining-text` project. The functions are in `ch07/joining.rs`, tested in dev and release builds on macOS and in CI (commit `96edfd5`). The timings come from `cargo run --release --example joining` in `book-examples`, run on December 14, 2026 on an Apple M4 Pro with macOS 27.2 and Rust 1.100.0, with the code at commit `9253f1c`. That run is saved in `tools/diagrams/joining.csv`, which Figure 7.5 is drawn from. If you measure again, save the new output there, render the figure, and update Table 7.7 and the numbers in the text. It promises reading line by line in Chapter 17 and proper benchmarks in Chapter 30.
 - Section 7.5 drafted: Figure 7.7 (`c7f1a842-3e6b`), Table 7.9, references 191 to 196, 3 glossary entries. It uses a throwaway `byte-text` project. The examples are in `ch07/bytes.rs`, tested in dev and release builds on macOS and in CI (commit `4fabf69`). The output was captured on macOS on December 14, 2026. It introduces `Result` and `Cow` just enough to use them; Chapter 10 covers `Result`. `String::from_utf16le` is stable since Rust 1.98. The `encoding_rs` crate is only pointed to, and wasn't tried.
 - Section 7.6 drafted: Figure 7.8 (`f2a6d05b-71c9`), Table 7.10, references 197 to 200, no new glossary entries (Newtype was extended). It uses a throwaway `service-names` project. The examples are in `ch07/service.rs`, tested in dev and release builds on macOS and in CI (commit `0175eb8`). The error messages were captured on macOS on December 14, 2026. It implements `Display` by hand for the first time, and promises traits in Chapter 8, `Deref` and smart pointers in Chapter 11, and `CString` in Chapter 25.
-- Section 7.7, the summary, drafted: Figure 7.9 (`0c8d35f1-a96e`), no new references or glossary entries. `stats` counts words and characters too. `textkit search TEXT [FILE]` shows each matching line once, as `line:column: text`, with the column of the first match counted in characters. It prints nothing if no line matches, and still exits with 0. `main` now owns the input: `read_input` takes the `Command`, `run` takes the input as well, and `Report` has a lifetime. `to_text` ends with a line ending, so `main` uses `print!`. The code blocks were copied from the source files, so keep them in step. The error in "Break it on purpose" was captured on macOS on December 14, 2026. Tested on macOS, not yet in CI.
+- Section 7.7, the summary, drafted: Figure 7.9 (`0c8d35f1-a96e`), no new references or glossary entries. `stats` counts words and characters too. `textkit search TEXT [FILE]` shows each matching line once, as `line:column: text`, with the column of the first match counted in characters. It prints nothing if no line matches, and still exits with 0. `main` now owns the input: `read_input` takes the `Command`, `run` takes the input as well, and `Report` has a lifetime. `to_text` ends with a line ending, so `main` uses `print!`. The code blocks were copied from the source files, so keep them in step. The error in "Break it on purpose" was captured on macOS on December 14, 2026. Tested on macOS and in CI (commit `ee37360`).
 - Chapter 7 is fully drafted: sections 7.1 to 7.7, Figures 7.1 to 7.9, Tables 7.1 to 7.10.
-- Next: Chapter 8's opening and section 8.1, generic functions and types. The chapter's project work is input sources and output formats (text, JSON, CSV) defined by traits. 7.7 ends by promising that.
+- Chapter 8's opening and section 8.1 drafted: Figures 8.1 (`91b5e0c7-2d4f`, the concept map) and 8.2 (`d3a8f61e-70b4`), Tables 8.1 and 8.2, references 201 to 205, 2 glossary entries (Monomorphization was extended). It uses a throwaway `generic-tools` project, so `textkit` is unchanged. The examples are in `ch08/generics.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages, the sizes and the `nm` output were captured on macOS on December 14, 2026. The text says that `nm` works on Linux too, which wasn't tried. It promises trait bounds in 8.3 (which can make `larger` compile), a single copy for many types in 8.5, and `Result` in Chapter 10.
+- Next: section 8.2, trait definition and implementation. The chapter's project work, in 8.7, is input sources and output formats (text, JSON, CSV) defined by traits. 7.7 ends by promising that.
 
 ## Chapter 1 notes
 
@@ -93,7 +94,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 201. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 206. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

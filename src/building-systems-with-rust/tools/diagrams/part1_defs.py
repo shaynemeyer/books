@@ -1303,3 +1303,35 @@ D["0c8d35f1-a96e"] = ("<h1>Project A after Chapter 7: textkit searches</h1>" + D
     + later("JSON and CSV", "Chapter 8") + later("freq", "Chapter 9")
     + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 8: concept map
+D["91b5e0c7-2d4f"] = "<h1>Chapter 8 at a glance: one piece of code, many types</h1>" + DOWN.join([
+    band("Write it once (8.1)",
+         box("Generics", "Functions and types that leave a type open, to be filled in later", "blue")),
+    band("Say what a type can do (8.2 and 8.3)",
+         box("Traits", "A named set of methods that a type can implement", "acc"),
+         box("Trait bounds", "Generic code that accepts only types with certain traits", "acc")),
+    band("Keep it readable (8.4)",
+         box("Associated types and aliases", "Types that belong to a trait, and short names for long types", "warm")),
+    band("Other ways to choose (8.5 and 8.6)",
+         box("Trait objects", "The type is chosen while the program runs", "grey"),
+         box("Const generics", "Code that's generic over a number, such as a length", "grey")),
+    band("Put it together (8.7)",
+         box("Sources and formats in textkit", "Input from a file or standard input, and output as text, JSON or CSV", "green")),
+])
+
+
+# Chapter 8: monomorphization
+def copy_of(call, signature, cls):
+    return (f'<div style="flex:1"><div class="box grey c"><span class="mono">{call}</span></div>{DOWN}'
+            f'<div class="box {cls}"><span class="b">{signature[0]}</span><br><span class="mono">{signature[1]}</span></div></div>')
+
+
+D["d3a8f61e-70b4"] = ("<h1>One function in the source, one copy for each type</h1>"
+    '<div class="lbl" style="margin-bottom:5px">What you write</div>'
+    '<div class="box acc c"><span class="mono">fn first_and_last&lt;T&gt;(items: &amp;[T]) -&gt; Option&lt;(&amp;T, &amp;T)&gt;</span></div>'
+    '<div class="lbl" style="margin:14px 0 5px">How it\'s called, and what the compiler makes of it</div><div class="row">'
+    + copy_of("first_and_last(&amp;sizes)", ("The copy for i32", "(items: &amp;[i32])<br>-&gt; Option&lt;(&amp;i32, &amp;i32)&gt;"), "blue")
+    + copy_of("first_and_last(&amp;names)", ("The copy for String", "(items: &amp;[String])<br>-&gt; Option&lt;(&amp;String, &amp;String)&gt;"), "green")
+    + '</div><div class="s" style="margin-top:12px">Both copies end up in the program. A type that you never use gets no copy.</div>')
