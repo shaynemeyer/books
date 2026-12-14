@@ -3,13 +3,17 @@
 mod cli;
 mod command;
 mod config;
+mod format;
 mod report;
 mod search;
+mod source;
 mod stats;
 
-pub use cli::{USAGE, read_input, run, version};
+pub use cli::{USAGE, parse_args, read_input, run, version};
 pub use command::Command;
 pub use config::Config;
+pub use format::{Csv, Format, Json, Text, format_named};
 pub use report::Report;
 pub use search::{Match, search};
+pub use source::{Source, StandardInput};
 pub use stats::{Counts, count};

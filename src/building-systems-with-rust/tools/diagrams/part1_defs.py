@@ -1441,3 +1441,24 @@ D["3d95a7e0-c1b8"] = """<h1>The result decides how many bytes are read</h1>
     field_call(324, 280, "green", "field(bytes, 2)", ("u32::from_le_bytes takes a [u8; 4],", "so N is 4"), ("entries", "300")),
     line_of(2, 270, "The lowest byte comes first, so 44 and 1 make 44 + 1 × 256 = 300."),
 ]) + "</svg>"
+
+
+# Chapter 8: Project A with its two traits
+D["7a41d8c5-90ef"] = ("<h1>Project A after Chapter 8: textkit writes JSON and CSV</h1>" + DOWN.join([
+    band("The front end: src/main.rs and src/cli.rs",
+         box("parse_args", "Finds the format, then the <b>Command</b>", "acc"),
+         box("read_input", "Reads from any <b>Source</b>", "acc"),
+         box("run", "Returns a <b>Report</b>, as before", "blue")),
+    band("src/source.rs: trait Source",
+         box("StandardInput", "Reads standard input", "acc"),
+         box("PathBuf", "Reads a file", "acc")),
+    band("The core: src/stats.rs and src/search.rs",
+         box("count", "Returns <b>Counts</b>", "blue"),
+         box("search", "Returns a <b>Match</b> for each line it finds", "blue")),
+    band("src/format.rs: trait Format",
+         box("Text", "For people. The code was in <b>Report</b>", "acc"),
+         box("Json", "For other programs", "acc"),
+         box("Csv", "For spreadsheets", "acc")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("freq", "Chapter 9") + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')

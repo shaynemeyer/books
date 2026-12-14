@@ -1,26 +1,38 @@
 //! The command-line front end: reads the input, and runs a command on it.
 
-use std::{fs, io};
+use std::ffi::OsString;
 
 use crate::command::Command;
+use crate::format::{Format, Text, format_named};
 use crate::report::Report;
 use crate::search;
 use crate::stats;
 
 /// How to use the command, shown when the arguments don't make sense.
-pub const USAGE: &str = "usage: textkit stats [FILE]
-       textkit search TEXT [FILE]
-       textkit --version";
+pub const USAGE: &str = "usage: textkit [--format text|json|csv] COMMAND
+
+commands:
+       stats [FILE]
+       search TEXT [FILE]
+       --version";
+
+/// Returns the format and the command that the arguments ask for, or `None` if
+/// they are wrong.
+pub fn parse_args(args: &[OsString]) -> Option<(&'static dyn Format, Command)> {
+    match args {
+        [option, name, rest @ ..] if option == "--format" => {
+            let format = format_named(name.to_str()?)?;
+            Some((format, Command::from_args(rest)?))
+        }
+        _ => Some((&Text, Command::from_args(args)?)),
+    }
+}
 
 /// Reads the text that a command works on, which is empty if it needs none.
 pub fn read_input(command: &Command) -> String {
-    let config = match command {
-        Command::Stats(config) | Command::Search { config, .. } => config,
-        Command::Version => return String::new(),
-    };
-    match &config.file {
-        Some(path) => fs::read_to_string(path).expect("could not read the file"),
-        None => io::read_to_string(io::stdin()).expect("could not read standard input"),
+    match command {
+        Command::Stats(config) | Command::Search { config, .. } => config.source().read(),
+        Command::Version => String::new(),
     }
 }
 
@@ -49,5 +61,20 @@ mod tests {
     #[test]
     fn version_comes_from_cargo_toml() {
         assert!(version().ends_with(env!("CARGO_PKG_VERSION")));
+    }
+
+    #[test]
+    fn the_format_comes_before_the_command() {
+        let (format, command) =
+            parse_args(&["--format".into(), "csv".into(), "--version".into()]).unwrap();
+        assert_eq!(command, Command::Version);
+        assert_eq!(format.version("1.0"), "version\n1.0\n");
+    }
+
+    #[test]
+    fn wrong_formats_are_refused() {
+        assert!(parse_args(&["--format".into()]).is_none());
+        assert!(parse_args(&["--format".into(), "json".into()]).is_none());
+        assert!(parse_args(&["--format".into(), "xml".into(), "stats".into()]).is_none());
     }
 }

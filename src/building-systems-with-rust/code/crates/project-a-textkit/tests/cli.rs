@@ -60,6 +60,22 @@ fn prints_nothing_when_no_line_matches() {
 }
 
 #[test]
+fn writes_json_and_csv() {
+    let path = sample("writes_json_and_csv.txt");
+    let run = |format| {
+        let mut command = textkit();
+        command.args(["--format", format, "search", "w"]).arg(&path);
+        command.output().unwrap().stdout
+    };
+
+    assert_eq!(
+        run("json"),
+        b"[{\"line_number\":2,\"column\":2,\"line\":\"two\"}]\n"
+    );
+    assert_eq!(run("csv"), b"line_number,column,line\n2,2,two\n");
+}
+
+#[test]
 fn explains_itself_without_arguments() {
     let output = textkit().output().unwrap();
 
