@@ -1856,3 +1856,41 @@ D["96c2e0b7-4af3"] = ("<h1>Project A after Chapter 9: textkit ranks words</h1>" 
 ]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
     + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 10: concept map
+D["e5d02b91-6f3a"] = "<h1>Chapter 10 at a glance: from something going wrong to a clear message</h1>" + DOWN.join([
+    band("Tell them apart (10.1)",
+         box("An error you expect", "A missing file, or a typo. The function returns a <b>Result</b>", "blue"),
+         box("A bug", "The code did something it never should. The program panics", "warm")),
+    band("Pass it along (10.2)",
+         box("The ? operator", "Takes the value, or returns the error to the caller", "acc")),
+    band("Describe it (10.3 and 10.4)",
+         box("Your own error types", "An enum that lists what can go wrong", "acc"),
+         box("The Error trait", "Keeps the cause, and says what the program was doing", "acc")),
+    band("Choose (10.5 and 10.6)",
+         box("thiserror and anyhow", "One for libraries, the other for programs", "grey"),
+         box("When to panic", "And when not to", "grey")),
+    band("Put it together (10.7)",
+         box("Clear errors in textkit", "A message that helps the user, and a fitting exit code", "green")),
+])
+
+
+# Chapter 10: an error goes back one caller at a time, and a panic goes all the way
+def way_out(title, *boxes):
+    rows = DOWN.join(f'<div class="row">{each}</div>' for each in boxes)
+    return f'<div style="flex:1"><div class="lbl" style="margin-bottom:5px">{title}</div>{rows}</div>'
+
+
+D["4c9a17f0-b2e8"] = ('<h1>An error is handed over, and a panic goes straight through</h1><div class="row" style="gap:18px">'
+    + way_out("The file can't be read",
+              box("fs::read_to_string", "Returns <b>Err(error)</b>", "blue"),
+              box("retries", "Decides. A missing file becomes <b>Ok</b> with a 3. Any other error is passed on", "blue"),
+              box("main", "Decides. It prints a message, and could go on", "blue"),
+              box("The program ends normally", "With exit code 0", "green"))
+    + way_out("The position doesn't exist",
+              box("waits[attempt]", "Panics, and prints where it happened", "warm"),
+              box("wait_before", "Isn't asked. It never returns, and its values are dropped", "grey"),
+              box("main", "Isn't asked. The loop never goes on", "grey"),
+              box("The program ends early", "With exit code 101", "warm"))
+    + "</div>")
