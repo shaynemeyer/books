@@ -1,4 +1,5 @@
 """Part I diagrams (Chapters 1 to 11), keyed by figure id."""
+from pathlib import Path
 
 D = {}
 
@@ -1183,4 +1184,53 @@ D["6eb2f947-c1d8"] = """<h1>Two variables, and one list of sizes</h1>
     counted(432, 100, 2, 64), line_of(290, 100, "In middle", 12),
     line_of(2, 198, "middle is an address and a length. It leads into the list that sizes owns."),
     line_of(2, 218, "Each slice counts from 0, so middle[0] is the same number as sizes[1]."),
+]) + "</svg>"
+
+
+# Chapter 7: a String that outgrows its piece of the heap
+def growth(y, used, room, note):
+    unit = 7
+    return (f'<rect x="90" y="{y}" width="{room * unit}" height="30" fill="var(--bg)" stroke="var(--acc-border)" stroke-width="1.5" stroke-dasharray="4 3"/>'
+            f'<rect x="90" y="{y}" width="{used * unit}" height="30" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>'
+            + line_of(2, y + 20, f"{room} bytes", 13, "ink", 650) + line_of(90 + room * unit + 12, y + 20, note))
+
+
+D["b07d3ae6-94f1"] = """<h1>Each time it's full, the text moves to a bigger piece</h1>
+<svg viewBox="0 0 628 246" width="628" height="246">""" + "".join([
+    line_of(2, 14, "Capacity", 13, "muted", 650), line_of(90, 14, "The text on the heap", 13, "muted", 650),
+    growth(26, 8, 8, "Full"),
+    growth(68, 8, 16, "8 bytes copied, and room for 8 more"),
+    growth(110, 16, 32, "16 bytes copied, and room for 16 more"),
+    growth(152, 32, 64, ""),
+    line_of(90 + 48 * 7, 172, "32 copied, room for 32").replace("<text ", '<text text-anchor="middle" '),
+    line_of(2, 216, "Solid: the bytes in use right after the move. Dashed: free room."),
+    line_of(2, 236, "The room doubles each time, so moves get rarer as the text gets longer."),
+]) + "</svg>"
+
+
+# Chapter 7: timings from joining.csv, made by the joining example in book-examples
+TIMES = [row.split(",") for row in (Path(__file__).parent / "joining.csv").read_text().split()]
+
+
+def timing(name):
+    return [(int(count), float(time) / 1000) for way, count, time in TIMES if way == name and int(count) <= 10_000]
+
+
+def time_line(name, label, color):
+    points = [(70 + count * 0.046, 246 - time * 7) for count, time in timing(name)]
+    path = " L".join(f"{x:.1f} {y:.1f}" for x, y in points)
+    dots = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="var(--{color})" stroke="var(--bg)" stroke-width="2"/>' for x, y in points)
+    x, y = points[-1]
+    return (f'<path d="M{path}" fill="none" stroke="var(--{color})" stroke-width="2" stroke-linejoin="round"/>{dots}'
+            + line_of(x + 14, y - 13, label, 13, "ink", 650) + line_of(x + 14, y + 4, f"{timing(name)[-1][1]:.2g} ms", 12.5))
+
+
+D["4d9e60c2-b83f"] = """<h1>Time to join lines into one text</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    line_of(2, 14, "Milliseconds", 12),
+    "".join(f'<path d="M70 {246 - ms * 7} H530" stroke="var(--divider)" stroke-width="1"/>'
+            + line_of(60, 250 - ms * 7, str(ms), 12).replace("<text ", '<text text-anchor="end" ') for ms in (0, 10, 20, 30)),
+    "".join(line_of(70 + n * 0.046, 268, f"{n:,}", 12).replace("<text ", '<text text-anchor="middle" ') for n in range(0, 10_001, 2000)),
+    line_of(300, 290, "Lines, 40 bytes each", 12).replace("<text ", '<text text-anchor="middle" '),
+    time_line("rebuild", "rebuild", "svg-acc"), time_line("append", "append", "svg-blue"),
 ]) + "</svg>"

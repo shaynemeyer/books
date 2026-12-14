@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 6 and sections 7.1 to 7.3 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction, Chapters 1 to 6 and sections 7.1 to 7.4 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -74,8 +74,9 @@ Not created yet: the published page and `fuzz/`.
 - Chapter 6 is fully drafted: sections 6.1 to 6.8, Figures 6.1 to 6.10, Tables 6.1 to 6.9.
 - Chapter 7's opening and section 7.1 drafted: Figures 7.1 (`e94c07b3-5a1d`, the concept map) and 7.2 (`3fa6d18c-72e0`), Tables 7.1 and 7.2, references 178 to 182, 5 glossary entries. It uses a throwaway `text-types` project, so `textkit` is unchanged. The examples are in `ch07/text_types.rs`, tested in dev and release builds on macOS and in CI (commit `801d370`). The error messages and the sizes in Table 7.1 were captured on macOS on December 14, 2026. It promises what joining text costs in 7.4.
 - Section 7.2 drafted: Figure 7.3 (`a5c83e19-0d74`), Tables 7.3 and 7.4, references 183 to 185, 5 glossary entries. It uses a throwaway `char-boundaries` project. The examples are in `ch07/characters.rs`, tested in dev and release builds on macOS and in CI (commit `ebeab79`). The error messages were captured on macOS on December 14, 2026. Emoji are written as escapes or described in words, never shown. The `unicode-segmentation` crate is only pointed to, and wasn't tried.
-- Section 7.3 drafted: Figure 7.4 (`6eb2f947-c1d8`), Tables 7.5 and 7.6, references 186 and 187, 1 glossary entry. It uses a throwaway `list-views` project. The examples are in `ch07/slices.rs`, tested in dev and release builds on macOS, not yet in CI. The error messages were captured on macOS on December 14, 2026. It shows `substr_range`, stable since Rust 1.98, which `search` in 7.7 can use for column numbers.
-- Next: section 7.4, the performance of string operations. 7.1 promises what `push_str`, `format!` and `+` cost. The chapter's project work, in 7.7, is word and character counts for `stats`, and `search` returning lines borrowed from the input. `run` drops the text before it returns, so for `search` the text needs an owner that lives longer, as 6.8 says.
+- Section 7.3 drafted: Figure 7.4 (`6eb2f947-c1d8`), Tables 7.5 and 7.6, references 186 and 187, 1 glossary entry. It uses a throwaway `list-views` project. The examples are in `ch07/slices.rs`, tested in dev and release builds on macOS and in CI (commit `482003f`). The error messages were captured on macOS on December 14, 2026. It shows `substr_range`, stable since Rust 1.98, which `search` in 7.7 can use for column numbers.
+- Section 7.4 drafted: Figures 7.5 (`4d9e60c2-b83f`, the first chart) and 7.6 (`b07d3ae6-94f1`), Tables 7.7 and 7.8, references 188 to 190, 1 glossary entry. It uses a throwaway `joining-text` project. The functions are in `ch07/joining.rs`, tested in dev and release builds on macOS, not yet in CI. The timings come from `cargo run --release --example joining` in `book-examples`, run on December 14, 2026 on an Apple M4 Pro with macOS 27.2 and Rust 1.100.0, with the code at commit `9253f1c`. That run is saved in `tools/diagrams/joining.csv`, which Figure 7.5 is drawn from. If you measure again, save the new output there, render the figure, and update Table 7.7 and the numbers in the text. It promises reading line by line in Chapter 17 and proper benchmarks in Chapter 30.
+- Next: section 7.5, working with bytes and encodings. The chapter's project work, in 7.7, is word and character counts for `stats`, and `search` returning lines borrowed from the input. `run` drops the text before it returns, so for `search` the text needs an owner that lives longer, as 6.8 says.
 
 ## Chapter 1 notes
 
@@ -88,7 +89,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 188. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 191. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.
