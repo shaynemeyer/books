@@ -353,3 +353,26 @@ D["e6b84f02-7d1c"] = ("<h1>Three kinds of test, from the inside out</h1>"
     + kind("3. Doc tests", "/// in src/lib.rs", "The library's public functions", "Are the examples in the documentation still right?", "green")
     + "</div>" + DOWN
     + box("If anything fails", "Cargo stops after the group that failed, and reports an error. Use --no-fail-fast to run the rest", "warm"))
+
+
+# Project A as of each chapter: new parts use "acc", existing parts "blue", later parts are dashed
+def later(title, chapters):
+    return (f'<div class="box" style="flex:1;border-style:dashed;background:transparent"><span class="b">{title}</span><br>'
+            f'<span class="s">{chapters}</span></div>')
+
+
+def checks(test, code):
+    return f'<div class="row" style="align-items:center">{test}<div class="arrow">→</div>{code}</div>'
+
+
+D["a37d92ce-50f4"] = ("<h1>Project A after Chapter 2: textkit prints its version</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div><div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(box("Integration test: tests/cli.rs", "Runs the program, and compares its output with the library", "acc"),
+             box("The program: src/main.rs", "Prints what the library returns", "acc"))
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↓ calls</div></div>'
+    + checks(box("Unit test and doc test", "Both are inside src/lib.rs, next to the code", "acc"),
+             box("The library: src/lib.rs", "<b>version()</b> returns the name and version, using the number in Cargo.toml", "acc"))
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Modules", "Chapter 3") + later("stats", "Chapters 4 to 7") + later("search", "Chapter 7")
+    + later("freq", "Chapter 9") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Dashed boxes are planned.</div>')

@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction and Chapter 1 are drafted, and Chapter 2 is in progress. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction and Chapter 1 are drafted, and so is Chapter 2. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -36,7 +36,9 @@ Not created yet: the published page and `fuzz/`.
 - Checked on Linux, December 14, 2026: the install steps in 2.1, the walkthroughs in 2.3 to 2.5 and the workspace tests (dev, and `book-examples` in release) all passed in a clean Ubuntu 24.04 arm64 container under Podman, with Rust 1.100.1. The overflow check setting and the program sizes were only tried on macOS.
 - Section 2.6 drafted: Figure 2.8 (`5ea9c3b7-14d0`), Table 2.6, references 67 to 72, 2 glossary entries, and `home_variable` in `ch02.rs`. On December 14, 2026, `textkit` was cross-compiled on a Mac with `rust-lld` for both musl targets: the Arm build ran in Ubuntu and Alpine containers, and the Intel build ran in Alpine under emulation. Only a Mac was tried as the host.
 - Section 2.7 drafted: Figure 2.9 (`e6b84f02-7d1c`), Table 2.7, references 73 to 77, 3 glossary entries. The reader adds the same three tests that are in the repository, so `lib.rs` and `tests/cli.rs` now match the text. Keep them in step.
-- Next: Chapter 2's summary and the project diagram for Project A, then Chapter 3.
+- Section 2.8, the summary, drafted: Figure 2.10 (`a37d92ce-50f4`), the first project diagram, with no new references. It sets the pattern for later chapters: one bullet per section, "Project A so far" with the diagram, a check to run, and a lead-in to the next chapter. In project diagrams, orange is new, blue is existing and dashed is planned (`later` and `checks` in `part1_defs.py`).
+- Chapter 2 is fully drafted: sections 2.1 to 2.8, Figures 2.1 to 2.10, Tables 2.1 to 2.7.
+- Next: Chapter 3, starting with its opening and concept map.
 
 ## Chapter 1 notes
 
