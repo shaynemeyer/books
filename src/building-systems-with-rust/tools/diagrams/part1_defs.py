@@ -1749,3 +1749,32 @@ D["5e90c2b4-d718"] = """<h1>One bad item, three results</h1>
     collected(170, "collect::&lt;Result&lt;Vec&lt;u32>, _>>()", ["Err(…)"], "The first error. 30 is never read"),
     collected(248, "filter_map(…) and collect::&lt;Vec&lt;u32>>()", ["12", "48", "30"], "Only the good ones"),
 ]) + "</svg>"
+
+
+# Chapter 9: three loops over one list
+def loop_row(y, code, method, item, after, color, note):
+    return (line_of(2, y + 18, code, 12.5, "ink", 400, CODE) + line_of(2, y + 36, f"same as uploads.{method}", 11.5)
+            + f'<path d="M222 {y + 22} h34" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#each)"/>'
+            + small(260, y + 3, item, color, 112) + line_of(260, y + 60, note, 11.5)
+            + "".join(small(440 + i * 80, y + 3, name, "blue", 80) if after else slot(440 + i * 80, y + 3, 80, "", "", "grey")
+                      for i, name in enumerate(["a.log", "b.log"])))
+
+
+D["c17a4e83-f09d"] = """<h1>Three ways to loop over uploads</h1>
+<svg viewBox="0 0 628 270" width="628" height="270">""" + marker("each") + "".join([
+    line_of(2, 14, "The loop", 13, "muted", 650), line_of(260, 14, "What upload is", 13, "muted", 650),
+    line_of(440, 14, "The list afterward", 13, "muted", 650),
+    loop_row(28, "for upload in &amp;uploads", "iter()", "&amp;Upload", True, "blue", "You can read it"),
+    loop_row(108, "for upload in &amp;mut uploads", "iter_mut()", "&amp;mut Upload", True, "warm", "You can change it"),
+    loop_row(188, "for upload in uploads", "into_iter()", "Upload", False, "acc", "It's yours"),
+    line_of(440, 248, "Gone. uploads was moved", 11.5),
+]) + "</svg>"
+
+
+# Chapter 9: from a for loop to the items
+D["6d25f9b0-3ac8"] = """<h1>How a loop over &amp;batch gets its items</h1>""" + DOWN.join([
+    '<div class="row">' + box("for upload in &amp;batch", "The loop needs an iterator, so it calls <b>into_iter</b> on <b>&amp;batch</b>", "grey") + "</div>",
+    '<div class="row">' + box("impl IntoIterator for &amp;Batch", "Your method runs once. It returns <b>self.uploads.iter()</b>", "acc") + "</div>",
+    '<div class="row">' + box("std::slice::Iter", "The iterator of the <b>Vec</b>. The loop calls <b>next</b> on it until it gets <b>None</b>", "blue") + "</div>",
+    '<div class="row">' + box("&amp;Upload, &amp;Upload, …", "The body runs once for each item", "grey") + "</div>",
+])

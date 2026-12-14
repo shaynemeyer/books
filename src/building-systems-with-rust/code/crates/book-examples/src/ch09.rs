@@ -3,6 +3,7 @@
 pub mod chains;
 pub mod lazy;
 pub mod lists;
+pub mod loops;
 pub mod maps;
 pub mod queues;
 pub mod sorted;
