@@ -758,3 +758,25 @@ D["e5a90c34-7d2f"] = ("<h1>What each form of self means</h1>"
     + self_form("&amp;mut self", "rules.make_room_for(line)", "A loan of rules, to work on", "Read and change the fields", "You still have rules, perhaps changed", "warm")
     + self_form("self", "rules.without_comments()", "The rules value itself", "Do anything, even take it apart", "rules is gone. Keep what the method returns", "acc")
     + "</div>")
+
+
+# Chapter 5: an enum in memory
+def variant_row(name, parts):
+    cells = "".join(
+        f'<div class="box {cls}" style="flex:{width};{"border-style:dashed;background:transparent" if not cls else ""}">{body}</div>'
+        for width, cls, body in parts)
+    return (f'<div><div class="mono" style="margin-bottom:5px">{name}</div>'
+            f'<div class="row" style="gap:4px"><div class="box acc" style="width:118px;flex:none"><span class="b">{name.split("::")[1].split("(")[0].split(" ")[0]}</span></div>{cells}</div></div>')
+
+
+UNUSED = '<span class="s">unused</span>'
+D["f70b1d6e-c3a5"] = ("<h1>Every Event takes the same amount of memory</h1>"
+    '<div class="row" style="gap:4px;margin-bottom:8px"><div class="lbl" style="width:118px;flex:none">Which variant</div><div class="lbl">Room for the data of the largest variant</div></div>'
+    '<div class="col" style="gap:14px">'
+    + variant_row("Event::Started", [(1, "", UNUSED)])
+    + variant_row('Event::Message("disk full")', [(3, "blue", '<span class="b">String</span> <span class="s">the text</span>'), (1.2, "", UNUSED)])
+    + variant_row('Event::Request { path: "/health", status: 200 }', [
+        (3, "blue", '<span class="b">String</span> <span class="s">the path</span>'),
+        (1.2, "blue", '<span class="b">u16</span> <span class="s">the status</span>')])
+    + "</div>" + DOWN
+    + box("match looks at the first part", "It tells the program which variant this is, and so what the rest of the memory means", "green"))

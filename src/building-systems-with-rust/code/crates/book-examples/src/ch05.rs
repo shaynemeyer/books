@@ -50,6 +50,7 @@
 //! println!("{normal:?}");
 //! ```
 
+pub mod events;
 pub mod methods;
 
 /// Which lines of a log to keep.
