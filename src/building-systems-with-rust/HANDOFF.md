@@ -1,6 +1,6 @@
 # Building Systems with Rust: handoff notes
 
-State on December 14, 2026: the Introduction, Chapters 1 to 4 and sections 5.1 to 5.6 are drafted. Read this first in a new session, then `plans/master-plan.md`.
+State on December 14, 2026: the Introduction and Chapters 1 to 5 are drafted. Read this first in a new session, then `plans/master-plan.md`.
 
 ## Where things are
 
@@ -53,15 +53,17 @@ Not created yet: the published page and `fuzz/`.
 - CI also runs the `book-examples` tests in a release build since commit `be7af82`. At commit `4e3e516`, all of Chapter 4 passed: every test in dev builds on macOS, Linux, Windows and Rust 1.100, and `book-examples` in release builds on the three systems. CI does not test `textkit` in a release build.
 - Section 4.5 drafted: Figures 4.6 (`f83d16b0-a24c`) and 4.7 (`35ce82d7-0b9f`), Tables 4.6 and 4.7, references 125 to 130, 2 glossary entries. It uses a throwaway `log-levels` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS and in CI (commit `4e3e516`). It promises patterns for structs and enums in Chapter 5, and `'static` in Chapter 6.
 - Section 4.6 drafted: Figure 4.8 (`e04b9d73-c81a`), Table 4.8, references 131 to 134, 3 glossary entries. It uses a throwaway `line-filter` project, and the examples are in `ch04.rs`, tested in dev and release builds on macOS and in CI (commit `4e3e516`). It promises how closures capture in Chapter 6, `impl Fn` in Chapter 8 and iterators in Chapter 9.
-- Section 4.7, the summary, drafted: Figure 4.9 (`72d1fe4a-95b3`), reference 135, 1 glossary entry. `textkit stats [FILE]` counts lines and bytes, from a file or standard input. `--version` prints the version, and anything else prints usage on standard error with exit code 2. The source files and `tests/cli.rs` match the text, so keep them in step. Missing files and invalid UTF-8 still panic, until Chapter 10. Tested on macOS and in CI (commit `4e3e516`).
+- Section 4.7, the summary, drafted: Figure 4.9 (`72d1fe4a-95b3`), reference 135, 1 glossary entry. `textkit stats [FILE]` counts lines and bytes, from a file or standard input. `--version` prints the version, and anything else prints usage on standard error with exit code 2. Missing files and invalid UTF-8 still panic, until Chapter 10. The source files matched the text until 5.7 changed `cli.rs`, `lib.rs` and `main.rs`; `tests/cli.rs` still does. Tested on macOS and in CI (commit `4e3e516`).
 - Chapter 4 is fully drafted: sections 4.1 to 4.7, Figures 4.1 to 4.9, Tables 4.1 to 4.8.
 - Chapter 5's opening and section 5.1 drafted: Figures 5.1 (`0d6b82f5-91ae`, the concept map) and 5.2 (`b3e7195c-08fd`), Table 5.1, references 136 to 140, 4 glossary entries. It uses a throwaway `line-rules` project, so `textkit` is unchanged. The examples are in `ch05.rs`, tested in dev and release builds on macOS and in CI (commit `7229967`). The error messages and the 24-byte size of `Rules` were captured on macOS on December 14, 2026. It promises handwritten default values in 5.2, moves and lifetimes in Chapter 6, operators for newtypes in Chapter 8 and layout in Chapter 12.
 - Section 5.2 drafted: Figure 5.3 (`e5a90c34-7d2f`), Table 5.2, references 141 to 145, 3 glossary entries. It continues `line-rules`: `keeps` becomes a method, and `Default` is written by hand. The examples are in `ch05/methods.rs`, tested in dev and release builds on macOS and in CI (commit `ad50824`). It promises moves in Chapter 6, and traits, including adding methods to types from other crates, in Chapter 8.
 - Section 5.3 drafted: Figure 5.4 (`f70b1d6e-c3a5`), Table 5.3, references 146 to 149, 4 glossary entries. It uses a throwaway `log-events` project. The examples are in `ch05/events.rs`, tested in dev and release builds on macOS and in CI (commit `aca6e79`). The 32-byte size of `Event` was measured on macOS on December 14, 2026. It promises patterns in 5.5, ruling out impossible combinations in 5.6, and `Box` for large variants in Chapter 11.
 - Section 5.4 drafted: Figure 5.5 (`1c94e8a7-5db0`), Table 5.4, reference 150, 2 glossary entries. It uses a throwaway `first-error` project. The examples are in `ch05/absence.rs`, tested in dev and release builds on macOS and in CI (commit `20db6f1`). It leaves `if let` and `let else` for 5.5, and promises borrowing in Chapter 6, generic types in Chapter 8, and `Result` and `?` for errors in Chapter 10.
 - Section 5.5 drafted: Figure 5.6 (`a8d25f90-e1b7`), Tables 5.5 and 5.6, references 151 and 152, 2 glossary entries. It uses a throwaway `event-report` project. The examples are in `ch05/patterns.rs`, tested in dev and release builds on macOS and in CI (commit `773b62f`). The misspelled-variant example was checked by hand on macOS on December 14, 2026, and has no test. It leaves `while let` for a later chapter that needs it, and promises references and moves in Chapter 6.
-- Section 5.6 drafted: Figure 5.7 (`93f6d0c2-4ae8`), Table 5.7, reference 153, 2 glossary entries. It uses a throwaway `download-state` project. The examples are in `ch05/states.rs`, tested in dev and release builds on macOS, not yet in CI. It promises `Result` for actions that make no sense in Chapter 10.
-- Next: section 5.7, the summary, with the project diagram. The chapter's project work is a `Command` enum for `run` to match on, and the result types.
+- Section 5.6 drafted: Figure 5.7 (`93f6d0c2-4ae8`), Table 5.7, reference 153, 2 glossary entries. It uses a throwaway `download-state` project. The examples are in `ch05/states.rs`, tested in dev and release builds on macOS and in CI (commit `756f64a`). It promises `Result` for actions that make no sense in Chapter 10.
+- Section 5.7, the summary, drafted: Figure 5.8 (`4be17a9d-02fc`), reference 154, 1 glossary entry. `textkit` gains `command.rs` (`Command`, with `from_args`) and `report.rs` (`Report`, with `to_text`), and `run` takes a `&Command` and returns a `Report`. What the program does is unchanged, and so is `tests/cli.rs`. The source files match the text, so keep them in step. `Command` has only `Stats` and `Version`; `Search` and `Freq` come with their chapters. The two errors shown for a new variant and a new field were captured on macOS on December 14, 2026. Tested on macOS, not yet in CI.
+- Chapter 5 is fully drafted: sections 5.1 to 5.7, Figures 5.1 to 5.8, Tables 5.1 to 5.7.
+- Next: Chapter 6, starting with its opening and concept map. Its project work is to pass data through `textkit` by reference, and to explain the ownership decisions.
 
 ## Chapter 1 notes
 
@@ -74,7 +76,7 @@ Not created yet: the published page and `fuzz/`.
 
 - Write the manuscript fresh from the plan.
 - `export.html` is edited directly. There is no Claude Doc for this book.
-- Cite only pages that were opened and read. References are numbered across the whole book; the next is 154. `[n]` links only outside `<code>` and `<pre>`.
+- Cite only pages that were opened and read. References are numbered across the whole book; the next is 155. `[n]` links only outside `<code>` and `<pre>`.
 - `tools/build.py` warns about a citation with no matching reference and leaves `[n]` as plain text. It does not report references that are never cited, so check for those separately.
 - Stable Rust doesn't check the error code in `compile_fail,E0505`, only that compilation fails. Run the snippet with `rustc` before quoting its error.
 - The visual and citation standards are in section 1.5 of the plan; the publishing format is in section 1.6.

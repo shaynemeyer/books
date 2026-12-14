@@ -842,3 +842,24 @@ D["93f6d0c2-4ae8"] = """<h1>The states of a download</h1>
         (314, 20, "middle", 650, "acc", "receive"), (352, 34, "start", 400, "muted", "more to come"),
         (322, 149, "start", 650, "acc", "fail"), (94, 160, "start", 650, "acc", "fail")]
 ) + '<text x="0" y="256" font-size="11.5" fill="var(--svg-muted)">No arrows leave Done or Failed, so a download that reaches one of them stays there.</text></svg>'
+
+
+# Project A after Chapter 5
+D["4be17a9d-02fc"] = ("<h1>Project A after Chapter 5: types between the steps</h1>" + DOWN.join([
+    band("What the user types",
+         box("textkit stats app.log", "The arguments arrive as a list of text", "grey")),
+    band("src/command.rs",
+         box("Command::from_args", "Turns the arguments into a <b>Command</b>, or gives None if they are wrong", "acc"),
+         box("Command", "<b>Stats</b>, with a Config<br><b>Version</b>", "acc")),
+    band("The front end: src/cli.rs",
+         box("run", "Takes a <b>Command</b>, matches on it, and returns a <b>Report</b>", "acc"),
+         box("read_input, version", "Read the file or standard input, and give the version", "blue")),
+    band("The core: src/stats.rs",
+         box("count", "Takes a text, and returns a <b>Counts</b>", "blue")),
+    band("src/report.rs",
+         box("Report", "<b>Stats</b>, with the Counts<br><b>Version</b>, with its text", "acc"),
+         box("Report::to_text", "Turns the result into the line that <b>main</b> prints", "acc")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Words, search", "Chapter 7") + later("JSON and CSV", "Chapter 8") + later("freq", "Chapter 9")
+    + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
