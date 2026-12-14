@@ -31,6 +31,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - run: cargo test --locked --release -p book-examples
 
   # The minimum version the book promises (rust-version in Cargo.toml).
   minimum-rust:
