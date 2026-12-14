@@ -3,3 +3,4 @@
 pub mod lists;
 pub mod maps;
 pub mod queues;
+pub mod sorted;

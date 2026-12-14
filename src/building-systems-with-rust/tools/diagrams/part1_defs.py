@@ -1620,3 +1620,44 @@ D["ba650d3e-98f7"] = ('<h1>entry looks once, and always ends with a value</h1>'
                                        ("The key isn't there", "<b>or_insert(0)</b> adds the key, with the value 0", "warm")])
     + f'</div>{DOWN}<div class="box green c"><span class="mono">*… += 1</span><br>'
     '<span class="s">Either way, you get a mutable reference to the value, and can add 1</span></div>')
+
+
+# Chapter 9: finding a key in a B-tree
+def tree_node(x, y, keys, found=""):
+    return "".join(cells(x + i * 62, y, [key], "acc" if key == found else "blue", 62).replace('font-size="14"', 'font-size="12.5"')
+                   for i, key in enumerate(keys))
+
+
+def branch(x1, x2, color="svg-stroke", width=1.5):
+    return f'<path d="M{x1} 66 L{x2} 116" fill="none" stroke="var(--{color})" stroke-width="{width}"/>'
+
+
+D["2c71e9f4-a05d"] = """<h1>Looking for 12-07 in a B-tree</h1>
+<svg viewBox="0 0 628 222" width="628" height="222">""" + "".join([
+    branch(252, 64), branch(376, 564), branch(314, 314, "svg-acc", 2.5),
+    tree_node(252, 28, ["12-04", "12-10"]),
+    line_of(392, 44, "12-07 is between these two,"), line_of(392, 60, "so take the middle branch"),
+    tree_node(2, 116, ["11-30", "12-02"]), tree_node(221, 116, ["12-05", "12-07", "12-09"], "12-07"), tree_node(502, 116, ["12-12", "12-14"]),
+    centered(64, 174, "before 12-04"), centered(314, 174, "between the two"), centered(564, 174, "after 12-10"),
+    line_of(2, 212, "From left to right, the keys are in order. The values, which aren't shown, are stored with them."),
+]) + "</svg>"
+
+
+# Chapter 9: a binary heap as a tree and as a list
+def heap_item(x, y, number, name, color):
+    return (f'<rect x="{x - 62}" y="{y}" width="124" height="40" rx="8" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            + centered(x, y + 17, str(number), 13, "ink", 650) + centered(x, y + 32, name, 11.5))
+
+
+JOBS = [(9, "restart web", "acc"), (7, "send alert", "blue"), (2, "rotate logs", "blue"), (5, "check disk", "blue")]
+D["d94b6038-17ec"] = """<h1>No item is larger than the one above it</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + "".join([
+    line_of(2, 14, "How to picture it", 13, "muted", 650),
+    '<path d="M314 64 L200 90 M314 64 L428 90 M200 130 L110 156" stroke="var(--svg-stroke)" stroke-width="1.5"/>',
+    "".join(heap_item(x, y, *job) for (x, y), job in zip([(314, 24), (200, 90), (428, 90), (110, 156)], JOBS)),
+    line_of(400, 40, "The largest is always at the top"),
+    '<path d="M0 214 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 238, "How it's stored: a list, row by row", 13, "muted", 650),
+    "".join(cells(2 + i * 80, 250, [str(number)], color, 80) for i, (number, _, color) in enumerate(JOBS)),
+    line_of(2, 310, "2 is stored before 5, so the list isn't sorted. Only the first place is certain."),
+]) + "</svg>"
