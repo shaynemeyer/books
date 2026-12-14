@@ -1282,3 +1282,24 @@ D["f2a6d05b-71c9"] = """<h1>One way in, so the rule always holds</h1>
     flow("M360 71 H432"), flow("M360 149 H432"),
     line_of(2, 206, "The first two give the same name. Code that has a ServiceName never needs to check it again."),
 ]) + "</svg>"
+
+
+# Project A after Chapter 7
+D["0c8d35f1-a96e"] = ("<h1>Project A after Chapter 7: textkit searches</h1>" + DOWN.join([
+    band("src/main.rs",
+         box("main", "Now owns the <b>input</b> as well, so the results can borrow from it", "acc")),
+    band("src/command.rs",
+         box("Command", "<b>Stats</b>, with a Config<br><b>Version</b>", "blue"),
+         box("Search", "A new variant, with the text to look for and a Config", "acc")),
+    band("The front end: src/cli.rs",
+         box("read_input", "Takes the <b>Command</b>, and hands the input to <b>main</b>", "acc"),
+         box("run", "Borrows the <b>Command</b> and the input, and returns a <b>Report</b>", "acc")),
+    band("The core: src/stats.rs and src/search.rs",
+         box("count", "Lines and bytes, and now <b>words</b> and <b>characters</b> too", "acc"),
+         box("search", "Returns a <b>Match</b> for each line it finds. The line is a slice of the input", "acc")),
+    band("src/report.rs",
+         box("Report::to_text", "Shows the counts, or one line for each <b>Match</b>", "acc")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("JSON and CSV", "Chapter 8") + later("freq", "Chapter 9")
+    + later("Clear errors", "Chapter 10") + later("tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')

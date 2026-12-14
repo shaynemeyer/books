@@ -1,20 +1,34 @@
-//! The command-line front end: runs a command and reports the result.
+//! The command-line front end: reads the input, and runs a command on it.
 
 use std::{fs, io};
 
 use crate::command::Command;
-use crate::config::Config;
 use crate::report::Report;
+use crate::search;
 use crate::stats;
 
 /// How to use the command, shown when the arguments don't make sense.
 pub const USAGE: &str = "usage: textkit stats [FILE]
+       textkit search TEXT [FILE]
        textkit --version";
 
-/// Runs a command and returns its result.
-pub fn run(command: &Command) -> Report {
+/// Reads the text that a command works on, which is empty if it needs none.
+pub fn read_input(command: &Command) -> String {
+    let config = match command {
+        Command::Stats(config) | Command::Search { config, .. } => config,
+        Command::Version => return String::new(),
+    };
+    match &config.file {
+        Some(path) => fs::read_to_string(path).expect("could not read the file"),
+        None => io::read_to_string(io::stdin()).expect("could not read standard input"),
+    }
+}
+
+/// Runs a command on its input and returns the result.
+pub fn run<'a>(command: &Command, input: &'a str) -> Report<'a> {
     match command {
-        Command::Stats(config) => Report::Stats(stats::count(&read_input(config))),
+        Command::Stats(_) => Report::Stats(stats::count(input)),
+        Command::Search { text, .. } => Report::Search(search::search(input, text)),
         Command::Version => Report::Version(version()),
     }
 }
@@ -26,13 +40,6 @@ pub fn run(command: &Command) -> Report {
 /// ```
 pub fn version() -> &'static str {
     concat!("textkit ", env!("CARGO_PKG_VERSION"))
-}
-
-fn read_input(config: &Config) -> String {
-    match &config.file {
-        Some(path) => fs::read_to_string(path).expect("could not read the file"),
-        None => io::read_to_string(io::stdin()).expect("could not read standard input"),
-    }
 }
 
 #[cfg(test)]

@@ -9,6 +9,8 @@ fn main() -> ExitCode {
         eprintln!("{}", textkit::USAGE);
         return ExitCode::from(2);
     };
-    println!("{}", textkit::run(&command).to_text());
+    let input = textkit::read_input(&command);
+    let report = textkit::run(&command, &input);
+    print!("{}", report.to_text());
     ExitCode::SUCCESS
 }

@@ -29,7 +29,7 @@ fn counts_a_file() {
     let output = textkit().arg("stats").arg(path).output().unwrap();
 
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"2 lines, 8 bytes\n");
+    assert_eq!(output.stdout, b"2 lines, 2 words, 8 characters, 8 bytes\n");
 }
 
 #[test]
@@ -38,7 +38,25 @@ fn counts_standard_input_without_a_file() {
     let output = textkit().arg("stats").stdin(input).output().unwrap();
 
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"2 lines, 8 bytes\n");
+    assert_eq!(output.stdout, b"2 lines, 2 words, 8 characters, 8 bytes\n");
+}
+
+#[test]
+fn finds_matching_lines() {
+    let path = sample("finds_matching_lines.txt");
+    let output = textkit().args(["search", "w"]).arg(path).output().unwrap();
+
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"2:2: two\n");
+}
+
+#[test]
+fn prints_nothing_when_no_line_matches() {
+    let path = sample("prints_nothing.txt");
+    let output = textkit().args(["search", "x"]).arg(path).output().unwrap();
+
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
 }
 
 #[test]

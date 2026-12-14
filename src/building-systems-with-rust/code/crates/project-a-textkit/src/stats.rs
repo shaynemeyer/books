@@ -5,19 +5,26 @@
 pub struct Counts {
     /// The number of lines.
     pub lines: usize,
+    /// The number of words, separated by whitespace.
+    pub words: usize,
+    /// The number of characters.
+    pub characters: usize,
     /// The number of bytes.
     pub bytes: usize,
 }
 
-/// Counts the lines and bytes in a text.
+/// Counts the lines, words, characters and bytes in a text.
 ///
 /// ```
 /// let counts = textkit::count("one\ntwo\n");
-/// assert_eq!((counts.lines, counts.bytes), (2, 8));
+/// assert_eq!((counts.lines, counts.words), (2, 2));
+/// assert_eq!((counts.characters, counts.bytes), (8, 8));
 /// ```
 pub fn count(text: &str) -> Counts {
     Counts {
         lines: text.lines().count(),
+        words: text.split_whitespace().count(),
+        characters: text.chars().count(),
         bytes: text.len(),
     }
 }
@@ -38,6 +45,12 @@ mod tests {
 
     #[test]
     fn bytes_are_not_characters() {
-        assert_eq!(count("é").bytes, 2);
+        let counts = count("café");
+        assert_eq!((counts.characters, counts.bytes), (4, 5));
+    }
+
+    #[test]
+    fn extra_spaces_do_not_make_words() {
+        assert_eq!(count("  disk \t full\n\n").words, 2);
     }
 }

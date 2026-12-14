@@ -3368,6 +3368,379 @@ impl&lt;'a> LogLine&lt;'a> {
 
 <blockquote><p><strong>What this means for your code.</strong> This is judgment. Make a type when text has a rule, when you compare it in a special way, or when it's easy to mix up with other text. Check it where it enters the program, at the same place where you turn bytes into text (7.5). Don't wrap every <code>String</code>. A message that's only printed has no rule to protect, and a wrapper would just be in the way.</p></blockquote>
 
+<h3 id="77-summary">7.7 Summary</h3>
+<p>You now know what's behind the types that nearly every Rust program uses. These are the ideas to keep from this chapter:</p>
+<ul><li><p><strong>Owning and borrowing text (7.1).</strong> A <code>String</code> owns its text, and a <code>&amp;str</code> is a view of text that's somewhere else. A literal is a <code>&amp;str</code> whose text is part of the program.</p></li><li><p><strong>UTF-8 (7.2).</strong> A character takes one to four bytes. Positions count bytes, and you can only cut a text between two characters.</p></li><li><p><strong>Slices (7.3).</strong> A slice is an address and a length. It shows part of a list or a text without copying it, and it's a borrow like any other.</p></li><li><p><strong>Performance (7.4).</strong> Most slow text code copies too much. Borrow when you only read, and add to a <code>String</code> instead of rebuilding it.</p></li><li><p><strong>Bytes (7.5).</strong> Data from outside is bytes until you've checked it. Decide whether to report bad data, replace it or leave it alone.</p></li><li><p><strong>Your own types (7.6).</strong> A private field and a single way in make a rule that always holds.</p></li></ul>
+
+<p><strong>Finish <code>stats</code>.</strong> It's time to put this to work in <code>textkit</code>. Go back to your <code>systems</code> workspace. The files are in <code>crates/project-a-textkit/src</code>. First, <code>stats</code> learns to count words and characters. Replace the contents of <code>stats.rs</code>:</p>
+<pre><code>//! Counts what is in a text.
+
+/// How much text there is.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Counts {
+    /// The number of lines.
+    pub lines: usize,
+    /// The number of words, separated by whitespace.
+    pub words: usize,
+    /// The number of characters.
+    pub characters: usize,
+    /// The number of bytes.
+    pub bytes: usize,
+}
+
+/// Counts the lines, words, characters and bytes in a text.
+///
+/// ```
+/// let counts = textkit::count("one\ntwo\n");
+/// assert_eq!((counts.lines, counts.words), (2, 2));
+/// assert_eq!((counts.characters, counts.bytes), (8, 8));
+/// ```
+pub fn count(text: &amp;str) -> Counts {
+    Counts {
+        lines: text.lines().count(),
+        words: text.split_whitespace().count(),
+        characters: text.chars().count(),
+        bytes: text.len(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_text_has_no_lines() {
+        assert_eq!(count(""), Counts::default());
+    }
+
+    #[test]
+    fn last_line_counts_without_a_line_ending() {
+        assert_eq!(count("one\ntwo").lines, 2);
+    }
+
+    #[test]
+    fn bytes_are_not_characters() {
+        let counts = count("café");
+        assert_eq!((counts.characters, counts.bytes), (4, 5));
+    }
+
+    #[test]
+    fn extra_spaces_do_not_make_words() {
+        assert_eq!(count("  disk \t full\n\n").words, 2);
+    }
+}</code></pre>
+<p><code>split_whitespace</code> gives you the pieces between spaces, tabs and line endings, however many there are in a row [101]. Each piece counts as a word. <code>characters</code> counts <code>char</code>s, which is a good answer for most text, but not always what a reader would count (7.2).</p>
+<p>Run <code>cargo check</code>, and you get the error that 5.7 promised: the pattern in <code>report.rs</code> doesn't mention the new fields. You'll fix that in a moment.</p>
+
+<p><strong>Search the text.</strong> The second command, <code>search</code>, shows the lines that contain a text, with their positions. Its work goes in a new file, <code>search.rs</code>:</p>
+<pre><code>//! Finds the lines that contain a text.
+
+/// A line that contains the text, and where it was found.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Match&lt;'a> {
+    /// The number of the line, counting from 1.
+    pub line_number: usize,
+    /// The character where the text starts, counting from 1.
+    pub column: usize,
+    /// The whole line, borrowed from the input.
+    pub line: &amp;'a str,
+}
+
+/// Finds every line of `input` that contains `text`.
+///
+/// ```
+/// let matches = textkit::search("INFO ready\nERROR disk full", "disk");
+/// assert_eq!((matches[0].line_number, matches[0].column), (2, 7));
+/// ```
+pub fn search&lt;'a>(input: &amp;'a str, text: &amp;str) -> Vec&lt;Match&lt;'a>> {
+    let mut matches = Vec::new();
+    for (index, line) in input.lines().enumerate() {
+        if let Some(position) = line.find(text) {
+            matches.push(Match {
+                line_number: index + 1,
+                column: line[..position].chars().count() + 1,
+                line,
+            });
+        }
+    }
+    matches
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_matching_line_is_found_once() {
+        let matches = search("disk full\nready\nno disk, no disk", "disk");
+        let found: Vec&lt;(usize, usize)> = matches
+            .iter()
+            .map(|found| (found.line_number, found.column))
+            .collect();
+        assert_eq!(found, [(1, 1), (3, 4)]);
+    }
+
+    #[test]
+    fn columns_count_characters() {
+        assert_eq!(search("café: closed", "closed")[0].column, 7);
+    }
+
+    #[test]
+    fn lines_are_borrowed_from_the_input() {
+        let input = String::from("INFO ready\nERROR disk full");
+        let matches;
+        {
+            let text = String::from("ERROR");
+            matches = search(&amp;input, &amp;text);
+        }
+        let range = input.substr_range(matches[0].line).unwrap();
+        assert_eq!(range.start, 11);
+    }
+
+    #[test]
+    fn no_match_gives_an_empty_list() {
+        assert!(search("INFO ready", "ERROR").is_empty());
+    }
+}</code></pre>
+<p>This is <code>Match</code> from 6.5 again, now in a list. A few things are worth a closer look:</p>
+<ul><li><p><strong>The lines aren't copied.</strong> Each <code>Match</code> holds a slice of the input. In a file of 100 MB with a million matching lines, the only new memory is for the list itself.</p></li><li><p><strong>The signature says where the lines come from.</strong> They borrow from <code>input</code>, and not from <code>text</code>. The test <code>lines_are_borrowed_from_the_input</code> drops <code>text</code> before it uses the matches, and checks the position with <code>substr_range</code>.</p></li><li><p><strong>The column counts characters.</strong> <code>find</code> returns a position in bytes, which is safe to cut at. Counting the characters before it gives a number that makes sense to a person. For <code>closed</code> in <code>café: closed</code>, that's 7, and not 8.</p></li></ul>
+<p>What if <code>text</code> is empty? Every line contains the empty text, at column 1, so you get all the lines. That's a sensible answer, so <code>search</code> has no rule to protect, and a plain <code>&amp;str</code> will do (7.6).</p>
+
+<p><strong>A new command.</strong> In <code>command.rs</code>, add a variant to <code>Command</code>, between the other two:</p>
+<pre><code>/// Show the lines that contain a text.
+Search {
+    /// The text to look for.
+    text: String,
+    /// Where to look.
+    config: Config,
+},</code></pre>
+<p>It has named fields, because two values without names would be harder to read. In <code>from_args</code>, add two arms after the ones for <code>stats</code>:</p>
+<pre><code>("search", [text]) => {
+    let text = String::from(text.to_str()?);
+    let config = Config { file: None };
+    Some(Self::Search { text, config })
+}
+("search", [text, file]) => {
+    let text = String::from(text.to_str()?);
+    let file = Some(PathBuf::from(file));
+    let config = Config { file };
+    Some(Self::Search { text, config })
+}</code></pre>
+<p><code>to_str</code> gives <code>None</code> if the argument isn't valid Unicode, and then the <code>?</code> passes that on. The file name stays a path, so it can be anything the system allows (7.5). Remember the warning from 5.7: the compiler can't check this <code>match</code> for you. So add a test at the end of the file:</p>
+<pre><code>#[test]
+fn search_takes_a_text_and_an_optional_file() {
+    let text = String::from("disk full");
+    let file = Some(PathBuf::from("app.log"));
+    assert_eq!(
+        Command::from_args(&amp;["search".into(), "disk full".into(), "app.log".into()]),
+        Some(Command::Search {
+            text: text.clone(),
+            config: Config { file }
+        })
+    );
+    assert_eq!(
+        Command::from_args(&amp;["search".into(), "disk full".into()]),
+        Some(Command::Search {
+            text,
+            config: Config { file: None }
+        })
+    );
+}</code></pre>
+<p>Add one line to <code>wrong_arguments_give_none</code> as well, because <code>search</code> needs something to look for:</p>
+<pre><code>assert_eq!(Command::from_args(&amp;["search".into()]), None);</code></pre>
+
+<p><strong>Show the matches.</strong> Replace <code>report.rs</code>:</p>
+<pre><code>//! The results of commands, ready to be shown.
+
+use std::fmt::Write;
+
+use crate::search::Match;
+use crate::stats::Counts;
+
+/// What a command found out.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Report&lt;'a> {
+    /// The result of `Command::Stats`.
+    Stats(Counts),
+    /// The result of `Command::Search`, with lines borrowed from the input.
+    Search(Vec&lt;Match&lt;'a>>),
+    /// The result of `Command::Version`.
+    Version(&amp;'static str),
+}
+
+impl Report&lt;'_> {
+    /// Writes the report as lines of text, each with a line ending.
+    pub fn to_text(&amp;self) -> String {
+        match self {
+            Self::Stats(counts) => stats_text(counts),
+            Self::Search(matches) => search_text(matches),
+            Self::Version(version) => format!("{version}\n"),
+        }
+    }
+}
+
+fn stats_text(counts: &amp;Counts) -> String {
+    let Counts {
+        lines,
+        words,
+        characters,
+        bytes,
+    } = counts;
+    format!("{lines} lines, {words} words, {characters} characters, {bytes} bytes\n")
+}
+
+fn search_text(matches: &amp;[Match]) -> String {
+    let mut text = String::new();
+    for found in matches {
+        let Match {
+            line_number,
+            column,
+            line,
+        } = found;
+        writeln!(text, "{line_number}:{column}: {line}").expect("a String accepts any text");
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_are_shown_with_their_names() {
+        let report = Report::Stats(Counts {
+            lines: 1,
+            words: 2,
+            characters: 11,
+            bytes: 12,
+        });
+        assert_eq!(
+            report.to_text(),
+            "1 lines, 2 words, 11 characters, 12 bytes\n"
+        );
+    }
+
+    #[test]
+    fn matches_are_shown_with_their_positions() {
+        let report = Report::Search(vec![Match {
+            line_number: 2,
+            column: 7,
+            line: "ERROR disk full",
+        }]);
+        assert_eq!(report.to_text(), "2:7: ERROR disk full\n");
+        assert_eq!(Report::Search(Vec::new()).to_text(), "");
+    }
+}</code></pre>
+<p>A <code>Report</code> can now hold borrowed lines, so it needs a lifetime, like any type that contains a reference (6.5). In <code>impl Report&lt;'_></code>, the <code>'_</code> means "some lifetime". The methods don't need to name it.</p>
+<p><code>search_text</code> builds its text piece by piece with <code>writeln!</code> (7.4). Every report now ends with its own line ending. That way, a search that finds nothing can print nothing, and not an empty line. <code>stats_text</code> still names every field of <code>Counts</code>, so the compiler will tell you if you add another.</p>
+
+<p><strong>Move the owner up.</strong> One problem is left, and 6.8 saw it coming. <code>run</code> reads the input itself, and drops it when it returns. That was fine for numbers, but now the report borrows from the input. The input needs an owner that lives longer than the report, and that's <code>main</code>. So <code>read_input</code> becomes a step of its own. In <code>cli.rs</code>, replace everything above <code>version</code>, and delete the old <code>read_input</code> below it:</p>
+<pre><code>//! The command-line front end: reads the input, and runs a command on it.
+
+use std::{fs, io};
+
+use crate::command::Command;
+use crate::report::Report;
+use crate::search;
+use crate::stats;
+
+/// How to use the command, shown when the arguments don't make sense.
+pub const USAGE: &amp;str = "usage: textkit stats [FILE]
+       textkit search TEXT [FILE]
+       textkit --version";
+
+/// Reads the text that a command works on, which is empty if it needs none.
+pub fn read_input(command: &amp;Command) -> String {
+    let config = match command {
+        Command::Stats(config) | Command::Search { config, .. } => config,
+        Command::Version => return String::new(),
+    };
+    match &amp;config.file {
+        Some(path) => fs::read_to_string(path).expect("could not read the file"),
+        None => io::read_to_string(io::stdin()).expect("could not read standard input"),
+    }
+}
+
+/// Runs a command on its input and returns the result.
+pub fn run&lt;'a>(command: &amp;Command, input: &amp;'a str) -> Report&lt;'a> {
+    match command {
+        Command::Stats(_) => Report::Stats(stats::count(input)),
+        Command::Search { text, .. } => Report::Search(search::search(input, text)),
+        Command::Version => Report::Version(version()),
+    }
+}</code></pre>
+<p>The pattern <code>Command::Stats(config) | Command::Search { config, .. }</code> fits either command, and both sides give you the same <code>config</code>. <code>run</code> borrows two things now, so the elision rules can't decide which one the report comes from. The lifetime <code>'a</code> says that it's the input.</p>
+<p>In <code>lib.rs</code>, add <code>mod search;</code> and make the new items public:</p>
+<pre><code>//! Log and text analysis: the library behind the `textkit` command.
+
+mod cli;
+mod command;
+mod config;
+mod report;
+mod search;
+mod stats;
+
+pub use cli::{USAGE, read_input, run, version};
+pub use command::Command;
+pub use config::Config;
+pub use report::Report;
+pub use search::{Match, search};
+pub use stats::{Counts, count};</code></pre>
+<p>And in <code>main.rs</code>, replace the line that calls <code>run</code> with these three:</p>
+<pre><code>let input = textkit::read_input(&amp;command);
+let report = textkit::run(&amp;command, &amp;input);
+print!("{}", report.to_text());</code></pre>
+<p><code>print!</code> is <code>println!</code> without the line ending, because the report brings its own.</p>
+
+<p><strong>Update the tests.</strong> The output of <code>stats</code> has changed, so this time <code>tests/cli.rs</code> has to change too. In both tests that count, expect <code>b"2 lines, 2 words, 8 characters, 8 bytes\n"</code>. Then add two tests for <code>search</code>:</p>
+<pre><code>#[test]
+fn finds_matching_lines() {
+    let path = sample("finds_matching_lines.txt");
+    let output = textkit().args(["search", "w"]).arg(path).output().unwrap();
+
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"2:2: two\n");
+}
+
+#[test]
+fn prints_nothing_when_no_line_matches() {
+    let path = sample("prints_nothing.txt");
+    let output = textkit().args(["search", "x"]).arg(path).output().unwrap();
+
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
+}</code></pre>
+
+<p><strong>Try it.</strong> Make a small file, <code>app.log</code>, with these four lines:</p>
+<pre><code>INFO ready
+WARN café door open
+ERROR disk full
+INFO café door closed</code></pre>
+<pre><code>$ cargo run -q -p project-a-textkit -- stats app.log
+4 lines, 13 words, 69 characters, 71 bytes
+$ cargo run -q -p project-a-textkit -- search door app.log
+2:11: WARN café door open
+4:11: INFO café door closed</code></pre>
+<p>There are two more bytes than characters, one for each <code>é</code>. <code>door</code> is at column 11 in both lines, just where you'd count it by hand. If your numbers are a little higher, your editor may have saved the file with Windows line endings, which take one more character per line.</p>
+
+<p><strong>Break it on purpose.</strong> To see what the new owner does for you, put the two middle steps of <code>main</code> in a block:</p>
+<pre><code>let report = {
+    let input = textkit::read_input(&amp;command);
+    textkit::run(&amp;command, &amp;input)
+};</code></pre>
+<pre><code>error[E0597]: `input` does not live long enough</code></pre>
+<p>The report would refer to lines in a text that's gone. In C, this is a program that compiles, and may even seem to work. Undo the change.</p>
+
+<blockquote><p><strong>What this means for your code.</strong> This is judgment. Results that borrow from the input are fast, but they tie the caller to the input. That's a good trade inside a program like this one, where <code>main</code> keeps the input until the end. If the results have to live on their own, for example in a list that outlasts the file, return <code>String</code>s instead. Start with the version that makes the caller's life simple, and borrow where the data is large.</p></blockquote>
+
+<p><strong>Project A so far.</strong> Figure 7.9 shows the program with its second real command.</p>
+<figure data-embed="node/0c8d35f1-a96e"><figcaption>Figure 7.9. Project A after Chapter 7. <code>main</code> owns the input, and the matches are slices of it.</figcaption></figure>
+<p>Run the usual checks before you go on:</p>
+<pre><code>$ cargo fmt --check
+$ cargo clippy --all-targets -- -D warnings
+$ cargo test</code></pre>
+<p>Look at <code>run</code> once more. Each new command adds an arm there, and each new output format would add more code to <code>to_text</code>. Chapter 8 introduces traits, which let you say what a type can do without saying which type it is. With them, <code>textkit</code> gets JSON and CSV output without turning into one long <code>match</code>.</p>
+
 <h1 id="back-matter">Back Matter</h1>
 <h2 id="glossary">Glossary</h2>
 <ul><li><p><strong>Algebraic data type</strong>: A type built by combining others, either all together (a struct) or one at a time (an enum) (5.3).</p></li><li><p><strong>Allocation</strong>: Asking for a piece of the heap while the program runs (7.4).</p></li><li><p><strong>Arm</strong>: One line of a <code>match</code>: a pattern, and the code to run if the value fits it (4.5).</p></li><li><p><strong>Array</strong>: A fixed number of values of the same type, stored side by side (4.3).</p></li><li><p><strong>Associated function</strong>: A function defined in an <code>impl</code> block and reached through the type's name (5.2).</p></li><li><p><strong>Borrow</strong>: Using a value through a reference without taking ownership of it (1.2).</p></li><li><p><strong>Build script</strong>: A program named <code>build.rs</code> that Cargo runs just before it compiles a package (2.5).</p></li><li><p><strong>Byte order mark</strong>: The character U+FEFF at the start of a file, used as a sign that the file is Unicode (7.5).</p></li><li><p><strong>Capacity</strong>: How much a <code>String</code> or <code>Vec</code> can hold before it needs a bigger piece of memory (6.1).</p></li><li><p><strong>Capture</strong>: What a closure does when it uses a variable from the code around it, by borrowing it or taking it over (4.6, 6.7).</p></li><li><p><strong>Character boundary</strong>: A position in a text where one character ends and the next begins (7.2).</p></li><li><p><strong>Clone</strong>: To make a separate second value by calling <code>clone</code>, including any data on the heap (6.2).</p></li><li><p><strong>Closure</strong>: A small function with no name that can use the variables around it (4.6).</p></li><li><p><strong>Code point</strong>: The number that Unicode gives to a character, written like U+00E9 (7.2).</p></li><li><p><strong>Component</strong>: One piece of a Rust toolchain, such as <code>rustc</code>, <code>cargo</code> or <code>clippy</code> (2.1).</p></li><li><p><strong>Conditional compilation</strong>: Including code in a build, or leaving it out, depending on the platform, features or kind of build (2.5, 3.6).</p></li><li><p><strong>Constructor</strong>: An associated function that creates a value of its type, often named <code>new</code> (5.2).</p></li><li><p><strong>Copy type</strong>: A type whose values are copied when you assign or pass them, so the original still works (6.2).</p></li><li><p><strong>Cow</strong>: An enum that holds either a borrowed value or an owned one, and copies only when it has to (7.5).</p></li><li><p><strong>Crate</strong>: The unit of code that <code>rustc</code> compiles in one run, producing one program or library (2.2).</p></li><li><p><strong>Crate root</strong>: The source file that <code>rustc</code> starts from, whose contents form the top module of the crate (2.2, 3.1).</p></li><li><p><strong>Cross-compilation</strong>: Building a program on one platform to run on another (2.6).</p></li><li><p><strong>Dangling reference</strong>: A reference to a value that no longer exists, which safe Rust doesn't allow (6.3).</p></li><li><p><strong>Data race</strong>: Two or more threads accessing the same memory at the same time, where at least one writes and at least one is unsynchronized (1.2).</p></li><li><p><strong>Deref coercion</strong>: The automatic conversion of a reference to one type into a reference to another, such as <code>&amp;String</code> to <code>&amp;str</code> (7.1).</p></li><li><p><strong>Dereference</strong>: To get from a reference to the value it points to, written with <code>*</code> (6.3).</p></li><li><p><strong>Derive macro</strong>: A macro that reads a type and writes routine code for it, run with <code>#[derive(…)]</code> (3.5).</p></li><li><p><strong>Destructuring</strong>: Taking a value apart with a pattern that names its parts (4.3).</p></li><li><p><strong>Discriminant</strong>: The integer that identifies which variant an enum value holds (5.3).</p></li><li><p><strong>Doc test</strong>: An example in a documentation comment that Cargo compiles and runs as a test (2.7).</p></li><li><p><strong>Drop</strong>: To clean up a value and give back what it holds, which Rust does when the owner goes out of scope (6.1).</p></li><li><p><strong>Dynamically sized type</strong>: A type whose size isn't known when the program is compiled, such as <code>str</code>, so it's used through a pointer (7.1).</p></li><li><p><strong>Edition</strong>: A set of opt-in language changes that a Rust project selects, such as the 2024 edition (Introduction, 1.3).</p></li><li><p><strong>Encoding</strong>: A rule for storing characters as bytes, such as UTF-8 (7.5).</p></li><li><p><strong>Enum</strong>: A type whose values are each one of a listed set of variants (5.3).</p></li><li><p><strong>Exhaustive</strong>: Covering every possible value, as the arms of a <code>match</code> must (5.5).</p></li><li><p><strong>Exit code</strong>: The number a program gives back when it ends, where 0 means success (4.7).</p></li><li><p><strong>Expression</strong>: Code that produces a value, such as <code>bytes / lines</code> (4.4).</p></li><li><p><strong>Feature</strong>: A named switch in a package that includes optional code or dependencies (2.5).</p></li><li><p><strong>Field</strong>: One of the values inside a struct, reached by name or by number (5.1).</p></li><li><p><strong>Garbage collector</strong>: A part of a language's runtime that finds and releases unused memory while the program runs (1.3).</p></li><li><p><strong>Grapheme cluster</strong>: What a reader sees as one character, which can be made of several code points (7.2).</p></li><li><p><strong>Heap</strong>: The area of memory for data whose size isn't known in advance or can change (6.1).</p></li><li><p><strong>HIR</strong>: The compiler's high-level form of a program, close to the source code, on which types are checked (2.2).</p></li><li><p><strong>Integer overflow</strong>: A calculation whose result is too large or too small for its integer type (4.1).</p></li><li><p><strong>Integration test</strong>: A test in the <code>tests</code> folder, compiled as a separate crate, that uses a library or program from the outside (2.7).</p></li><li><p><strong>Iterator</strong>: A value that supplies items one at a time (4.6).</p></li><li><p><strong>Lifetime</strong>: The part of a program for which a reference is valid, with a name such as <code>'a</code> when it has to be written (6.5).</p></li><li><p><strong>Lifetime elision</strong>: Leaving lifetimes out of a signature, so that the compiler fills them in by fixed rules (6.5).</p></li><li><p><strong>Linker</strong>: The program that joins a compiler's output into one file (2.1).</p></li><li><p><strong>LLVM</strong>: The compiler project that <code>rustc</code> uses to optimize code and turn it into machine code (2.2).</p></li><li><p><strong>Lockfile</strong>: <code>Cargo.lock</code>, the file that records the exact version of every dependency (2.3, 2.4).</p></li><li><p><strong>Manifest</strong>: The <code>Cargo.toml</code> file that describes a package or a workspace (2.3).</p></li><li><p><strong>MCP (Model Context Protocol)</strong>: An open standard for connecting AI applications to external systems (1.6).</p></li><li><p><strong>Method</strong>: An associated function whose first parameter is <code>self</code>, called on a value with a dot (5.2).</p></li><li><p><strong>MIR</strong>: The compiler's mid-level form of a program, made of simple steps and jumps, on which borrows are checked (2.2).</p></li><li><p><strong>Module</strong>: A named container for code inside a crate, which also controls what other code can use (3.1).</p></li><li><p><strong>Module tree</strong>: All the modules in a crate, arranged by which contains which, with <code>crate</code> at the top (3.1).</p></li><li><p><strong>Monomorphization</strong>: Making a separate copy of generic code for each type it is used with (2.2).</p></li><li><p><strong>Move</strong>: To hand a value to a new owner, after which the old variable can't be used (6.2).</p></li><li><p><strong>Mutable reference</strong>: A reference, written <code>&amp;mut</code>, that can change the value, and must be the only one in use (6.3).</p></li><li><p><strong>Newtype</strong>: A tuple struct around a single value, used to give that value a type of its own, or a rule that always holds (5.1, 7.6).</p></li><li><p><strong>Non-lexical lifetimes (NLL)</strong>: The rule that a borrow lasts until the last use of the reference, not until the end of the block (6.6).</p></li><li><p><strong>Null</strong>: In many languages, a special value meaning that there is nothing there. Rust uses <code>Option</code> instead (5.4).</p></li><li><p><strong>Option</strong>: The standard library's enum for a value that may be missing: <code>Some(value)</code> or <code>None</code> (5.4).</p></li><li><p><strong>Owner</strong>: The variable or value that's responsible for another value, and decides when it's dropped (6.1).</p></li><li><p><strong>Ownership</strong>: Rust's rules for which part of a program is responsible for a value, checked by the compiler (1.2).</p></li><li><p><strong>Package</strong>: A folder with a <code>Cargo.toml</code> file that describes one or more crates (2.3).</p></li><li><p><strong>Panic</strong>: Rust's way of stopping when a program hits an error it can't continue from, such as an out-of-bounds index (1.2).</p></li><li><p><strong>Partial move</strong>: Moving one field out of a value, which leaves the other fields usable but not the whole (6.2).</p></li><li><p><strong>Pattern</strong>: A description of a value's shape, used to compare values and take them apart (4.3, 4.5).</p></li><li><p><strong>Prelude</strong>: The set of common standard library names that every module can use without a <code>use</code> line (3.4).</p></li><li><p><strong>Primitive type</strong>: A type built into the language, such as <code>u32</code>, <code>bool</code> or <code>char</code> (4.1).</p></li><li><p><strong>Profile</strong>: A named set of compiler options, such as <code>dev</code> or <code>release</code> (2.5).</p></li><li><p><strong>Raw string literal</strong>: A string literal that starts with <code>r</code>, in which a backslash has no special meaning (7.1).</p></li><li><p><strong>Re-export</strong>: Offering an item under an additional path with <code>pub use</code> (3.4).</p></li><li><p><strong>Reborrow</strong>: To borrow a value through a reference you already have, which sets that reference aside until the new one is finished with (6.4).</p></li><li><p><strong>Refactoring</strong>: Rearranging code without changing what the program does (5.7).</p></li><li><p><strong>Reference</strong>: An address that leads to a value owned by something else, and is always valid (6.3).</p></li><li><p><strong>Refutable pattern</strong>: A pattern that some values of the type don't fit, such as <code>Some(line)</code> (5.5).</p></li><li><p><strong>Registry</strong>: A service that Cargo downloads packages from. The default is crates.io (2.4).</p></li><li><p><strong>Release channel</strong>: One of the three streams Rust is released through: stable, beta and nightly (2.1).</p></li><li><p><strong>Scope</strong>: The part of a program where a variable can be used (6.1).</p></li><li><p><strong>Semantic versioning (SemVer)</strong>: A numbering scheme in which the version number says whether a release is compatible with earlier ones (2.4).</p></li><li><p><strong>Shared reference</strong>: A reference, written <code>&amp;</code>, for reading a value, which any number of parts of a program can hold at once (6.3).</p></li><li><p><strong>Signature</strong>: The first line of a function: its name, its parameters and the type it returns (4.2, 4.4).</p></li><li><p><strong>Slice</strong>: A view of several values in a row, such as <code>&amp;[u64]</code>: the address of the first one, and how many there are (7.3).</p></li><li><p><strong>Stack</strong>: The area of memory that holds the local variables of the functions that are running (6.1).</p></li><li><p><strong>State machine</strong>: A description of the states something can be in, and of what moves it from one to another (5.6).</p></li><li><p><strong>Statement</strong>: Code that does something without producing a value, such as a <code>let</code> line (4.4).</p></li><li><p><strong>String literal</strong>: Text written between quotes in the code and stored in the compiled program (7.1).</p></li><li><p><strong>String slice</strong>: A <code>&amp;str</code>: the address and length of some text that something else owns (7.1).</p></li><li><p><strong>Struct</strong>: A type that you define by grouping other types together as fields (5.1).</p></li><li><p><strong>Systems software</strong>: Software that other software depends on, such as operating systems, databases and runtimes (1.1).</p></li><li><p><strong>Target</strong>: The platform that a program is built for, named by its processor, vendor and operating system (2.6).</p></li><li><p><strong>Toolchain</strong>: A complete installation of the Rust compiler and its related tools (2.1).</p></li><li><p><strong>Tuple</strong>: A fixed group of values that can have different types, reached by position (4.3).</p></li><li><p><strong>Tuple struct</strong>: A struct whose fields have numbers instead of names (5.1).</p></li><li><p><strong>Two-phase borrow</strong>: A mutable borrow that the compiler treats as a shared one until the call it's for begins (6.4).</p></li><li><p><strong>Type annotation</strong>: A type written in the code, such as the <code>u32</code> in <code>let lines: u32</code> (4.2).</p></li><li><p><strong>Type inference</strong>: The compiler working out a type that the code leaves out (4.2).</p></li><li><p><strong>Typestate</strong>: A pattern in which each state is a type of its own, so that using the wrong state doesn't compile (5.6).</p></li><li><p><strong>Undefined behavior</strong>: An operation for which a language makes no promise about what the program does (1.2).</p></li><li><p><strong>Unicode scalar value</strong>: Any code point that isn't reserved for UTF-16, which is what a <code>char</code> holds (4.1, 7.2).</p></li><li><p><strong>Unit</strong>: The empty tuple, <code>()</code>, used when there is no useful value (4.3).</p></li><li><p><strong>Unit test</strong>: A test kept in the same file as the code it tests, able to use private functions (2.7).</p></li><li><p><strong>Unsafe Rust</strong>: Code in which five extra operations are allowed and the programmer must uphold some guarantees the compiler can't check (1.2).</p></li><li><p><strong>Use after free</strong>: Accessing memory after it has been released (1.1, 1.2).</p></li><li><p><strong>UTF-8</strong>: A way to store text as bytes, with one to four bytes for each character (7.2).</p></li><li><p><strong>Variant</strong>: One of the possibilities listed in an enum, which can carry data of its own (5.3).</p></li><li><p><strong>Visibility</strong>: Whether an item can be used from a particular place in the code, set with <code>pub</code> and its limited forms (3.3).</p></li><li><p><strong>Workspace</strong>: A group of packages that Cargo manages together, with one <code>Cargo.lock</code> and one <code>target</code> folder (2.3).</p></li><li><p><strong>Zero-cost abstraction</strong>: A higher-level feature that adds no run-time overhead compared with equivalent lower-level code (1.2).</p></li></ul>
