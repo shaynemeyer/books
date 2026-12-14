@@ -1234,3 +1234,25 @@ D["4d9e60c2-b83f"] = """<h1>Time to join lines into one text</h1>
     line_of(300, 290, "Lines, 40 bytes each", 12).replace("<text ", '<text text-anchor="middle" '),
     time_line("rebuild", "rebuild", "svg-acc"), time_line("append", "append", "svg-blue"),
 ]) + "</svg>"
+
+
+# Chapter 7: the same bytes in two encodings
+def decoded(x, y, text, good):
+    color, dash, ink = ("green", "", "ink") if good else ("warm", ' stroke-dasharray="4 3"', "muted")
+    return (f'<rect x="{x}" y="{y}" width="140" height="38" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
+            f'<text x="{x + 70}" y="{y + 24}" text-anchor="middle" font-size="13.5" font-weight="650" fill="var(--svg-{ink})">{text}</text>')
+
+
+D["c7f1a842-3e6b"] = """<h1>What the bytes mean depends on the encoding</h1>
+<svg viewBox="0 0 628 226" width="628" height="226">""" + marker("enc") + "".join([
+    line_of(2, 14, "The bytes", 13, "muted", 650), line_of(320, 14, "Read as UTF-8", 13, "muted", 650),
+    line_of(484, 14, "Read as Latin-1", 13, "muted", 650),
+    line_of(2, 44, "Written as UTF-8", 12), cells(2, 52, ["99", "97", "102", "195", "169"], "blue", 50),
+    '<path d="M262 71 H310" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#enc)"/>',
+    decoded(320, 52, "café", True), decoded(484, 52, "cafÃ©", False),
+    line_of(2, 120, "Written as Latin-1", 12), cells(2, 128, ["99", "97", "102", "233"], "blue", 50),
+    '<path d="M212 147 H310" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#enc)"/>',
+    decoded(320, 128, "an error", False), decoded(484, 128, "café", True),
+    line_of(2, 198, "Only the wrong UTF-8 reading is noticed. Latin-1 accepts any bytes, even when the"),
+    line_of(2, 216, "result makes no sense."),
+]) + "</svg>"

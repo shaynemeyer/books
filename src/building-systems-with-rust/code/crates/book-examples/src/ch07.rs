@@ -1,5 +1,6 @@
 //! Chapter 7: The String and Slice Types.
 
+pub mod bytes;
 pub mod characters;
 pub mod joining;
 pub mod slices;
