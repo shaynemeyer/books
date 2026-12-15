@@ -1,5 +1,5 @@
 """Part II diagrams (Chapters 12 to 19), keyed by figure id."""
-from part1_defs import CODE, DOWN, band, box, layer, line_of, marker
+from part1_defs import CODE, DOWN, NO, band, box, layer, line_of, marker, question
 
 D = {}
 
@@ -171,3 +171,35 @@ D["9669ee46-5647"] = """<h1>The same three fields: in the order written, and in 
     ticks(2, 280, [0, 8, 10, 12, 16]),
     line_of(2, 318, "d is deleted, and key_len is key_length. Hatched bytes are padding. Measured with offset_of!.", 12),
 ]) + "</svg>"
+
+
+# Chapter 12: three repr attributes as byte grids
+def boundaries(x, y, every, count, cell):
+    return "".join(f'<line x1="{x + i * every * cell}" y1="{y - 4}" x2="{x + i * every * cell}" y2="{y + 38}" stroke="var(--svg-red)" stroke-width="1.5" stroke-dasharray="2 2"/>'
+                   for i in range(1, count))
+
+
+D["2e7dbdbb-b81e"] = """<h1>Three repr attributes, three layouts</h1>
+<svg viewBox="0 0 628 348" width="628" height="348">""" + PAD + "".join([
+    line_of(2, 14, "#[repr(C)], largest fields first: 16 bytes, no gaps between fields", 12.5, "ink", 650),
+    grid(2, 26, [("timestamp", 8, "blue"), ("key_len", 2, "green"), ("d", 1, "acc"), ("", 5, None)], 24),
+    ticks(2, 76, [0, 8, 10, 11, 16], 24),
+    line_of(2, 116, "#[repr(C, packed)], order of 12.3: 11 bytes, alignment 1", 12.5, "ink", 650),
+    grid(2, 128, [("d", 1, "acc"), ("timestamp", 8, "blue"), ("key_len", 2, "green")], 24),
+    boundaries(2, 128, 8, 2, 24),
+    ticks(2, 178, [0, 1, 9, 11], 24),
+    line_of(240, 194, "timestamp crosses an 8-byte boundary (red)", 11.5),
+    line_of(2, 232, "#[repr(align(64))] struct Slot { hits: u64 }: 64 bytes", 12.5, "ink", 650),
+    grid(2, 244, [("hits", 8, "blue"), ("", 56, None)], 9),
+    ticks(2, 294, [0, 8, 64], 9),
+    line_of(2, 334, "d is deleted, and key_len is key_length. Hatched bytes are padding. Measured with offset_of!.", 12),
+]) + "</svg>"
+
+
+# Chapter 12: choosing a representation
+D["03b36c10-1077"] = "<h1>Which repr? Four questions</h1>" + NO.join([
+    question("Do C code or the operating system read the type's bytes?", "Order and padding have to match theirs. A file format is better written field by field (12.7)", "#[repr(C)], largest fields first", "acc"),
+    question("Is it an enum without data, stored as a number?", "A record kind, a command code, a status", "#[repr(u8)], with TryFrom to read it back", "acc"),
+    question("Is it a wrapper that must pass as the value inside?", "Including across a call into C", "#[repr(transparent)]", "acc"),
+    question("Should each value have a block of memory to itself?", "Such as counters used by different threads", "#[repr(align(64))]", "acc"),
+]) + NO + box("Leave it alone", "The Rust representation, which can choose a smaller order. Reach for packed almost never: write the bytes yourself (12.7)", "green")
