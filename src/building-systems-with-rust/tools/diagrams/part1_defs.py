@@ -2276,3 +2276,51 @@ D["3b8e6d0f-a417"] = """<h1>Rc owners keep the value alive. Weak ones keep only 
     line_of(2, 212, "Weak::new() makes a Weak with no allocation at all, so upgrade always gives None."),
     line_of(2, 230, "This is the idea, not the exact layout."),
 ]) + "</svg>"
+
+
+# Chapter 11: a pointer into a value's own field, before and after a move
+def self_value(x, label, color, stale=False):
+    dash = ' stroke-dasharray="5 4"' if stale else ""
+    return (line_of(x, 50, label, 12.5, "ink", 650, CODE)
+            + f'<rect x="{x}" y="60" width="250" height="118" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"{dash}/>'
+            + f'<rect x="{x + 14}" y="74" width="222" height="38" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>'
+            + line_of(x + 26, 98, 'text: "error: disk full"', 12.5, "ink", 400, CODE)
+            + f'<rect x="{x + 14}" y="124" width="222" height="38" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>'
+            + line_of(x + 26, 148, "level: pointer", 12.5, "ink", 400, CODE))
+
+
+D["5c1e8a3f-b27d"] = """<h1>A move copies the bytes, so a pointer into the value still leads to the old place</h1>
+<svg viewBox="0 0 628 290" width="628" height="290">""" + marker("pin1") + "".join([
+    line_of(2, 14, "Before the move", 13, "muted", 650), line_of(370, 14, "After the move", 13, "muted", 650),
+    self_value(2, "at address A", "acc"),
+    self_value(370, "at address B", "acc"),
+    tie("M236 143 C 270 143, 270 84, 240 84", "pin1"),
+    tie("M384 143 C 330 143, 310 104, 240 104", "pin1", dashed=True),
+    line_of(2, 214, "The pointer leads into the value's own text."),
+    line_of(370, 214, "The bytes were copied, the pointer too. It"),
+    line_of(370, 232, "still leads to address A, which may now hold"),
+    line_of(370, 250, "something else."),
+    line_of(2, 280, "Rust doesn't tell a value that it moved, so the value can't fix the pointer itself."),
+]) + "</svg>"
+
+
+# Chapter 11: what a pinned box allows, and what it refuses
+D["e2a97d54-1c68"] = """<h1>Moving a Pin&lt;Box&gt; moves the address. The value stays where it is</h1>
+<svg viewBox="0 0 628 300" width="628" height="300">""" + marker("pin2") + "".join([
+    line_of(2, 14, "Stack", 13, "muted", 650), line_of(250, 14, "Heap", 13, "muted", 650),
+    slot(2, 30, 200, "pinned", "moved from", "grey"),
+    slot(2, 90, 200, "moved", "", "blue"),
+    f'<rect x="250" y="52" width="160" height="56" rx="6" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(264, 76, "Watched", 13.5, "ink", 650), line_of(264, 96, "pinned until dropped"),
+    tie("M202 49 H226 V70 H248", "pin2", dashed=True), tie("M202 109 H226 V90 H248", "pin2"),
+    line_of(440, 40, "Allowed", 13, "muted", 650),
+    line_of(440, 62, "moving the Pin&lt;Box&gt;", 12, "ink", 400, CODE),
+    line_of(440, 82, "pinned.as_ref()", 12, "ink", 400, CODE),
+    line_of(440, 102, "reading through &amp;", 12, "ink"),
+    line_of(2, 160, "Refused for a type that isn't Unpin", 13, "muted", 650),
+    line_of(2, 184, "let out = *pinned;", 12, "ink", 400, CODE), line_of(300, 184, "E0507: moves the value out"),
+    line_of(2, 206, "mem::swap(&amp;mut *a, &amp;mut *b)", 12, "ink", 400, CODE), line_of(300, 206, "E0596: no &amp;mut to the value"),
+    line_of(2, 228, "Pin::new(&amp;mut value)", 12, "ink", 400, CODE), line_of(300, 228, "E0277: use Box::pin or pin!"),
+    line_of(2, 262, "For an Unpin type, such as String, swap and Pin::new compile, and into_inner gives the box back."),
+    line_of(2, 282, "Only unsafe code can get a &amp;mut to a pinned value that isn't Unpin."),
+]) + "</svg>"
