@@ -2018,3 +2018,30 @@ D["e0b7c39d-5f62"] = ('<h1>Error types at the bottom, anyhow at the top</h1>'
            box("DownloadError", "One type for each group of operations", "blue"),
            box("io::Error, ParseIntError", "Errors from the standard library and other crates", "grey"))
     + '<div class="s" style="margin-top:10px">Callers that decide get a type to match on. The top only reports, so it takes anything.</div>')
+
+
+# Chapter 10: should this panic?
+D["b61c08e5-7d3a"] = "<h1>Should this panic? Ask who can cause the problem</h1>" + NO.join([
+    question("Can a type or a const block rule it out?", "An array that can't be empty, an enum with only the valid choices",
+             "Then the compiler refuses it. Nothing to check while the program runs", "green"),
+    question("Can the user, a file or the network cause it?", "Input, settings, missing files, a server that doesn't answer",
+             "Return a Result. It's a failure the program should expect", "blue"),
+    question("Can only a mistake in the calling code cause it?", "A broken promise, as stated in a # Panics section",
+             "assert! it, and document it. The panic is a bug report", "warm"),
+    question("Can only a mistake in this code cause it?", "Something that your own code made sure of a moment ago",
+             "expect, with a message saying why it should hold", "acc"),
+])
+
+
+# Chapter 10: when each kind of check runs
+def check_level(macro, when, cost, cls):
+    return (f'<div class="row" style="align-items:center;margin-bottom:8px"><div class="box {cls}" style="flex:1"><span class="mono">{macro}</span></div>'
+            f'<div class="box grey" style="flex:1.2"><span class="b">{when}</span><br><span class="s">{cost}</span></div></div>')
+
+
+D["2ac97d04-e6b1"] = ('<h1>Three places a check can run</h1>'
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">The check</div><div class="lbl" style="flex:1.2">When it fails</div></div>'
+    + check_level("const { assert!(N > 0) }", "While the program is compiled", "A compile error. It costs nothing while the program runs, but only works for values known then", "green")
+    + check_level("assert!(!waits.is_empty())", "In every build, while the program runs", "A panic. The check costs a little time, every time", "warm")
+    + check_level("debug_assert!(waits.is_sorted())", "Only in development builds, unless debug-assertions is turned on", "A panic in development. In a release build, the check and its expression disappear", "acc")
+    + '<div class="s" style="margin-top:6px">Move a check up the list whenever you can. The higher it is, the earlier a mistake is found.</div>')
