@@ -1924,3 +1924,32 @@ D["2f71a9d4-c5b3"] = ('<h1>The same error, on its way to the user</h1>'
         journey("Rust, after main", "Prints the error with {:?}, and chooses the exit code",
                 'Error: "can\'t read retries.txt: Is a directory (os error 21)"', "On standard error, with exit code 1", "warm"),
     ]))
+
+
+# Chapter 10: the parts of an error type, and who uses them
+D["5a8c2e07-91fb"] = ('<h1>Each part of SettingError has a reader</h1>'
+    + band("enum SettingError",
+           box("Read { path, source }", "<b>path</b>: String, the file<br><b>source</b>: io::Error, what the system said", "blue"),
+           box("NotANumber { path, source }", "<b>path</b>: String, the file<br><b>source</b>: ParseIntError, what parse said", "blue"))
+    + DOWN
+    + band("Who uses which part",
+           box("The variant", "Code that decides what to do, with <b>match</b>", "acc"),
+           box("Display", "A person, who reads one line about the whole error", "warm"),
+           box("The fields", "Code that needs the details, such as the path or the kind of io::Error", "grey")))
+
+
+# Chapter 10: a String error and an error type, side by side
+def compare_row(question, before, after):
+    return (f'<div class="row" style="margin-bottom:8px"><div class="box" style="flex:1"><span class="b">{question}</span></div>'
+            f'<div class="box grey" style="flex:1.2"><span class="s">{before}</span></div>'
+            f'<div class="box acc" style="flex:1.2"><span class="s">{after}</span></div></div>')
+
+
+D["c64f1b3e-0a29"] = ('<h1>What the caller can do with each kind of error</h1>'
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">The question</div>'
+    '<div class="lbl" style="flex:1.2">Result&lt;u32, String&gt; (10.2)</div><div class="lbl" style="flex:1.2">Result&lt;u32, SettingError&gt; (10.3)</div></div>'
+    + compare_row("Was the file unreadable, or not a number?", "Search the text of the message, and hope it never changes", "Match on the variant")
+    + compare_row("What should the user read?", "The text, which is all there is", "What Display writes")
+    + compare_row("What did the system say?", "Only its words, inside the text", "The io::Error itself, with its kind")
+    + compare_row("What if a new cause is added?", "Nothing tells the callers", "A match that leaves it out, with no _ arm, stops compiling")
+    + compare_row("What does it cost?", "One line of map_err", "An enum, a Display, and a little more code at each call"))
