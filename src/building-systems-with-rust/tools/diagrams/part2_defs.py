@@ -120,3 +120,54 @@ D["d70b4379-e405"] = """<h1>Asking for room up front turns nine requests into on
        line_of(2, 306, "Vec::with_capacity(1000), then 1,000 pushes: 1 allocation", 13, "ink", 650),
        request(318, "alloc", 4000, "green"),
        line_of(2, 366, "Exactly 4,000 bytes, as the Vec documentation guarantees. Bars are to scale.", 12)]) + "</svg>"
+
+
+# Chapter 12: byte grids for layouts
+CELL = 24
+
+
+def grid(x, y, segments, cell=CELL):
+    """Draws one row of bytes. Each segment is (label, bytes, color), with color None for padding."""
+    parts, at = [], 0
+    for label, size, color in segments:
+        width = size * cell
+        if color:
+            parts.append(f'<rect x="{x + at * cell}" y="{y}" width="{width}" height="34" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>')
+            parts.append(f'<text x="{x + at * cell + width / 2}" y="{y + 22}" text-anchor="middle" font-size="12" font-family="{CODE}" fill="var(--svg-ink)">{label}</text>')
+        else:
+            parts.append(f'<rect x="{x + at * cell}" y="{y}" width="{width}" height="34" fill="url(#pad)" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3"/>')
+        for i in range(1, size):
+            parts.append(f'<line x1="{x + (at + i) * cell}" y1="{y + 28}" x2="{x + (at + i) * cell}" y2="{y + 34}" stroke="var(--svg-stroke)" stroke-width="0.8"/>')
+        at += size
+    return "".join(parts)
+
+
+def ticks(x, y, offsets, cell=CELL, base=0):
+    return "".join(line_of(x + o * cell - 4, y, str(base + o), 11) for o in offsets)
+
+
+PAD = ('<defs><pattern id="pad" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+       '<rect width="6" height="6" fill="var(--grey-bg)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--svg-stroke)" stroke-width="1.2"/></pattern></defs>')
+
+RULES = [("min_length", 8, "blue"), ("max_length", 8, "blue"), ("skip", 1, "acc"), ("", 7, None)]
+D["fb18e288-b35d"] = """<h1>Two Rules in an array: the padding keeps the second one aligned</h1>
+<svg viewBox="0 0 628 196" width="628" height="196">""" + PAD + "".join([
+    line_of(2, 14, "[Rules; 2] on a 64-bit computer: 48 bytes, one cell per byte", 12.5, "ink", 650),
+    line_of(2, 54, "rules[0]", 12, "muted", 650, CODE), grid(84, 32, RULES, 21), ticks(84, 82, [0, 8, 16, 24], 21),
+    line_of(2, 124, "rules[1]", 12, "muted", 650, CODE), grid(84, 102, RULES, 21), ticks(84, 152, [0, 8, 16, 24], 21, 24),
+    line_of(2, 184, "17 bytes of fields, and 7 of padding, so that rules[1] starts at 24, a multiple of 8.", 12),
+]) + "</svg>"
+
+D["9669ee46-5647"] = """<h1>The same three fields: in the order written, and in the compiler's order</h1>
+<svg viewBox="0 0 628 330" width="628" height="330">""" + PAD + "".join([
+    line_of(2, 14, "#[repr(C)]: kept in the order written, 24 bytes", 12.5, "ink", 650),
+    grid(2, 26, [("d", 1, "acc"), ("", 7, None), ("timestamp", 8, "blue"), ("key_len", 2, "green"), ("", 6, None)]),
+    ticks(2, 76, [0, 8, 16, 24]),
+    line_of(2, 116, "struct Header: the compiler's order, 16 bytes", 12.5, "ink", 650),
+    grid(2, 128, [("timestamp", 8, "blue"), ("key_len", 2, "green"), ("d", 1, "acc"), ("", 5, None)]),
+    ticks(2, 178, [0, 8, 10, 11, 16]),
+    line_of(2, 218, "(bool, u64, u16): the same types in a tuple, 16 bytes", 12.5, "ink", 650),
+    grid(2, 230, [(".1", 8, "blue"), (".0", 1, "acc"), ("", 1, None), (".2", 2, "green"), ("", 4, None)]),
+    ticks(2, 280, [0, 8, 10, 12, 16]),
+    line_of(2, 318, "d is deleted, and key_len is key_length. Hatched bytes are padding. Measured with offset_of!.", 12),
+]) + "</svg>"
