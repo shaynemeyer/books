@@ -2222,3 +2222,57 @@ D["e7b2d9f4-6a1c"] = """<h1>A RefCell checks each borrow, and panics instead of 
     arrow("M80 158 V265 H232"), edge_label(88, 226, "borrow_mut()", "start"),
     arrow("M548 158 V265 H396"), edge_label(540, 226, "borrow() or borrow_mut()", "end"),
 ]) + "</svg>"
+
+
+# Chapter 11: a group and a member that own each other, then a Weak link back
+def rc_node(x, y, title, note, color):
+    return (f'<rect x="{x}" y="{y}" width="250" height="56" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + 14}" y="{y + 24}" font-size="13.5" font-weight="650" fill="var(--svg-ink)">{title}</text>'
+            f'<text x="{x + 14}" y="{y + 44}" font-size="12.5" fill="var(--svg-ink)">{note}</text>')
+
+
+def tie(path, tip, dashed=False):
+    dash = ' stroke-dasharray="5 4"' if dashed else ""
+    return f'<path d="{path}" fill="none" stroke="var(--arrow)" stroke-width="1.5"{dash} marker-end="url(#{tip})"/>'
+
+
+D["9d4f1b6a-2c83"] = """<h1>Two Rc links in a circle keep each other alive. A Weak link back doesn't</h1>
+<svg viewBox="0 0 628 330" width="628" height="330">""" + marker("wk1") + "".join([
+    line_of(2, 14, "Before: group: Rc&lt;Group&gt;", 13, "muted", 650),
+    line_of(340, 14, "After: group: Weak&lt;Group&gt;", 13, "muted", 650),
+    line_of(2, 36, "After main's variables are gone:"), line_of(340, 36, "After main's variables are gone:"),
+    rc_node(2, 56, "Group alerts", "strong: 1", "warm"),
+    rc_node(2, 196, "Member disk", "strong: 1", "warm"),
+    tie("M70 112 V194", "wk1"), line_of(80, 160, "members: Rc", 12, "ink", 400, CODE),
+    tie("M190 196 V114", "wk1"), line_of(200, 140, "group:", 12, "ink", 400, CODE),
+    line_of(200, 156, "Rc", 12, "ink", 400, CODE),
+    rc_node(340, 56, "Group alerts", "strong: 0, so it's dropped", "grey"),
+    rc_node(340, 196, "Member disk", "strong: 0, so it's dropped", "grey"),
+    tie("M408 112 V194", "wk1"), line_of(418, 160, "members: Rc", 12, "ink", 400, CODE),
+    tie("M528 196 V114", "wk1", dashed=True), line_of(538, 140, "group:", 12, "ink", 400, CODE),
+    line_of(538, 156, "Weak", 12, "ink", 400, CODE),
+    line_of(2, 290, "Each owns the other, so neither count"), line_of(2, 308, "reaches 0. Neither is ever freed."),
+    line_of(340, 290, "A Weak doesn't count as an owner. The group"), line_of(340, 308, "is dropped, and drops its members with it."),
+]) + "</svg>"
+
+
+# Chapter 11: the life of an Rc allocation, with a strong and a weak count
+def stage(x, title, lines, color):
+    rows = "".join(f'<text x="{x + 95}" y="{108 + 20 * i}" text-anchor="middle" font-size="12.5" fill="var(--svg-ink)">{text}</text>'
+                   for i, text in enumerate(lines))
+    return (f'<rect x="{x}" y="56" width="190" height="104" rx="8" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + 95}" y="82" text-anchor="middle" font-size="13.5" font-weight="650" fill="var(--svg-ink)">{title}</text>' + rows)
+
+
+D["3b8e6d0f-a417"] = """<h1>Rc owners keep the value alive. Weak ones keep only the memory</h1>
+<svg viewBox="0 0 628 236" width="628" height="236">""" + marker("wk2") + "".join([
+    line_of(2, 14, "One allocation: strong count, weak count and the value", 13, "muted", 650),
+    stage(0, "strong ≥ 1", ["The value is alive.", "upgrade gives Some."], "blue"),
+    stage(219, "strong 0, weak ≥ 1", ["The value is dropped.", "The memory is kept.", "upgrade gives None."], "acc"),
+    stage(438, "strong 0, weak 0", ["The memory is freed."], "grey"),
+    tie("M192 108 H217", "wk2"), tie("M411 108 H436", "wk2"),
+    edge_label(204, 44, "last Rc dropped"), edge_label(423, 44, "last Weak dropped"),
+    line_of(2, 192, "If no Weak is left when the last Rc goes, the middle stage is skipped."),
+    line_of(2, 212, "Weak::new() makes a Weak with no allocation at all, so upgrade always gives None."),
+    line_of(2, 230, "This is the idea, not the exact layout."),
+]) + "</svg>"

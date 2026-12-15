@@ -4,3 +4,4 @@ pub mod boxes;
 pub mod cells;
 pub mod shared;
 pub mod threads;
+pub mod weak;
