@@ -2324,3 +2324,41 @@ D["e2a97d54-1c68"] = """<h1>Moving a Pin&lt;Box&gt; moves the address. The value
     line_of(2, 262, "For an Unpin type, such as String, swap and Pin::new compile, and into_inner gives the box back."),
     line_of(2, 282, "Only unsafe code can get a &amp;mut to a pinned value that isn't Unpin."),
 ]) + "</svg>"
+
+
+# Chapter 11: the calls the compiler inserts for a smart pointer
+def rewrite(y, written, becomes, note, color):
+    return (f'<rect x="0" y="{y}" width="230" height="46" rx="6" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>'
+            + line_of(12, y + 28, written, 12.5, "ink", 400, CODE)
+            + f'<path d="M232 {y + 23} H258" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own3)"/>'
+            + f'<rect x="262" y="{y}" width="366" height="46" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            + line_of(274, y + 20, becomes, 12, "ink", 400, CODE)
+            + line_of(274, y + 38, note, 12, "muted"))
+
+
+D["7f3c9b2e-d046"] = """<h1>You write a method call. The compiler adds deref, deref_mut and drop</h1>
+<svg viewBox="0 0 628 330" width="628" height="330">""" + marker("own3") + "".join([
+    line_of(2, 14, "You write", 13, "muted", 650), line_of(264, 14, "The compiler calls", 13, "muted", 650),
+    rewrite(28, "words.len()", "Vec::len(Deref::deref(&amp;words))", "reads: changed stays false", "grey"),
+    rewrite(92, "words.push(word)", "Vec::push(DerefMut::deref_mut(&amp;mut words), word)", "may change: sets changed to true", "acc"),
+    rewrite(156, "show(&amp;words)", "&amp;Tracked&lt;Vec&lt;String&gt;&gt; → &amp;Vec&lt;String&gt; → &amp;[String]", "deref, twice, to fit the parameter", "grey"),
+    rewrite(220, "} // end of scope", "Drop::drop(&amp;mut words), then drop each field", "warns if changed, then frees the Vec", "warm"),
+    line_of(2, 300, "Each call is chosen while compiling, from the types alone, so it costs no more than writing it by hand."),
+    line_of(2, 320, "Which one is chosen depends only on whether the place is used mutably, not on what the code does."),
+]) + "</svg>"
+
+
+# Chapter 11: the states of a Tracked value
+D["b4e60a1d-c95f"] = """<h1>deref_mut marks the value as changed, and drop reports it</h1>
+<svg viewBox="0 0 628 270" width="628" height="270">""" + marker("cell3") + "".join([
+    state(40, 80, 180, "Unchanged", "changed: false", "blue"),
+    state(408, 80, 180, "Changed", "changed: true", "acc"),
+    state(40, 206, 180, "Dropped quietly", "", "grey"),
+    state(408, 206, 180, "Dropped with a warning", "never saved", "warm"),
+    arrow("M220 98 H406", "cell3"), edge_label(314, 90, "deref_mut()"),
+    arrow("M408 124 H222", "cell3"), edge_label(314, 144, "Tracked::mark_saved()"),
+    arrow("M90 80 C 90 36, 170 36, 170 78", "cell3"), edge_label(130, 30, "deref()"),
+    arrow("M458 80 C 458 36, 538 36, 538 78", "cell3"), edge_label(498, 30, "deref() or deref_mut()"),
+    arrow("M130 138 V204", "cell3"), edge_label(140, 178, "drop", "start"),
+    arrow("M498 138 V204", "cell3"), edge_label(508, 178, "drop", "start"),
+]) + "</svg>"

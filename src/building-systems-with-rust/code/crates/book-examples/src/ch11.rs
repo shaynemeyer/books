@@ -2,6 +2,7 @@
 
 pub mod boxes;
 pub mod cells;
+pub mod custom;
 pub mod pinning;
 pub mod shared;
 pub mod threads;
