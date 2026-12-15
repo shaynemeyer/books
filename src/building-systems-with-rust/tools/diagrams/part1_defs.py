@@ -2166,3 +2166,59 @@ D["a2c6f8d1-4e73"] = """<h1>The count goes up with each clone, and the value goe
     line_of(2, 144, "At 0, Rc drops Not(Word(\"timeout\")) and frees its piece of the heap."),
     line_of(2, 162, "Nobody decides who goes last. The count does."),
 ]) + "</svg>"
+
+
+# Chapter 11: a Counted value, shared by two Rc owners, with three cells inside
+def field_row(y, name, kind, value, color):
+    return (f'<rect x="330" y="{y}" width="296" height="38" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="344" y="{y + 24}" font-size="13" font-weight="650" fill="var(--svg-ink)">{name}</text>'
+            f'<text x="430" y="{y + 24}" font-size="12" font-family="{CODE}" fill="var(--svg-muted)">{kind}</text>'
+            f'<text x="612" y="{y + 24}" text-anchor="end" font-size="12.5" fill="var(--svg-ink)">{value}</text>')
+
+
+D["c4e1a7b9-3d58"] = """<h1>Two owners, one Counted, and three fields that change through &amp;self</h1>
+<svg viewBox="0 0 628 266" width="628" height="266">""" + marker("cell1") + "".join([
+    line_of(2, 14, "The owners", 13, "muted", 650), line_of(330, 14, "Heap: the Counted value", 13, "muted", 650),
+    slot(2, 60, 230, "errors: Rc", "", "blue"),
+    slot(2, 140, 230, "alerts: Rc", "", "blue"),
+    link("M216 79 H272 V100 H328", 216, 79, "cell1"),
+    link("M216 159 H272 V112 H328", 216, 159, "cell1"),
+    field_row(26, "filter", "Filter", "never changes", "grey"),
+    field_row(64, "hits", "Cell&lt;u32&gt;", "3", "acc"),
+    field_row(102, "examples", "RefCell&lt;Vec&gt;", "2 lines", "acc"),
+    field_row(140, "label", "OnceCell&lt;String&gt;", "set once", "acc"),
+    line_of(2, 212, "Both owners only get a &amp;Counted. The orange fields can still change, each in its own way:"),
+    line_of(2, 232, "Cell copies values in and out, RefCell lends them and checks while the program runs,"),
+    line_of(2, 252, "and OnceCell is filled the first time it's needed."),
+]) + "</svg>"
+
+
+# Chapter 11: the borrow states of a RefCell
+def state(x, y, w, title, note, color):
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="58" rx="10" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + w / 2}" y="{y + 25}" text-anchor="middle" font-size="13.5" font-weight="650" fill="var(--svg-ink)">{title}</text>'
+            f'<text x="{x + w / 2}" y="{y + 45}" text-anchor="middle" font-size="12" fill="var(--svg-muted)">{note}</text>')
+
+
+def edge_label(x, y, text, anchor="middle"):
+    return f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-size="12" font-family="{CODE}" fill="var(--svg-ink)">{text}</text>'
+
+
+def arrow(path, tip="cell2"):
+    return f'<path d="{path}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#{tip})"/>'
+
+
+D["e7b2d9f4-6a1c"] = """<h1>A RefCell checks each borrow, and panics instead of breaking the rule</h1>
+<svg viewBox="0 0 628 300" width="628" height="300">""" + marker("cell2") + "".join([
+    state(0, 100, 160, "Shared", "1 or more Ref", "blue"),
+    state(234, 100, 160, "Not borrowed", "", "grey"),
+    state(468, 100, 160, "Exclusive", "1 RefMut", "acc"),
+    state(234, 236, 160, "Panic", "already borrowed", "warm"),
+    arrow("M234 118 H162"), edge_label(198, 92, "borrow()"),
+    arrow("M160 144 H232"), edge_label(198, 182, "last Ref dropped"),
+    arrow("M394 118 H466"), edge_label(430, 92, "borrow_mut()"),
+    arrow("M468 144 H396"), edge_label(430, 182, "RefMut dropped"),
+    arrow("M50 100 C 50 52, 110 52, 110 98"), edge_label(80, 46, "borrow()"),
+    arrow("M80 158 V265 H232"), edge_label(88, 226, "borrow_mut()", "start"),
+    arrow("M548 158 V265 H396"), edge_label(540, 226, "borrow() or borrow_mut()", "end"),
+]) + "</svg>"
