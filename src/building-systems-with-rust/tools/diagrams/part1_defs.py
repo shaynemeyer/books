@@ -2126,3 +2126,43 @@ D["e8a1c4d6-93f0"] = """<h1>Without a Box, a Filter never ends. With one, each p
     line_of(2, 244, "Each Not holds a whole Filter,"), line_of(2, 262, "so its size has no end."),
     line_of(300, 254, "Each part is 24 bytes, and points to the next."),
 ]) + "</svg>"
+
+
+# Chapter 11: three owners of one Rc allocation
+D["5f9b3e27-c1d0"] = """<h1>Three Rc pointers, one value, and a count of its owners</h1>
+<svg viewBox="0 0 628 236" width="628" height="236">""" + marker("rc1") + "".join([
+    line_of(2, 14, "The owners", 13, "muted", 650), line_of(380, 14, "Heap: one allocation", 13, "muted", 650),
+    slot(2, 26, 270, "no_timeouts: Rc", "", "blue"),
+    slot(2, 90, 270, "errors: And(…, Rc)", "", "blue"),
+    slot(2, 154, 270, "warnings: And(…, Rc)", "", "blue"),
+    f'<rect x="380" y="60" width="246" height="96" rx="6" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    f'<line x1="380" y1="98" x2="626" y2="98" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(394, 84, "owners: 3", 13.5, "ink", 650),
+    line_of(394, 124, "Not(Word(\"timeout\"))", 13, "ink", 400, CODE),
+    line_of(394, 144, "the value"),
+    link("M256 45 H320 V80 H378", 256, 45, "rc1"),
+    link("M256 109 H340 V100 H378", 256, 109, "rc1"),
+    link("M256 173 H320 V136 H378", 256, 173, "rc1"),
+    line_of(2, 214, "Rc::clone copies the address and adds 1 to the count. Dropping an Rc subtracts 1."),
+    line_of(2, 232, "This is the idea, not the exact layout."),
+]) + "</svg>"
+
+
+# Chapter 11: the owner count over the life of the program
+def count_step(x, code, count, color):
+    return (f'<rect x="{x}" y="34" width="146" height="82" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + 73}" y="62" text-anchor="middle" font-size="12" font-family="{CODE}" fill="var(--svg-ink)">{code}</text>'
+            f'<text x="{x + 73}" y="96" text-anchor="middle" font-size="22" font-weight="650" fill="var(--svg-ink)">{count}</text>')
+
+
+D["a2c6f8d1-4e73"] = """<h1>The count goes up with each clone, and the value goes when it reaches 0</h1>
+<svg viewBox="0 0 628 168" width="628" height="168">""" + marker("rc2") + "".join([
+    line_of(2, 14, "Rc::strong_count(&amp;no_timeouts) after each step", 13, "muted", 650),
+    count_step(0, "Rc::new", "1", "blue"),
+    count_step(160, "2 × Rc::clone", "3", "acc"),
+    count_step(320, "drop(errors)", "2", "blue"),
+    count_step(480, "end of main", "0", "grey"),
+    "".join(f'<path d="M{x} 75 H{x + 12}" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#rc2)"/>' for x in (147, 307, 467)),
+    line_of(2, 144, "At 0, Rc drops Not(Word(\"timeout\")) and frees its piece of the heap."),
+    line_of(2, 162, "Nobody decides who goes last. The count does."),
+]) + "</svg>"
