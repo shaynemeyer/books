@@ -13,3 +13,6 @@ name = "textkit"
 [[bin]]
 name = "textkit"
 path = "src/main.rs"
+
+[dependencies]
+thiserror = "2.0.21"

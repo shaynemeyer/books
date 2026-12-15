@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::config::Config;
+use crate::error::Error;
 
 /// How many words `freq` shows without `--top`.
 const DEFAULT_TOP: usize = 10;
@@ -32,44 +33,53 @@ pub enum Command {
 }
 
 impl Command {
-    /// Returns the command that the arguments ask for, or `None` if they are wrong.
+    /// Returns the command that the arguments ask for.
     ///
     /// ```
     /// use textkit::Command;
-    /// assert_eq!(Command::from_args(&["--version".into()]), Some(Command::Version));
+    /// assert_eq!(Command::from_args(&["--version".into()]).ok(), Some(Command::Version));
     /// ```
-    pub fn from_args(args: &[OsString]) -> Option<Self> {
-        let (name, rest) = args.split_first()?;
-        match (name.to_str()?, rest) {
-            ("stats", files) => Some(Self::Stats(config(files)?)),
-            ("search", [text, files @ ..]) => Some(Self::Search {
-                text: String::from(text.to_str()?),
+    pub fn from_args(args: &[OsString]) -> Result<Self, Error> {
+        let (name, rest) = args.split_first().ok_or(Error::Usage)?;
+        match (name.to_str().ok_or(Error::Usage)?, rest) {
+            ("stats", files) => Ok(Self::Stats(config(files)?)),
+            ("search", [text, files @ ..]) => Ok(Self::Search {
+                text: String::from(text.to_str().ok_or(Error::Usage)?),
                 config: config(files)?,
             }),
-            ("freq", [files @ .., option, top]) if option == "--top" => Some(Self::Freq {
-                top: top.to_str()?.parse().ok()?,
+            ("freq", [files @ .., option, top]) if option == "--top" => Ok(Self::Freq {
+                top: top_number(top)?,
                 config: config(files)?,
             }),
-            ("freq", [option]) if option == "--top" => None,
-            ("freq", files) => Some(Self::Freq {
+            ("freq", [option]) if option == "--top" => Err(Error::Usage),
+            ("freq", files) => Ok(Self::Freq {
                 top: DEFAULT_TOP,
                 config: config(files)?,
             }),
-            ("--version", []) => Some(Self::Version),
-            _ => None,
+            ("--version", []) => Ok(Self::Version),
+            _ => Err(Error::Usage),
         }
     }
 }
 
-/// Returns the settings for one file or none, or `None` if there are more.
-fn config(files: &[OsString]) -> Option<Config> {
+/// Returns the settings for one file or none, or an error if there are more.
+fn config(files: &[OsString]) -> Result<Config, Error> {
     match files {
-        [] => Some(Config { file: None }),
-        [file] => Some(Config {
+        [] => Ok(Config { file: None }),
+        [file] => Ok(Config {
             file: Some(PathBuf::from(file)),
         }),
-        _ => None,
+        _ => Err(Error::Usage),
     }
+}
+
+/// Returns the number after `--top`, or an error that says why it isn't one.
+fn top_number(top: &OsString) -> Result<usize, Error> {
+    let value = top.to_string_lossy();
+    value.parse().map_err(|source| Error::Top {
+        value: value.into_owned(),
+        source,
+    })
 }
 
 #[cfg(test)]
@@ -80,11 +90,11 @@ mod tests {
     fn stats_takes_an_optional_file() {
         let file = Some(PathBuf::from("app.log"));
         assert_eq!(
-            Command::from_args(&["stats".into(), "app.log".into()]),
+            Command::from_args(&["stats".into(), "app.log".into()]).ok(),
             Some(Command::Stats(Config { file }))
         );
         assert_eq!(
-            Command::from_args(&["stats".into()]),
+            Command::from_args(&["stats".into()]).ok(),
             Some(Command::Stats(Config { file: None }))
         );
     }
@@ -94,14 +104,14 @@ mod tests {
         let text = String::from("disk full");
         let file = Some(PathBuf::from("app.log"));
         assert_eq!(
-            Command::from_args(&["search".into(), "disk full".into(), "app.log".into()]),
+            Command::from_args(&["search".into(), "disk full".into(), "app.log".into()]).ok(),
             Some(Command::Search {
                 text: text.clone(),
                 config: Config { file }
             })
         );
         assert_eq!(
-            Command::from_args(&["search".into(), "disk full".into()]),
+            Command::from_args(&["search".into(), "disk full".into()]).ok(),
             Some(Command::Search {
                 text,
                 config: Config { file: None }
@@ -113,7 +123,7 @@ mod tests {
     fn freq_takes_an_optional_file_and_number() {
         let parse = |args: &[&str]| {
             let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-            Command::from_args(&args)
+            Command::from_args(&args).ok()
         };
         let freq = |top, file: Option<&str>| {
             let file = file.map(PathBuf::from);
@@ -130,17 +140,21 @@ mod tests {
         assert_eq!(parse(&["freq", "--top"]), None);
         assert_eq!(parse(&["freq", "app.log", "--top"]), None);
         assert_eq!(parse(&["freq", "--top", "many"]), None);
+        assert!(matches!(
+            Command::from_args(&["freq".into(), "--top".into(), "many".into()]),
+            Err(Error::Top { value, .. }) if value == "many"
+        ));
         assert_eq!(parse(&["freq", "--top", "-1"]), None);
         assert_eq!(parse(&["freq", "--top", "3", "app.log"]), None);
     }
 
     #[test]
     fn wrong_arguments_give_none() {
-        assert_eq!(Command::from_args(&[]), None);
-        assert_eq!(Command::from_args(&["count".into()]), None);
-        assert_eq!(Command::from_args(&["search".into()]), None);
+        assert_eq!(Command::from_args(&[]).ok(), None);
+        assert_eq!(Command::from_args(&["count".into()]).ok(), None);
+        assert_eq!(Command::from_args(&["search".into()]).ok(), None);
         assert_eq!(
-            Command::from_args(&["stats".into(), "a".into(), "b".into()]),
+            Command::from_args(&["stats".into(), "a".into(), "b".into()]).ok(),
             None
         );
     }

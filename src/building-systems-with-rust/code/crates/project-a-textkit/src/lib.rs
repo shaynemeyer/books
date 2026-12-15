@@ -3,6 +3,7 @@
 mod cli;
 mod command;
 mod config;
+mod error;
 mod format;
 mod freq;
 mod report;
@@ -13,6 +14,7 @@ mod stats;
 pub use cli::{USAGE, parse_args, read_input, run, version};
 pub use command::Command;
 pub use config::Config;
+pub use error::Error;
 pub use format::{Csv, Format, Json, Text, format_named};
 pub use freq::{WordCount, freq};
 pub use report::Report;

@@ -93,3 +93,29 @@ fn explains_itself_without_arguments() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8(output.stderr).unwrap().contains("usage:"));
 }
+
+#[test]
+fn explains_a_missing_file() {
+    let output = textkit()
+        .args(["stats", "no-such-file.log"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.starts_with("error: can't read no-such-file.log: "));
+    assert!(!stderr.contains("usage:"));
+}
+
+#[test]
+fn explains_a_wrong_number() {
+    let output = textkit().args(["freq", "--top", "many"]).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.starts_with(
+        "error: --top should be followed by a whole number, not \"many\": invalid digit found in string\n"
+    ));
+    assert!(stderr.contains("usage:"));
+}

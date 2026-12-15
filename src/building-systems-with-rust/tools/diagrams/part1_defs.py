@@ -2045,3 +2045,22 @@ D["2ac97d04-e6b1"] = ('<h1>Three places a check can run</h1>'
     + check_level("assert!(!waits.is_empty())", "In every build, while the program runs", "A panic. The check costs a little time, every time", "warm")
     + check_level("debug_assert!(waits.is_sorted())", "Only in development builds, unless debug-assertions is turned on", "A panic in development. In a release build, the check and its expression disappear", "acc")
     + '<div class="s" style="margin-top:6px">Move a check up the list whenever you can. The higher it is, the earlier a mistake is found.</div>')
+
+
+# Chapter 10: Project A after Chapter 10
+D["f3a85e1d-26c7"] = ("<h1>Project A after Chapter 10: textkit says what went wrong</h1>" + DOWN.join([
+    band("src/main.rs: the only place that prints an error",
+         box("run", "Uses <b>?</b> on each step, and returns a <b>Result</b>", "acc"),
+         box("report", "Joins the message and its causes, as in 10.4", "acc"),
+         box("exit code", "0 for success, 1 for a failure, 2 for wrong arguments", "acc")),
+    band("The front end: src/cli.rs, src/command.rs and src/config.rs",
+         box("parse_args, from_args", "Return <b>Result</b> instead of <b>Option</b>, with the reason", "acc"),
+         box("Config::read", "Adds the path to an <b>io::Error</b>", "acc"),
+         box("Source", "<b>read</b> returns an <b>io::Result</b>, and no longer panics", "acc")),
+    band("src/error.rs: the library's error type, made with thiserror",
+         box("Usage, UnknownFormat, Top", "Wrong arguments", "acc"),
+         box("Read, StandardInput, Write", "Input or output that failed", "acc"),
+         box("The core and the formats", "count, search, freq and Format can't fail, and didn't change", "blue")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("textkit tui", "Chapter 11")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')

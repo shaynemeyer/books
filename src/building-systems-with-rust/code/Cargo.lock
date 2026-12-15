@@ -28,6 +28,9 @@ dependencies = [
 [[package]]
 name = "project-a-textkit"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "quote"

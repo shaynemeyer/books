@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 
 use crate::command::Command;
+use crate::error::Error;
 use crate::format::{Format, Text, format_named};
 use crate::freq;
 use crate::report::Report;
@@ -18,25 +19,27 @@ commands:
        freq [FILE] [--top N]
        --version";
 
-/// Returns the format and the command that the arguments ask for, or `None` if
-/// they are wrong.
-pub fn parse_args(args: &[OsString]) -> Option<(&'static dyn Format, Command)> {
+/// Returns the format and the command that the arguments ask for.
+pub fn parse_args(args: &[OsString]) -> Result<(&'static dyn Format, Command), Error> {
     match args {
         [option, name, rest @ ..] if option == "--format" => {
-            let format = format_named(name.to_str()?)?;
-            Some((format, Command::from_args(rest)?))
+            let name = name.to_string_lossy();
+            let format = format_named(&name).ok_or_else(|| Error::UnknownFormat {
+                name: name.into_owned(),
+            })?;
+            Ok((format, Command::from_args(rest)?))
         }
-        _ => Some((&Text, Command::from_args(args)?)),
+        _ => Ok((&Text, Command::from_args(args)?)),
     }
 }
 
 /// Reads the text that a command works on, which is empty if it needs none.
-pub fn read_input(command: &Command) -> String {
+pub fn read_input(command: &Command) -> Result<String, Error> {
     match command {
         Command::Stats(config) | Command::Search { config, .. } | Command::Freq { config, .. } => {
-            config.source().read()
+            config.read()
         }
-        Command::Version => String::new(),
+        Command::Version => Ok(String::new()),
     }
 }
 
@@ -78,8 +81,17 @@ mod tests {
 
     #[test]
     fn wrong_formats_are_refused() {
-        assert!(parse_args(&["--format".into()]).is_none());
-        assert!(parse_args(&["--format".into(), "json".into()]).is_none());
-        assert!(parse_args(&["--format".into(), "xml".into(), "stats".into()]).is_none());
+        assert!(matches!(
+            parse_args(&["--format".into()]),
+            Err(Error::Usage)
+        ));
+        assert!(matches!(
+            parse_args(&["--format".into(), "json".into()]),
+            Err(Error::Usage)
+        ));
+        assert!(matches!(
+            parse_args(&["--format".into(), "xml".into(), "stats".into()]),
+            Err(Error::UnknownFormat { name }) if name == "xml"
+        ));
     }
 }
