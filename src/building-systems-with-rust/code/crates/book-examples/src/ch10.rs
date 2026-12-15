@@ -2,4 +2,5 @@
 
 pub mod custom;
 pub mod propagation;
+pub mod sources;
 pub mod two_kinds;

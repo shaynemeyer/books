@@ -1953,3 +1953,38 @@ D["c64f1b3e-0a29"] = ('<h1>What the caller can do with each kind of error</h1>'
     + compare_row("What did the system say?", "Only its words, inside the text", "The io::Error itself, with its kind")
     + compare_row("What if a new cause is added?", "Nothing tells the callers", "A match that leaves it out, with no _ arm, stops compiling")
     + compare_row("What does it cost?", "One line of map_err", "An enum, a Display, and a little more code at each call"))
+
+
+# Chapter 10: a chain of errors, linked by source
+def link_row(type_name, display, cls, last=False):
+    note = "source() returns None" if last else "source() returns the next one ↓"
+    return (f'<div class="row" style="align-items:center"><div class="box {cls}" style="flex:1"><span class="b">{type_name}</span><br>'
+            f'<span class="s">Display: </span><span class="mono">{display}</span></div>'
+            f'<div class="s" style="width:190px;flex:none">{note}</div></div>')
+
+
+D["d3e9a64b-1f05"] = ('<h1>An error, and the error that caused it</h1>'
+    + link_row("SettingError::NotANumber", "retries.txt should hold a number", "acc")
+    + '<div style="height:12px"></div>'
+    + link_row("ParseIntError", "invalid digit found in string", "blue", last=True)
+    + DOWN
+    + '<div class="box green"><span class="b">report(&amp;error) joins them, from the top</span><br>'
+      '<span class="mono">retries.txt should hold a number: invalid digit found in string</span></div>'
+    + '<div class="s" style="margin-top:10px">Each Display describes only its own part. The chain together tells the whole story.</div>')
+
+
+# Chapter 10: what a Box<dyn Error> keeps
+D["7b20f5c8-e4a1"] = ('<h1>Any error fits in a Box&lt;dyn Error&gt;</h1>'
+    + band("What ? puts in it, in settings()",
+           box("SettingError", "From <b>retries</b>", "blue"),
+           box("io::Error", "From reading <b>wait.txt</b>", "blue"),
+           box("ParseIntError", "From <b>parse</b>", "blue"),
+           box("&amp;str", "From <b>\"the wait can't be 0 seconds\".into()</b>", "grey"))
+    + DOWN
+    + '<div class="row">'
+    + box("Box&lt;dyn Error&gt;", "A pointer to the error on the heap, and to the methods for its type", "acc")
+    + '</div>' + DOWN
+    + '<div class="row">'
+    + box("Still there", "Display, Debug and source, through the trait. And the real type, for <b>is</b> and <b>downcast_ref</b>", "green")
+    + box("Gone", "The type, for the compiler. You can't <b>match</b> on the variants without asking first", "warm")
+    + '</div>')
