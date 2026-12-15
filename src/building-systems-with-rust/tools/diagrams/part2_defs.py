@@ -1,5 +1,5 @@
 """Part II diagrams (Chapters 12 to 19), keyed by figure id."""
-from part1_defs import CODE, DOWN, band, box, line_of, marker
+from part1_defs import CODE, DOWN, band, box, layer, line_of, marker
 
 D = {}
 
@@ -87,3 +87,36 @@ D["822af358-a3d3"] = """<h1>Every thread has its own stack, with a guard page at
     stack_bar(214, "thread::spawn", "2 MiB, Rust's default", 2, 2.17, overflow=True),
     stack_bar(426, "Builder::stack_size", "4 MiB, as asked for", 4, 2.17),
 ]) + "</svg>"
+
+
+# Chapter 12: the path of one allocation
+D["298be9f9-0b03"] = """<h1>Where a request for heap memory goes</h1>
+<div class="row lbl" style="margin-bottom:6px"><div style="flex:1">Layer</div><div style="width:150px;text-align:right">In this section</div></div>
+<div class="col" style="gap:0">""" + DOWN.join([
+    layer("Your code", "Needs room whose size is known only when the program runs", "blue", "Box::new, String::from,<br>Vec::push"),
+    layer("Box, String, Vec", "Work out a layout: a size in bytes and an alignment", "grey", "1,000 u32s: 4,000 bytes,<br>aligned to 4"),
+    layer("The global allocator", "One for the whole program, chosen with #[global_allocator], or the standard library's default", "acc", "Counting sits here,<br>and passes requests on"),
+    layer("System", "malloc, realloc and free on Unix; HeapAlloc and its relatives on Windows", "warm"),
+    layer("The operating system", "Asked for more memory when the allocator runs short", "grey"),
+]) + """</div>
+<div class="s" style="margin-top:10px">Giving memory back takes the same path: dropping the Box, String or Vec calls dealloc.</div>"""
+
+
+# Chapter 12: allocator calls for 1,000 pushes, before and after with_capacity
+def request(y, call, size, color):
+    width = max(3, size / 4096 * 400)
+    return (line_of(2, y + 15, call, 12.5, "ink", 400, CODE)
+            + f'<rect x="120" y="{y + 2}" width="{width}" height="18" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.2"/>'
+            + line_of(128 + width, y + 15, f"{size:,} bytes", 12))
+
+
+GROWTH = [("alloc", 16)] + [("realloc", 16 * 2 ** i) for i in range(1, 9)]
+D["d70b4379-e405"] = """<h1>Asking for room up front turns nine requests into one</h1>
+<svg viewBox="0 0 628 372" width="628" height="372">""" + "".join(
+    [line_of(2, 14, "Vec::new(), then 1,000 pushes of a u32: 1 allocation and 8 growths", 13, "ink", 650)]
+    + [request(26 + 24 * i, call, size, "warm") for i, (call, size) in enumerate(GROWTH)]
+    + [line_of(2, 260, "Room for 1,024 numbers at the end. Each growth may move the numbers so far.", 12),
+       '<path d="M0 280 H628" stroke="var(--divider)" stroke-width="1"/>',
+       line_of(2, 306, "Vec::with_capacity(1000), then 1,000 pushes: 1 allocation", 13, "ink", 650),
+       request(318, "alloc", 4000, "green"),
+       line_of(2, 366, "Exactly 4,000 bytes, as the Vec documentation guarantees. Bars are to scale.", 12)]) + "</svg>"
