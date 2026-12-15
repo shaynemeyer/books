@@ -58,7 +58,10 @@ mod tests {
     fn a_box_is_used_like_its_value() {
         let limit = Box::new(4096_u64);
         let doubled = *limit * 2;
-        assert_eq!(format!("{limit} doubled is {doubled}"), "4096 doubled is 8192");
+        assert_eq!(
+            format!("{limit} doubled is {doubled}"),
+            "4096 doubled is 8192"
+        );
     }
 
     #[test]
@@ -79,7 +82,10 @@ mod tests {
     #[test]
     fn entries_hold_their_data() {
         let entries = [Entry::Line(String::from("ok")), Entry::Dump([7; 1000])];
-        let small = [SmallEntry::Line(String::from("ok")), SmallEntry::Dump(Box::new([7; 1000]))];
+        let small = [
+            SmallEntry::Line(String::from("ok")),
+            SmallEntry::Dump(Box::new([7; 1000])),
+        ];
         let sum = |bytes: &[u8]| bytes.iter().map(|&b| usize::from(b)).sum::<usize>();
         for (big, small) in entries.iter().zip(&small) {
             match (big, small) {

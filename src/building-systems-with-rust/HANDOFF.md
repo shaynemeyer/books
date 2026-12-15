@@ -144,4 +144,4 @@ Not created yet: the published page and `fuzz/`.
 - The `textkit` spec is in section 1.2 of the plan.
 - Write portable code: everything except Project C's macOS module must also pass on Linux and Windows. See "Windows" under "Decisions" in the plan.
 - Add each project's crate to the workspace when its project starts. Names are under "Decisions" in the plan.
-- Check with `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`, run from `code/`.
+- Check with `cargo fmt --all --check`, `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`, run from `code/`. CI runs `cargo fmt --all --check` first, and failed on 11.1's first push because it was skipped.
