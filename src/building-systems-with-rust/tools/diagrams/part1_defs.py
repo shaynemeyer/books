@@ -2064,3 +2064,65 @@ D["f3a85e1d-26c7"] = ("<h1>Project A after Chapter 10: textkit says what went wr
 ]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
     + later("textkit tui", "Chapter 11")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')
+
+
+# Chapter 11: concept map
+D["7c2e5a91-d4b8"] = "<h1>Chapter 11 at a glance: owning a value in other ways</h1>" + DOWN.join([
+    band("One owner, on the heap (11.1)",
+         box("Box", "Puts a value on the heap, and frees it when the box is dropped", "acc")),
+    band("Many owners (11.2 and 11.4)",
+         box("Rc and Arc", "Count the owners, and free the value when the last one is gone", "acc"),
+         box("Weak", "Can reach the value without keeping it alive, which breaks cycles", "acc")),
+    band("Change through a shared reference (11.3)",
+         box("Cell and RefCell", "Check the borrowing rules while the program runs, not when it compiles", "warm")),
+    band("Special cases (11.5 and 11.6)",
+         box("Pin", "For values that mustn't move", "grey"),
+         box("Your own smart pointers", "With Deref and Drop", "grey")),
+    band("Put it together (11.7)",
+         box("textkit tui", "A screen in the terminal, over the same library", "green")),
+])
+
+
+# Chapter 11: a Box on the stack and the heap
+D["b3d7e0f2-5a64"] = """<h1>A Box is an address on the stack, and the value is on the heap</h1>
+<svg viewBox="0 0 628 176" width="628" height="176">""" + marker("box1") + "".join([
+    line_of(2, 14, "let limit = Box::new(4096_u64);", 13.5, "ink", 650, CODE),
+    line_of(2, 46, "Stack: the box", 13, "muted", 650), line_of(380, 46, "Heap: the value", 13, "muted", 650),
+    slot(2, 58, 250, "limit: Box&lt;u64&gt;", "address", "blue"),
+    cells(380, 58, ["4096"], "acc", 110),
+    link("M236 77 H378", 236, 77, "box1"),
+    line_of(2, 116, "8 bytes: one address"), line_of(380, 116, "8 bytes: the u64"),
+    line_of(2, 148, "*limit reads the value on the heap. When limit is dropped, the box frees the value."),
+    line_of(2, 168, "Moving limit copies the address. The value stays where it is."),
+]) + "</svg>"
+
+
+# Chapter 11: a recursive type, without and with a Box
+def tree_box(x, y, width, text, color="blue"):
+    return (f'<rect x="{x}" y="{y}" width="{width}" height="38" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x + width / 2}" y="{y + 24}" text-anchor="middle" font-size="13" font-family="{CODE}" fill="var(--svg-ink)">{text}</text>')
+
+
+def nested(depth):
+    x, y, w, h = 10 + 16 * depth, 40 + 26 * depth, 230 - 32 * depth, 174 - 44 * depth
+    dash = ' stroke-dasharray="4 3"' if depth == 3 else ""
+    label = "…" if depth == 3 else "Not("
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"{dash}/>'
+            f'<text x="{x + 10}" y="{y + (26 if depth == 3 else 18)}" font-size="12.5" font-family="{CODE}" fill="var(--svg-ink)">{label}</text>')
+
+
+D["e8a1c4d6-93f0"] = """<h1>Without a Box, a Filter never ends. With one, each part has a size</h1>
+<svg viewBox="0 0 628 280" width="628" height="280">""" + marker("box2") + "".join([
+    line_of(2, 14, "Before: Not(Filter)", 13, "muted", 650),
+    line_of(300, 14, "After: Not(Box&lt;Filter&gt;)", 13, "muted", 650),
+    "".join(nested(depth) for depth in range(4)),
+    tree_box(420, 40, 140, "And(Box, Box)"),
+    tree_box(310, 120, 150, 'Word("error")'),
+    tree_box(500, 120, 120, "Not(Box)"),
+    tree_box(470, 198, 158, 'Word("timeout")'),
+    link("M460 78 L392 118", 460, 78, "box2"),
+    link("M520 78 L556 118", 520, 78, "box2"),
+    link("M560 158 L552 196", 560, 158, "box2"),
+    line_of(2, 244, "Each Not holds a whole Filter,"), line_of(2, 262, "so its size has no end."),
+    line_of(300, 254, "Each part is 24 bytes, and points to the next."),
+]) + "</svg>"
