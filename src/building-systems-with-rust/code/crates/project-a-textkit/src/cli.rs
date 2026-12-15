@@ -17,6 +17,7 @@ commands:
        stats [FILE]
        search TEXT [FILE]
        freq [FILE] [--top N]
+       tui FILE
        --version";
 
 /// Returns the format and the command that the arguments ask for.

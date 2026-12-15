@@ -119,3 +119,29 @@ fn explains_a_wrong_number() {
     ));
     assert!(stderr.contains("usage:"));
 }
+
+#[test]
+fn tui_needs_a_file() {
+    let output = textkit().arg("tui").output().unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("tui FILE")
+    );
+}
+
+#[test]
+fn tui_reads_the_file_before_it_uses_the_terminal() {
+    let output = textkit()
+        .args(["tui", "no-such-file.log"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.starts_with("error: can't read no-such-file.log: "));
+}

@@ -2362,3 +2362,63 @@ D["b4e60a1d-c95f"] = """<h1>deref_mut marks the value as changed, and drop repor
     arrow("M130 138 V204", "cell3"), edge_label(140, 178, "drop", "start"),
     arrow("M498 138 V204", "cell3"), edge_label(508, 178, "drop", "start"),
 ]) + "</svg>"
+
+
+# Chapter 11: the event loop of textkit tui, as a sequence across four lanes
+LANES = {"bin": 70, "view": 230, "rat": 400, "term": 560}
+
+
+def lane_head(key, title, color):
+    x = LANES[key]
+    return (f'<rect x="{x - 66}" y="4" width="132" height="34" rx="6" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            f'<text x="{x}" y="26" text-anchor="middle" font-size="12.5" font-weight="650" fill="var(--svg-ink)">{title}</text>'
+            f'<path d="M{x} 38 V446" stroke="var(--divider)" stroke-width="1.5" stroke-dasharray="4 4"/>')
+
+
+def call(y, start, end, n, label, dashed=False):
+    x1, x2 = LANES[start], LANES[end]
+    tip = x2 - 6 if x2 > x1 else x2 + 6
+    dash = ' stroke-dasharray="5 4"' if dashed else ""
+    mid = (x1 + x2) / 2
+    return (f'<path d="M{x1} {y} H{tip}" fill="none" stroke="var(--arrow)" stroke-width="1.5"{dash} marker-end="url(#seq1)"/>'
+            f'<text x="{mid}" y="{y - 7}" text-anchor="middle" font-size="12" fill="var(--svg-ink)"><tspan font-weight="650">{n}</tspan> {label}</text>')
+
+
+D["d6a2f8c1-35e9"] = """<h1>textkit tui: set up the terminal, loop over draw and read, restore on the way out</h1>
+<svg viewBox="0 0 628 470" width="628" height="470">""" + marker("seq1") + "".join([
+    lane_head("bin", "tui.rs (binary)", "acc"), lane_head("view", "View (library)", "acc"),
+    lane_head("rat", "ratatui, crossterm", "grey"), lane_head("term", "The terminal", "grey"),
+    call(76, "bin", "rat", "1", "Screen::new: try_init"),
+    call(104, "rat", "term", "", "raw mode, alternate screen"),
+    f'<rect x="4" y="122" width="620" height="226" rx="8" fill="none" stroke="var(--warm-border)" stroke-width="1.5" stroke-dasharray="6 4"/>',
+    line_of(12, 140, "loop", 12.5, "ink", 650),
+    call(166, "bin", "view", "2", "visible, status"),
+    call(196, "bin", "rat", "3", "draw(frame)"),
+    call(224, "rat", "term", "", "changed cells"),
+    call(256, "bin", "rat", "4", "event::read() waits"),
+    call(284, "term", "rat", "", "a key press", dashed=True),
+    call(330, "bin", "view", "5", "press(key, height)"),
+    line_of(244, 335, "after to_key drops key releases", 12, "muted"),
+    line_of(12, 380, "6", 12, "ink", 650), line_of(26, 380, "On Esc or Ctrl+C, press returns false. show returns, and screen is dropped.", 12, "ink"),
+    call(414, "bin", "rat", "7", "Drop: restore"),
+    call(440, "rat", "term", "", "raw mode off, main screen"),
+]) + "</svg>"
+
+
+# Chapter 11: Project A after Chapter 11, the end of Part I
+D["a8c5e3b0-79d4"] = ("<h1>Project A after Chapter 11: textkit gets a screen in the terminal</h1>" + DOWN.join([
+    band("src/main.rs and src/tui.rs: the binary",
+         box("run", "Sends <b>tui FILE</b> to the screen, and everything else to a report, as before", "acc"),
+         box("tui::show", "The event loop: draw, read a key, update the view", "acc"),
+         box("Screen", "Owns the terminal. <b>Deref</b> to use it, <b>Drop</b> to restore it", "acc")),
+    band("The library: src/view.rs is new",
+         box("View", "The filter, the matching lines and the scroll position. No terminal code", "acc"),
+         box("Key", "The keys the view understands, so it can be tested without a terminal", "acc"),
+         box("search, count, freq, Format", "The same core as before. View reuses search", "blue")),
+    band("Errors and dependencies",
+         box("Error::Terminal", "Exit code 1 when there's no terminal to draw on", "acc"),
+         box("ratatui 0.30.2", "With only the crossterm backend", "acc"),
+         box("thiserror 2.0.21", "Unchanged since Chapter 10", "blue")),
+]) + '<div class="lbl" style="margin:16px 0 5px">Still to come</div><div class="row">'
+    + later("Project C reuses the screen for live progress", "Chapter 21")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or changed. Blue was there already. Dashed boxes are planned.</div>')

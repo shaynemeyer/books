@@ -39,6 +39,9 @@ pub enum Error {
     /// The result can't be written to standard output.
     #[error("can't write the result")]
     Write(#[source] io::Error),
+    /// The terminal can't be set up or used for the screen.
+    #[error("can't use the terminal")]
+    Terminal(#[source] io::Error),
 }
 
 impl Error {
@@ -51,7 +54,7 @@ impl Error {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::Usage | Self::UnknownFormat { .. } | Self::Top { .. } => 2,
-            Self::Read { .. } | Self::StandardInput(_) | Self::Write(_) => 1,
+            Self::Read { .. } | Self::StandardInput(_) | Self::Write(_) | Self::Terminal(_) => 1,
         }
     }
 }

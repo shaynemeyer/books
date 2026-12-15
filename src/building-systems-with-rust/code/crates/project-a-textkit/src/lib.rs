@@ -10,6 +10,7 @@ mod report;
 mod search;
 mod source;
 mod stats;
+mod view;
 
 pub use cli::{USAGE, parse_args, read_input, run, version};
 pub use command::Command;
@@ -21,3 +22,4 @@ pub use report::Report;
 pub use search::{Match, search};
 pub use source::{Source, StandardInput};
 pub use stats::{Counts, count};
+pub use view::{Key, View};

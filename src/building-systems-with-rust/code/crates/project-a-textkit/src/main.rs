@@ -1,6 +1,9 @@
+mod tui;
+
 use std::error::Error;
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -19,6 +22,15 @@ fn main() -> ExitCode {
 
 /// Reads the arguments and the input, and prints the result.
 fn run(args: &[OsString]) -> Result<(), textkit::Error> {
+    if let [name, file] = args
+        && name == "tui"
+    {
+        let config = textkit::Config {
+            file: Some(PathBuf::from(file)),
+        };
+        let input = config.read()?;
+        return tui::show(&input).map_err(textkit::Error::Terminal);
+    }
     let (format, command) = textkit::parse_args(args)?;
     let input = textkit::read_input(&command)?;
     let report = textkit::run(&command, &input);
