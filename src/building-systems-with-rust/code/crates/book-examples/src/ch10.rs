@@ -1,5 +1,6 @@
 //! Chapter 10: Error Handling.
 
+pub mod crates;
 pub mod custom;
 pub mod propagation;
 pub mod sources;

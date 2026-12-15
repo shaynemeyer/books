@@ -1988,3 +1988,33 @@ D["7b20f5c8-e4a1"] = ('<h1>Any error fits in a Box&lt;dyn Error&gt;</h1>'
     + box("Still there", "Display, Debug and source, through the trait. And the real type, for <b>is</b> and <b>downcast_ref</b>", "green")
     + box("Gone", "The type, for the compiler. You can't <b>match</b> on the variants without asking first", "warm")
     + '</div>')
+
+
+# Chapter 10: what #[derive(Error)] writes
+def writes(attribute, generated, cls):
+    return (f'<div class="row" style="align-items:center;margin-bottom:8px"><div class="box {cls}" style="flex:1"><span class="mono">{attribute}</span></div>'
+            f'<div class="arrow" style="width:30px;text-align:center">→</div>'
+            f'<div class="box grey" style="flex:1.25"><span class="s">{generated}</span></div></div>')
+
+
+D["9f4d6a21-b8c3"] = ('<h1>Each attribute stands for code you wrote by hand in 10.3 and 10.4</h1>'
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">You write</div><div style="width:30px"></div>'
+    '<div class="lbl" style="flex:1.25">thiserror writes</div></div>'
+    + writes("#[derive(Debug, Error)]", "<b>impl Error</b>, with a <b>source</b> method. Debug is still derived as before", "acc")
+    + writes('#[error("can\'t read {path}")]', "One arm of <b>impl Display</b>, with <b>{path}</b> taken from the field", "acc")
+    + writes("a field named source", "The arm of <b>source</b> that returns it. <b>#[source]</b> does the same for another name", "acc")
+    + writes("#[from] on a field", "<b>impl From</b> for the field's type, so <b>?</b> converts it. The field is the source as well", "acc")
+    + '<div class="s" style="margin-top:6px">The result is the same code as by hand, so callers can\'t tell the difference, and no thiserror type appears in your public API.</div>')
+
+
+# Chapter 10: where each crate fits in a program
+D["e0b7c39d-5f62"] = ('<h1>Error types at the bottom, anyhow at the top</h1>'
+    + band("The program: main and the code that runs a whole task",
+           box("anyhow::Result", "<b>?</b> takes any error. <b>context</b> adds what this layer knows", "warm"),
+           box("Report it", "Print the chain, and choose the exit code", "warm"))
+    + '<div class="c arrow" style="margin:5px 0">↑ ? converts each error into an anyhow::Error, and keeps it as the source</div>'
+    + band("Libraries and modules: code that other code calls",
+           box("SettingError", "Made with thiserror. Its callers can match on the variants", "blue"),
+           box("DownloadError", "One type for each group of operations", "blue"),
+           box("io::Error, ParseIntError", "Errors from the standard library and other crates", "grey"))
+    + '<div class="s" style="margin-top:10px">Callers that decide get a type to match on. The top only reports, so it takes anything.</div>')

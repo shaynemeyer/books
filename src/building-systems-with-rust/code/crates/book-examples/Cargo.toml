@@ -6,3 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 version.workspace = true
 publish.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+thiserror = "2.0.21"
