@@ -1894,3 +1894,33 @@ D["4c9a17f0-b2e8"] = ('<h1>An error is handed over, and a panic goes straight th
               box("main", "Isn't asked. The loop never goes on", "grey"),
               box("The program ends early", "With exit code 101", "warm"))
     + "</div>")
+
+
+# Chapter 10: what the ? operator does
+D["8e3b6c15-d047"] = ('<h1>? either hands over the value, or ends the function</h1>'
+    '<div class="box acc c"><span class="mono">let count = text.trim().parse()?;</span><br><span class="s">Looks at the <b>Result</b></span></div>'
+    '<div class="row" style="gap:14px">'
+    + "".join(f'<div style="flex:1">{DOWN}<div class="box {cls} c"><span class="b">{title}</span><br><span class="s">{body}</span></div></div>'
+              for title, body, cls in [("Ok(7)", "<b>count</b> is 7, and the function carries on with the next line", "blue"),
+                                       ("Err(error)", "The function returns <b>Err(From::from(error))</b> at once. The lines after it don't run", "warm")])
+    + '</div><div class="s" style="margin-top:10px">From::from converts the error into the type that the function returns. '
+    'If there\'s no conversion, the code doesn\'t compile.</div>')
+
+
+# Chapter 10: an error on its way to the user
+def journey(function, does, value, kind, cls):
+    return (f'<div class="row"><div class="box {cls}" style="flex:1"><span class="b">{function}</span><br><span class="s">{does}</span></div>'
+            f'<div class="box {cls}" style="flex:2.2"><span class="mono">{value}</span><br><span class="s">{kind}</span></div></div>')
+
+
+D["2f71a9d4-c5b3"] = ('<h1>The same error, on its way to the user</h1>'
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">The function, and what it does</div>'
+    '<div class="lbl" style="flex:2.2">What it returns</div></div>'
+    + DOWN.join([
+        journey("fs::read_to_string", "Asks the operating system, which refuses", "Is a directory (os error 21)", "Err, with an io::Error", "blue"),
+        journey("read_setting", "It isn't NotFound, so passes it on as it is", "Is a directory (os error 21)", "Err, with the same io::Error", "blue"),
+        journey("retries", "map_err adds which file it was, and ? returns", "can't read retries.txt: Is a directory (os error 21)", "Err, with a String", "acc"),
+        journey("main", "? returns it again", "can't read retries.txt: Is a directory (os error 21)", "Err, with the same String", "acc"),
+        journey("Rust, after main", "Prints the error with {:?}, and chooses the exit code",
+                'Error: "can\'t read retries.txt: Is a directory (os error 21)"', "On standard error, with exit code 1", "warm"),
+    ]))
