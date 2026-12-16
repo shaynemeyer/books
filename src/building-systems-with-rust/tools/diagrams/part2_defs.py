@@ -594,3 +594,246 @@ D["61358387-2833"] = (
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
 )
 
+
+# Chapter 14: concept map
+D["70d94675-9e29"] = "<h1>Chapter 14 at a glance: uninitialized memory, MaybeUninit and volatile</h1>" + DOWN.join([
+    band("The starting state (14.1)",
+         box("Uninitialized memory &amp; ZSTs", "Why uninit bytes are UB, and how zero-sized types avoid touching memory", "blue")),
+    band("Safe construction (14.2 and 14.3)",
+         box("MaybeUninit&lt;T&gt;", "Transparent union that holds uninit bytes without running Drop", "acc"),
+         box("Partial init &amp; cleanup", "Drop guards that clean up 0..i on errors or panics without UB", "acc")),
+    band("Hardware vs threads (14.4 and 14.5)",
+         box("Volatile operations", "read_volatile and write_volatile for MMIO and externally visible I/O", "warm"),
+         box("Volatile is not atomic", "No synchronization, no data-race freedom — use atomics (Ch 22)", "warm")),
+    band("Across language boundaries (14.6)",
+         box("FFI-safe initialization", "Out-pointers, C read buffers and why #[repr(C)] padding stays uninit", "grey")),
+    band("Put it together (14.7)",
+         box("Project B grows", "ReadBuffer: a reusable uninitialized heap buffer feeding BufferView", "green")),
+])
+
+
+# Chapter 14: uninitialized byte state + ZST properties
+D["c4797a00-4221"] = """<h1>Uninitialized bytes have no fixed value; zero-sized types touch no bytes</h1>
+<div class="row" style="align-items:stretch;margin-bottom:10px">
+  <div class="box acc" style="flex:1">
+    <div class="b" style="margin-bottom:4px">Uninitialized memory (even for u8)</div>
+    <div class="s">In Rust's abstract machine, an uninitialized byte is a special <span class="mono">uninit</span> state — not an arbitrary fixed bit pattern.<br><br>Reading it into <b>any</b> type (even <span class="mono">u8</span> or <span class="mono">i32</span>) is immediate UB. <span class="mono">mem::uninitialized()</span> is deprecated because it triggers UB before you can write.</div>
+  </div>
+  <div class="box blue" style="flex:1">
+    <div class="b" style="margin-bottom:4px">Zero-sized types (ZSTs)</div>
+    <div class="s">Size is <b>0 bytes</b>, though alignment can be &gt; 1:<br><span class="mono">()</span>, <span class="mono">struct Marker;</span> → size 0, align 1<br><span class="mono">[u64; 0]</span> → size 0, align 8<br><span class="mono">#[repr(align(64))] struct E;</span> → size 0, align 64<br><br>Zero-byte reads/writes never touch memory (still need non-null, aligned pointers).</div>
+  </div>
+</div>
+<div class="box green">
+  <div class="b">Vec&lt;Marker&gt;::with_capacity(1_000) makes zero heap allocations</div>
+  <div class="s" style="margin-top:4px"><span class="mono">as_ptr() == NonNull::dangling()</span> · <span class="mono">capacity() == usize::MAX</span> · <span class="mono">len()</span> counts items without storing bytes.</div>
+</div>"""
+
+
+# Chapter 14: MaybeUninit lifecycle and niche loss
+D["bf10d887-245b"] = """<h1>MaybeUninit&lt;T&gt; lifecycle and layout transparency</h1>
+<svg viewBox="0 0 628 290" width="628" height="290">""" + marker("mu14") + "".join([
+    line_of(2, 14, "Lifecycle: uninit storage → write value → assume_init transfers ownership to Rust", 12.5, "ink", 650),
+    word(2, 28, 130, 48, "1. uninit()", "uninit bytes · no Drop", "grey"),
+    '<path d="M132 52 H156" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#mu14)"/>',
+    word(164, 28, 142, 48, "2. write(val)", "safe · returns &amp;mut T", "blue"),
+    '<path d="M306 52 H330" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#mu14)"/>',
+    word(338, 28, 132, 48, "3. assume_init()", "unsafe · yields T", "acc"),
+    '<path d="M470 52 H494" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#mu14)"/>',
+    word(502, 28, 124, 48, "4. owned T", "Drop runs normally", "green"),
+    line_of(2, 96, "Pitfall: *slot.as_mut_ptr() = val before write drops uninitialized garbage (UB). Use slot.write(val) or ptr::write.", 11.5),
+    '<path d="M0 112 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 136, "Same size and alignment as T (#[repr(transparent)]), but no niches for Option", 12.5, "ink", 650),
+    # Option<bool> vs Option<MaybeUninit<bool>>
+    word(2, 152, 138, 44, "Option&lt;bool&gt;", "1 byte (2 = None)", "green"),
+    word(152, 152, 198, 44, "Option&lt;MaybeUninit&lt;bool&gt;&gt;", "2 bytes (1 tag + 1 payload)", "warm"),
+    # Option<&u32> vs Option<MaybeUninit<&u32>>
+    word(2, 208, 138, 44, "Option&lt;&amp;u32&gt;", "8 bytes (0 = None)", "green"),
+    word(152, 208, 198, 44, "Option&lt;MaybeUninit&lt;&amp;u32&gt;&gt;", "16 bytes (tag + 7 pad + 8 ptr)", "warm"),
+    '<rect x="364" y="152" width="262" height="100" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(374, 172, "Why container transmutes are subtle", 12, "ink", 650),
+    line_of(374, 190, "[MaybeUninit&lt;T&gt;; N] ↔ [T; N] works", 11.5, "ink", 400, CODE),
+    line_of(374, 206, "because arrays have fixed layout.", 11.5),
+    line_of(374, 224, "Option&lt;MaybeUninit&lt;T&gt;&gt; ≠ Option&lt;T&gt;", 11.5, "ink", 400, CODE),
+    line_of(374, 240, "because MaybeUninit erases niches.", 11.5),
+    line_of(2, 276, "64-bit sizes on Rust 1.100. Prefer Box::new_uninit_slice and slice::write_copy_of_slice over transmutes.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: partial initialization and InitGuard cleanup
+D["5773692b-8454"] = """<h1>Partial initialization: InitGuard drops 0..i on error or panic</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + PAD + marker("ig14") + "".join([
+    line_of(2, 14, "Initializing [MaybeUninit&lt;T&gt;; 4] when make(2) returns Err or panics", 12.5, "ink", 650),
+    grid(2, 28, [("slot[0]: init", 4, "green"), ("slot[1]: init", 4, "green"), ("slot[2]: uninit", 4, "grey"), ("slot[3]: uninit", 4, "grey")], 38),
+    # Watermark arrow
+    '<path d="M306 94 V72" fill="none" stroke="var(--svg-acc)" stroke-width="2" marker-end="url(#ig14)"/>',
+    line_of(258, 110, "guard.initialized = 2", 12, "ink", 650, CODE),
+    # Three outcomes
+    '<rect x="2" y="130" width="198" height="136" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(12, 150, "No guard", 12, "ink", 650),
+    line_of(12, 170, "MaybeUninit never runs Drop.", 11.5),
+    line_of(12, 188, "slot[0] and slot[1] leak", 11.5),
+    line_of(12, 206, "their heap memory or FDs.", 11.5),
+    line_of(12, 232, "Memory safe, but leaky.", 11.5, "muted", 600),
+
+    '<rect x="214" y="130" width="198" height="136" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(224, 150, "Drop all 4 (wrong!)", 12, "ink", 650),
+    line_of(224, 170, "Calling assume_init on the", 11.5),
+    line_of(224, 188, "whole array drops uninit", 11.5),
+    line_of(224, 206, "slot[2] and slot[3].", 11.5),
+    line_of(224, 232, "Immediate UB!", 11.5, "ink", 650),
+
+    '<rect x="426" y="130" width="200" height="136" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(436, 150, "InitGuard (sound)", 12, "ink", 650),
+    line_of(436, 170, "Drop runs assume_init_drop", 11.5),
+    line_of(436, 188, "on slots[..2] only; skips", 11.5),
+    line_of(436, 206, "uninit slots[2..4].", 11.5),
+    line_of(436, 232, "mem::forget(guard) on Ok.", 11.5, "ink", 650, CODE),
+]) + "</svg>"
+
+
+# Chapter 14: normal vs volatile accesses
+D["01119c58-9a72"] = """<h1>Ordinary accesses can be cached or deleted; volatile accesses stay intact</h1>
+<div class="row" style="align-items:stretch;margin-bottom:10px">
+  <div class="box grey" style="flex:1">
+    <div class="b" style="margin-bottom:6px">Ordinary reads &amp; writes (*ptr)</div>
+    <div class="s">Optimizer assumes only this program touches the memory:<br><br>
+    • <b>Loop read</b> <span class="mono">while *status == 0 {}</span> → hoisted to a single read (infinite loop if hardware flips it)<br>
+    • <b>Two writes</b> <span class="mono">*tx = a; *tx = b;</span> → first write deleted (dead store)<br>
+    • <b>Final wipe</b> <span class="mono">secret.fill(0)</span> before drop → deleted if never read again</div>
+  </div>
+  <div class="box acc" style="flex:1">
+    <div class="b" style="margin-bottom:6px">Volatile reads &amp; writes (ptr::read/write_volatile)</div>
+    <div class="s">Treated as externally observable I/O events:<br><br>
+    • <b>Never elided:</b> every read/write emits a real memory access<br>
+    • <b>Never coalesced:</b> consecutive writes to a FIFO register all execute<br>
+    • <b>Preserved order:</b> compiler will not reorder across other volatile ops or syscalls<br>
+    • <b>MMIO addresses:</b> may target hardware addresses outside Rust allocations via <span class="mono">without_provenance_mut</span></div>
+  </div>
+</div>
+<div class="s">Note: volatile constrains the <b>compiler</b>, not CPU reordering of normal RAM — and volatile operations on ZSTs are no-ops.</div>"""
+
+
+# Chapter 14: volatile vs atomic comparison
+D["df5a6999-0fb0"] = """<h1>Volatile talks to hardware; atomics talk to other threads</h1>
+<div class="row" style="align-items:stretch;margin-bottom:8px">
+  <div class="box warm" style="flex:1">
+    <div class="b" style="margin-bottom:6px">read_volatile / write_volatile</div>
+    <div class="s">✓ Stops compiler from eliding or merging I/O accesses<br>
+    ✓ Works on hardware MMIO registers outside Rust allocations<br>
+    ✗ <b>NOT</b> thread-safe — concurrent read+write is a <b>data race (UB)</b><br>
+    ✗ <b>NOT</b> indivisible — no atomic read-modify-write (<span class="mono">fetch_add</span>)<br>
+    ✗ <b>NOT</b> a synchronization barrier between threads</div>
+  </div>
+  <div class="box green" style="flex:1">
+    <div class="b" style="margin-bottom:6px">std::sync::atomic (Chapter 22)</div>
+    <div class="s">✓ Defined cross-thread behavior — <b>no data race</b><br>
+    ✓ Hardware-atomic loads, stores and RMW (<span class="mono">fetch_add</span>, <span class="mono">compare_exchange</span>)<br>
+    ✓ Explicit memory orderings (<span class="mono">Acquire</span>/<span class="mono">Release</span>/<span class="mono">SeqCst</span>) establish happens-before<br>
+    ✓ Safe API over <span class="mono">&amp;AtomicBool</span>, <span class="mono">&amp;AtomicUsize</span> (no <span class="mono">unsafe</span> needed)<br>
+    ✗ Not for MMIO registers with hardware side effects</div>
+  </div>
+</div>
+<div class="s">Never port C or Java's <span class="mono">volatile bool stop</span> pattern into Rust: use <span class="mono">AtomicBool</span> (Chapter 22) or a <span class="mono">Mutex</span> (Chapter 20).</div>"""
+
+
+# Chapter 14: FFI-safe initialization sequence
+D["a5c67f24-c883"] = """<h1>FFI-safe initialization: check the C return code before assume_init</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + PAD + marker("ffi14") + "".join([
+    line_of(2, 14, "Out-parameter or read-buffer call across the Rust ↔ C boundary", 12.5, "ink", 650),
+    word(2, 28, 144, 46, "1. Rust allocates", "MaybeUninit&lt;CStat&gt;", "blue"),
+    '<path d="M146 51 H174" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ffi14)"/>',
+    word(182, 28, 134, 46, "2. Pass *mut ptr", "out.as_mut_ptr()", "acc"),
+    '<path d="M316 51 H344" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ffi14)"/>',
+    word(352, 28, 120, 46, "3. Check rc", "rc == 0 / n ≥ 0?", "warm"),
+    '<path d="M472 51 H500" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ffi14)"/>',
+    word(508, 28, 118, 46, "4. assume_init", "only on success!", "green"),
+    line_of(2, 94, "If rc != 0 (or n &lt; 0), return Err immediately — never call assume_init on untouched output.", 11.5),
+    '<path d="M0 110 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 134, "Hidden trap: #[repr(C)] padding bytes stay uninitialized even after all fields are set", 12.5, "ink", 650),
+    grid(2, 148, [("tag (u8)", 1, "blue"), ("", 3, None), ("length (u32)", 4, "green")], 76),
+    line_of(192, 170, "padding (3 uninit bytes)", 11.5, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+    ticks(2, 198, [0, 1, 4, 8], 76),
+    line_of(2, 234, "Casting &amp;CPaddedHeader to &amp;[u8] reads uninitialized bytes 1..4 → immediate UB.", 11.5, "ink", 600),
+    line_of(2, 254, "Encode field by field (12.7) or pass a byte buffer — never slice a padded struct.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: kvstore ReadBuffer three-zone layout
+D["076bec3d-f7b6"] = """<h1>kvstore::ReadBuffer: three memory zones avoid wasted zeroing</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + PAD + marker("rb14") + "".join([
+    line_of(2, 14, "Backed by Box&lt;[MaybeUninit&lt;u8&gt;]&gt; with invariant:  0 ≤ filled ≤ initialized ≤ capacity", 12.5, "ink", 650),
+    # Three-zone strip
+    '<rect x="2" y="30" width="210" height="44" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(107, 49, "0 .. filled", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(107, 65, "filled data (&amp;[u8] / BufferView)", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    '<rect x="212" y="30" width="176" height="44" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(300, 49, "filled .. initialized", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(300, 65, "initialized spare (reused free)", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    '<rect x="388" y="30" width="238" height="44" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(507, 49, "initialized .. capacity", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(507, 65, "uninitialized spare (never zeroed)", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    # Watermark labels
+    line_of(2, 92, "0", 11, "muted", 400, CODE),
+    line_of(194, 92, "filled", 11, "ink", 650, CODE),
+    line_of(354, 92, "initialized", 11, "ink", 650, CODE),
+    line_of(572, 92, "capacity", 11, "muted", 400, CODE),
+
+    # Four operations boxes
+    '<rect x="2" y="114" width="306" height="72" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(12, 134, "spare_capacity_mut() + unsafe advance(n)", 11.5, "ink", 650, CODE),
+    line_of(12, 152, "Raw OS/FFI read writes straight into uninit tail;", 11.5),
+    line_of(12, 168, "advance(n) moves filled (and initialized if needed).", 11.5),
+
+    '<rect x="320" y="114" width="306" height="72" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(330, 134, "read_from(&amp;mut reader, max_bytes)", 11.5, "ink", 650, CODE),
+    line_of(330, 152, "Safe std::io::Read bridge: zeroes only newly", 11.5),
+    line_of(330, 168, "touched bytes past initialized — never re-zeroes.", 11.5),
+
+    '<rect x="2" y="198" width="306" height="72" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 218, "as_slice() / as_view() -&gt; BufferView&lt;'_&gt;", 11.5, "ink", 650, CODE),
+    line_of(12, 236, "Safely exposes 0..filled via assume_init_ref()", 11.5),
+    line_of(12, 252, "and connects straight to Chapter 13's scanner.", 11.5),
+
+    '<rect x="320" y="198" width="306" height="72" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(330, 218, "clear()  (O(1), zero writes)", 11.5, "ink", 650, CODE),
+    line_of(330, 236, "Resets filled = 0 while keeping initialized", 11.5),
+    line_of(330, 252, "intact so the next read reuses warmed memory.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: Project B after Chapter 14
+D["bb60f6f7-49e9"] = (
+    "<h1>Project B after Chapter 14: kvstore adds uninitialized read buffers</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Record tests", "Byte offsets, round-trips and malformed records", "blue"),
+        box("src/record.rs", "<b>Header</b>, <b>RecordKind</b>, <b>Record</b>, <b>LayoutError</b>, <b>encode_record</b> and <b>decode_record</b>", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("View tests &amp; doctest", "Aligned &amp; unaligned offsets, scan(), null/overflow checks and lifetime safety", "blue"),
+        box("src/view.rs", "<b>BufferView&lt;'a&gt;</b> and <b>RecordIter&lt;'a&gt;</b>: documented raw-pointer header &amp; record reader", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Buffer tests &amp; compile-fail doctest", "Three-zone watermarks, spare capacity + advance, chunk reuse and E0133 safety gate", "acc"),
+        box("src/buffer.rs", "<b>ReadBuffer</b>: reusable <span class=\"mono\">Box&lt;[MaybeUninit&lt;u8&gt;]&gt;</span> feeding <b>BufferView</b>", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> (re-exports <b>record</b>, <b>view</b> and <b>buffer</b>; zero dependencies)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div>'
+    + '<div class="row" style="margin-bottom:8px">'
+    + later("File guards", "Chapter 15") + later("Sync &amp; signals", "Chapter 16") + later("Log, WAL &amp; mmap", "Chapter 17")
+    + '</div><div class="row">'
+    + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
+)
+
