@@ -41,6 +41,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "libc",
+ "mio",
  "postcard",
  "serde",
  "serde_json",
@@ -510,6 +511,7 @@ name = "project-b-kvstore"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "mio",
 ]
 
 [[package]]

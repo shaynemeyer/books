@@ -10,5 +10,8 @@ publish.workspace = true
 [lib]
 name = "kvstore"
 
+[dependencies]
+mio = { version = "1.2.6", features = ["os-poll", "net"] }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"

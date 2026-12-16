@@ -3166,3 +3166,511 @@ D["e9a71bcf-8d05"] = (
     + later("TCP server (blocking + mio)", "Chapter 19")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Green marks the completed engine core. Dashed boxes are planned.</div>'
 )
+
+
+# =============================================================================
+# Chapter 19: Networking and Sockets
+# =============================================================================
+
+# Chapter 19: concept map (19.0)
+D["a19f0c12-40b1"] = "<h1>Chapter 19 at a glance: sockets, TCP/UDP, nonblocking mio, protocols, and Project B complete</h1>" + DOWN.join([
+    band("Address families and transports (19.1, 19.2 and 19.3)",
+         box("Sockets &amp; addresses", "IPv4, IPv6, Unix domain sockets, loopback vs wildcard bind", "blue"),
+         box("TCP &amp; UDP", "Ordered byte streams (handshake, half-close) vs connectionless datagrams", "blue")),
+    band("Scaling I/O and framing bytes (19.4 and 19.5)",
+         box("Nonblocking I/O &amp; mio", "kqueue/epoll/AFD readiness loop, Token dispatch &amp; WouldBlock draining", "acc"),
+         box("Sans-I/O protocols", "Pure incremental codecs decoupled from blocking or nonblocking transports", "acc")),
+    band("Surviving real networks (19.6)",
+         box("Network error handling", "Classifying ErrorKind, timeouts, bounded backoff, and anti-OOM caps", "warm")),
+    band("Part II milestone complete (19.7)",
+         box("Project B complete: kvstore server", "Shared mini-Redis protocol driving BlockingServer and single-threaded MioServer", "green")),
+])
+
+
+# Chapter 19: Socket types and address families (19.1)
+D["b29e1d23-51c2"] = """<h1>Rust socket types mapped to OS address families and kernel transport layers</h1>
+<svg viewBox="0 0 628 294" width="628" height="294">""" + marker("sk19") + "".join([
+    line_of(2, 14, "Three core socket abstractions in std::net and std::os::unix::net", 12, "ink", 650),
+
+    # Three top cards
+    '<rect x="2" y="28" width="198" height="120" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(101, 48, "TcpListener / TcpStream", 11.4, "ink", 650, CODE),
+    cline(101, 66, "AF_INET / AF_INET6", 10.2, "muted", 400, CODE),
+    cline(101, 82, "SOCK_STREAM (TCP)", 10.2, "ink", 600, CODE),
+    cline(101, 104, "Ordered, reliable byte stream", 10.3, "ink", 400),
+    cline(101, 120, "127.0.0.1:0 · [::1]:6379", 10, "muted", 400, CODE),
+    cline(101, 138, "Portable (macOS/Linux/Win)", 9.8, "muted", 400),
+
+    '<rect x="215" y="28" width="198" height="120" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(314, 48, "UdpSocket", 11.4, "ink", 650, CODE),
+    cline(314, 66, "AF_INET / AF_INET6", 10.2, "muted", 400, CODE),
+    cline(314, 82, "SOCK_DGRAM (UDP)", 10.2, "ink", 600, CODE),
+    cline(314, 104, "Discrete datagrams, best-effort", 10.3, "ink", 400),
+    cline(314, 120, "No handshake · ~1,200 B MTU", 10, "muted", 400, CODE),
+    cline(314, 138, "Portable (macOS/Linux/Win)", 9.8, "muted", 400),
+
+    '<rect x="428" y="28" width="198" height="120" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(527, 48, "UnixListener / UnixStream", 11.2, "ink", 650, CODE),
+    cline(527, 66, "AF_UNIX (local IPC)", 10.2, "muted", 400, CODE),
+    cline(527, 82, "SOCK_STREAM / DGRAM", 10.2, "ink", 600, CODE),
+    cline(527, 104, "Filesystem path, skips TCP/IP", 10.3, "ink", 400),
+    cline(527, 120, "/tmp/kvstore.sock", 10, "muted", 400, CODE),
+    cline(527, 138, "Unix only (fs permissions!)", 9.8, "muted", 400),
+
+    # Arrows down to kernel
+    '<path d="M101 148 V174" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#sk19)"/>',
+    '<path d="M314 148 V174" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#sk19)"/>',
+    '<path d="M527 148 V174" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#sk19)"/>',
+
+    # Kernel bar
+    '<rect x="2" y="180" width="411" height="44" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(207, 199, "Kernel TCP/IP Network Stack (IPv4 / IPv6 routing, NIC or loopback)", 11, "ink", 650),
+    cline(207, 215, "Bind 127.0.0.1 for local-only services · 0.0.0.0 / :: exposes every interface", 10, "muted"),
+
+    '<rect x="428" y="180" width="198" height="44" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(527, 199, "Kernel Memory Buffers", 11, "ink", 650),
+    cline(527, 215, "Zero IP headers or ports", 10, "muted"),
+
+    # Ephemeral port tip
+    '<rect x="2" y="238" width="624" height="46" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(12, 257, "Test tip: bind(\"127.0.0.1:0\") asks the OS for an unused ephemeral port; read it via local_addr().", 11, "ink", 650),
+    line_of(12, 274, "Parallel tests never collide on hardcoded ports like :6379, and loopback stays unreachable from LAN.", 10.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: TCP connection lifecycle (19.2)
+D["c39d2e34-62d3"] = """<h1>TCP lifecycle: three-way handshake, full-duplex stream, half-close, and TIME_WAIT</h1>
+<svg viewBox="0 0 628 320" width="628" height="320">""" + marker("tc19") + "".join([
+    # Lifelines
+    word(24, 6, 150, 42, "Client (TcpStream)", "connect()", "blue"),
+    word(454, 6, 150, 42, "Server (TcpListener)", "bind() + accept()", "green"),
+    '<path d="M99 48 V292" stroke="var(--blue-border)" stroke-width="1.6" stroke-dasharray="4 3"/>',
+    '<path d="M529 48 V292" stroke="var(--green-border)" stroke-width="1.6" stroke-dasharray="4 3"/>',
+
+    # Phase 1: Handshake
+    line_of(2, 68, "1. Handshake", 10.6, "ink", 650),
+    '<path d="M106 70 L522 84" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#tc19)"/>',
+    cline(314, 70, "SYN (seq = x)", 10.5, "ink", 650, CODE),
+    '<path d="M522 98 L106 112" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#tc19)"/>',
+    cline(314, 98, "SYN-ACK (seq = y, ack = x+1)", 10.5, "ink", 650, CODE),
+    '<path d="M106 124 L522 136" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#tc19)"/>',
+    cline(314, 124, "ACK (ack = y+1) -> ESTABLISHED", 10.5, "ink", 650, CODE),
+
+    # Phase 2: Data transfer
+    '<rect x="122" y="148" width="384" height="44" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(314, 167, "2. Full-duplex byte stream (read / write concurrently)", 11.2, "ink", 650),
+    cline(314, 183, "set_nodelay(true) disables Nagle to avoid 40-200 ms delayed-ACK stalls", 10.1, "muted"),
+
+    # Phase 3: Graceful half-close & teardown
+    line_of(2, 214, "3. Half-close", 10.6, "ink", 650),
+    '<path d="M106 216 L522 228" fill="none" stroke="var(--warm-border)" stroke-width="1.6" marker-end="url(#tc19)"/>',
+    cline(314, 214, "shutdown(Shutdown::Write) -> FIN (server read() sees Ok(0))", 10.2, "ink", 650, CODE),
+
+    '<path d="M522 246 L106 258" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#tc19)"/>',
+    cline(314, 244, "Server finishes final reply + drops stream -> FIN + ACK", 10.2, "ink", 600),
+
+    '<path d="M106 274 L522 286" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#tc19)"/>',
+    cline(314, 274, "Final ACK -> active closer enters TIME_WAIT (2x MSL)", 10.2, "muted"),
+
+    line_of(2, 310, "Rust's TcpListener::bind sets SO_REUSEADDR on Unix so servers can restart cleanly while old sockets linger in TIME_WAIT.", 10.1, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: TCP is a byte stream, not a message stream (19.2)
+D["d49c3f45-73e4"] = """<h1>TCP is a byte stream: one write() does not guarantee one matching read()</h1>
+<svg viewBox="0 0 628 276" width="628" height="276">""" + marker("bs19") + "".join([
+    line_of(2, 14, "Sender calls write_all() twice — kernel TCP segments may merge OR split bytes arbitrarily!", 11.8, "ink", 650),
+
+    # Sender writes
+    line_of(2, 44, "Sender:", 11.2, "ink", 650),
+    '<rect x="74" y="28" width="248" height="32" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(198, 48, "write #1: \"PING\\r\\n\"", 11, "ink", 650, CODE),
+    '<rect x="332" y="28" width="294" height="32" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(479, 48, "write #2: \"GET host\\r\\n\"", 11, "ink", 650, CODE),
+
+    '<path d="M314 64 V86" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#bs19)"/>',
+    line_of(326, 80, "TCP segments + OS receive buffer (no message boundaries!)", 10.4, "muted"),
+
+    # Case A: Coalesced
+    line_of(2, 114, "Case A (coalesced):", 11, "ink", 650),
+    '<rect x="148" y="96" width="478" height="34" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(387, 117, "Single read() returns ALL 16 bytes: \"PING\\r\\nGET host\\r\\n\"", 10.8, "ink", 650, CODE),
+
+    # Case B: Split mid-message
+    line_of(2, 162, "Case B (split):", 11, "ink", 650),
+    '<rect x="148" y="144" width="144" height="34" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(220, 165, "read #1: \"PIN\"", 10.6, "ink", 650, CODE),
+    '<rect x="302" y="144" width="194" height="34" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(399, 165, "read #2: \"G\\r\\nGET ho\"", 10.6, "ink", 650, CODE),
+    '<rect x="506" y="144" width="120" height="34" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(566, 165, "read #3: \"st\\r\\n\"", 10.6, "ink", 650, CODE),
+
+    # Takeaway box
+    '<rect x="2" y="198" width="624" height="68" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(12, 218, "Rule: ALWAYS frame TCP messages explicitly (delimiter like \\r\\n or a length prefix) and loop!", 11.4, "ink", 650),
+    line_of(12, 237, "Never assume read() returns a complete request or only one request — accumulate bytes into a", 10.8),
+    line_of(12, 254, "per-connection buffer and keep decoding while complete frames remain (19.5).", 10.8, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: TCP vs UDP side by side (19.3)
+D["e59b4056-84f5"] = """<h1>TCP byte streams vs UDP datagrams: reliability vs message boundaries and latency</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + "".join([
+    # Left panel: TCP
+    '<rect x="2" y="8" width="304" height="264" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(154, 30, "TCP (TcpStream)", 12.5, "ink", 700),
+    cline(154, 48, "Connection-oriented byte stream", 10.5, "muted"),
+    '<path d="M18 58 H290" stroke="var(--blue-border)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(16, 80, "• 3-way handshake before data flows", 10.8, "ink", 600),
+    line_of(16, 102, "• No message boundaries (must frame!)", 10.8),
+    line_of(16, 124, "• Guaranteed in-order delivery", 10.8),
+    line_of(16, 146, "• Automatic retransmission &amp; flow control", 10.8),
+    line_of(16, 168, "• Head-of-line blocking on packet loss", 10.8),
+    '<rect x="16" y="186" width="276" height="72" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(26, 206, "Best for:", 10.8, "ink", 650),
+    line_of(26, 224, "Databases (kvstore), HTTP/1.1 &amp; 2, RPC,", 10.4),
+    line_of(26, 242, "SSH, file transfer — exact bytes matter.", 10.4, "muted"),
+
+    # Right panel: UDP
+    '<rect x="322" y="8" width="304" height="264" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(474, 30, "UDP (UdpSocket)", 12.5, "ink", 700),
+    cline(474, 48, "Connectionless datagrams", 10.5, "muted"),
+    '<path d="M338 58 H610" stroke="var(--acc-border)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(336, 80, "• Zero handshake — send immediately", 10.8, "ink", 600),
+    line_of(336, 102, "• 1 send_to() = 1 recv_from() datagram", 10.8),
+    line_of(336, 124, "• May drop, duplicate, or reorder", 10.8),
+    line_of(336, 146, "• Undersized recv buffer truncates packet", 10.8),
+    line_of(336, 168, "• connect() sets peer filter (no packets)", 10.8),
+    '<rect x="336" y="186" width="276" height="72" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(346, 206, "Best for:", 10.8, "ink", 650),
+    line_of(346, 224, "DNS, metrics/StatsD, voice/video, games,", 10.4),
+    line_of(346, 242, "QUIC/HTTP3 (builds custom reliability).", 10.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: Blocking thread-per-connection vs single-threaded mio (19.4)
+D["f69a5167-9506"] = """<h1>Before vs after: thread-per-connection blocking I/O vs single-threaded mio polling</h1>
+<svg viewBox="0 0 628 302" width="628" height="302">""" + marker("bm19") + "".join([
+    # Left: Blocking thread-per-connection
+    line_of(2, 16, "Before: Blocking thread-per-connection", 12, "ink", 650),
+    '<rect x="2" y="26" width="296" height="264" rx="4" fill="none" stroke="var(--warm-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+
+    word(14, 40, 120, 44, "Client 1", "idle socket", "grey"),
+    word(164, 40, 122, 44, "OS Thread #1", "2 MiB stack", "warm"),
+    '<path d="M134 62 H160" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#bm19)"/>',
+
+    word(14, 96, 120, 44, "Client 2", "idle socket", "grey"),
+    word(164, 96, 122, 44, "OS Thread #2", "2 MiB stack", "warm"),
+    '<path d="M134 118 H160" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#bm19)"/>',
+
+    word(14, 152, 120, 44, "Client 10,000", "idle socket", "grey"),
+    word(164, 152, 122, 44, "OS Thread #10k", "2 MiB stack", "warm"),
+    '<path d="M134 174 H160" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#bm19)"/>',
+
+    line_of(14, 222, "Simple sequential code, easy to debug.", 10.6, "ink", 600),
+    line_of(14, 240, "10k idle clients = ~20 GiB virtual stacks +", 10.4, "muted"),
+    line_of(14, 256, "heavy kernel context-switching overhead.", 10.4, "muted"),
+    line_of(14, 276, "Great up to ~hundreds of clients.", 10.4, "ink", 600),
+
+    # Right: Nonblocking mio event loop
+    line_of(330, 16, "After: Nonblocking mio::Poll event loop", 12, "ink", 650),
+    '<rect x="330" y="26" width="296" height="264" rx="4" fill="none" stroke="var(--green-border)" stroke-width="1.6"/>',
+
+    word(342, 40, 108, 38, "Client 1", "Token(2)", "blue"),
+    word(342, 88, 108, 38, "Client 2", "Token(3)", "blue"),
+    word(342, 136, 108, 38, "Client 10,000", "Token(10001)", "blue"),
+
+    '<path d="M450 59 L492 102" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#bm19)"/>',
+    '<path d="M450 107 H492" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#bm19)"/>',
+    '<path d="M450 155 L492 114" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#bm19)"/>',
+
+    '<rect x="498" y="54" width="118" height="106" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(557, 78, "1 OS Thread", 11.4, "ink", 700),
+    cline(557, 98, "mio::Poll", 11.2, "ink", 650, CODE),
+    cline(557, 118, "kqueue / epoll", 10, "muted"),
+    cline(557, 134, "/ Windows AFD", 10, "muted"),
+    cline(557, 150, "ConnState map", 9.8, "ink", 600),
+
+    line_of(342, 200, "Per-connection cost: a few KB in HashMap.", 10.6, "ink", 600),
+    line_of(342, 218, "1 thread multiplexes thousands of sockets", 10.4, "muted"),
+    line_of(342, 234, "with zero lock contention on KvEngine!", 10.4, "muted"),
+    line_of(342, 256, "Trade-off: explicit per-socket state machines", 10.4, "ink", 600),
+    line_of(342, 274, "(foundation of Tokio async in Chapter 23).", 10.2, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: mio::Poll edge-triggered readiness loop (19.4)
+D["07996278-a617"] = """<h1>The mio::Poll event loop: wake on OS readiness, dispatch by Token, drain until WouldBlock</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("mp19") + "".join([
+    line_of(2, 14, "One readiness cycle in MioServer::run() (src/mio_server.rs)", 12, "ink", 650),
+
+    # Top row: Poll -> Events -> Match Token
+    word2(2, 32, 186, 62, "1. poll.poll(&amp;mut events)", "sleeps in kqueue / epoll / AFD", "0% CPU while idle", "blue"),
+    '<path d="M188 63 H216" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#mp19)"/>',
+    word2(220, 32, 188, 62, "2. for ev in events.iter()", "inspect ev.token()", "is_readable / is_writable", "acc"),
+    '<path d="M408 63 H436" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#mp19)"/>',
+    word2(440, 32, 186, 62, "3. Dispatch by Token", "0=Listener · 1=Waker", "2..N=Client ConnState", "green"),
+
+    # Three branch cards below
+    '<path d="M533 94 V116" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    '<path d="M101 116 H533" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    '<path d="M101 116 V132" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#mp19)"/>',
+    '<path d="M314 116 V132" fill="none" stroke="var(--acc-border)" stroke-width="1.5" marker-end="url(#mp19)"/>',
+    '<path d="M533 116 V132" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#mp19)"/>',
+
+    '<rect x="2" y="136" width="198" height="84" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(101, 155, "Token(0): Listener", 11.2, "ink", 650),
+    line_of(12, 174, "loop { listener.accept() }", 10.2, "ink", 600, CODE),
+    line_of(12, 192, "register each client Token", 10.2, "muted"),
+    line_of(12, 209, "break on WouldBlock!", 10.2, "ink", 650),
+
+    '<rect x="215" y="136" width="198" height="84" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(314, 155, "Token(n): Client", 11.2, "ink", 650),
+    line_of(225, 174, "drain read() -> read_buf", 10.2, "ink", 600, CODE),
+    line_of(225, 192, "decode + execute + write()", 10.2, "muted"),
+    line_of(225, 209, "toggle WRITABLE if queued", 10.2, "ink", 650),
+
+    '<rect x="428" y="136" width="198" height="84" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(527, 155, "Token(1): Waker", 11.2, "ink", 650),
+    line_of(438, 174, "waker.wake() from ctrl-c", 10.2, "ink", 600, CODE),
+    line_of(438, 192, "breaks 'event_loop cleanly", 10.2, "muted"),
+    line_of(438, 209, "flushes &amp; syncs KvEngine!", 10.2, "ink", 650),
+
+    # Golden rules footer
+    '<rect x="2" y="236" width="624" height="50" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 255, "Two golden rules of mio (edge-triggered readiness):", 11, "ink", 650),
+    line_of(12, 273, "1. Always handle spurious WouldBlock cleanly.   2. Always drain accept/read/write until WouldBlock.", 10.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: Sans-I/O protocol architecture (19.5)
+D["18987389-b728"] = """<h1>Sans-I/O protocol design: one pure codec drives tests, blocking TCP, mio, and async</h1>
+<svg viewBox="0 0 628 266" width="628" height="266">""" + marker("si19") + "".join([
+    line_of(2, 14, "Keep socket I/O completely out of your parser — test every framing edge case in microseconds", 11.8, "ink", 650),
+
+    # Left: 4 transports
+    word(2, 34, 184, 44, "Unit tests (1-byte trickle)", "zero sockets, 0.00s", "grey"),
+    word(2, 88, 184, 44, "BlockingServer (19.7)", "std::net::TcpStream", "blue"),
+    word(2, 142, 184, 44, "MioServer (19.7)", "mio::net::TcpStream", "acc"),
+    word(2, 196, 184, 44, "Async Tokio (Ch 23)", "tokio::net::TcpStream", "warm"),
+
+    '<path d="M186 56 L246 122" fill="none" stroke="var(--grey-border)" stroke-width="1.5" marker-end="url(#si19)"/>',
+    '<path d="M186 110 L246 132" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#si19)"/>',
+    '<path d="M186 164 L246 144" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#si19)"/>',
+    '<path d="M186 218 L246 156" fill="none" stroke="var(--warm-border)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#si19)"/>',
+
+    # Center: Pure Sans-I/O Protocol
+    '<rect x="252" y="64" width="176" height="148" rx="6" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="2"/>',
+    cline(340, 88, "src/protocol.rs", 12, "ink", 700, CODE),
+    cline(340, 106, "Pure Sans-I/O Codec", 10.6, "muted"),
+    '<path d="M268 118 H412" stroke="var(--green-border)" stroke-width="1" stroke-dasharray="3 3"/>',
+    cline(340, 138, "try_decode_command(&amp;mut buf)", 10, "ink", 650, CODE),
+    cline(340, 158, "encode_response(&amp;resp)", 10, "ink", 650, CODE),
+    cline(340, 178, "execute_command(&amp;mut eng)", 10, "ink", 650, CODE),
+    cline(340, 198, "Zero sockets · Zero unsafe", 9.8, "ink", 600),
+
+    # Right: KvEngine
+    '<path d="M428 138 H468" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#si19)"/>',
+    '<rect x="474" y="84" width="152" height="108" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(550, 110, "KvEngine", 12.2, "ink", 700, CODE),
+    cline(550, 130, "put · get · delete", 10.4, "ink", 600, CODE),
+    cline(550, 148, "compact · CRC32", 10.4, "ink", 600, CODE),
+    cline(550, 168, "WAL + data.log", 10, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: Incremental TCP frame accumulation (19.5)
+D["2997849a-c839"] = """<h1>Incremental decoding: assembling three partial TCP reads into two complete commands</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("ia19") + "".join([
+    line_of(2, 14, "How ConnState.read_buf + try_decode_command() handles arbitrary TCP fragmentation", 11.8, "ink", 650),
+
+    # Step 1
+    line_of(2, 54, "Read #1 (9 B):", 11, "ink", 650),
+    '<rect x="108" y="34" width="176" height="34" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(196, 55, "\"SET slow \"", 10.6, "ink", 650, CODE),
+    '<path d="M292 51 H324" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ia19)"/>',
+    word(330, 30, 296, 42, "Ok(None) — incomplete header", "keep 9 bytes in read_buf, wait for next event", "grey"),
+
+    # Step 2
+    line_of(2, 114, "Read #2 (10 B):", 11, "ink", 650),
+    '<rect x="108" y="94" width="176" height="34" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(196, 115, "\"SET slow 5\\r\\nhe\"", 10.4, "ink", 650, CODE),
+    '<path d="M292 111 H324" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ia19)"/>',
+    word(330, 90, 296, 42, "Ok(None) — need 5 B + \\r\\n", "only 2 value bytes arrived; wait cleanly", "grey"),
+
+    # Step 3
+    line_of(2, 174, "Read #3 (11 B):", 11, "ink", 650),
+    '<rect x="108" y="154" width="194" height="34" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(205, 175, "\"...llo\\r\\nPING\\r\\n\"", 10.4, "ink", 650, CODE),
+    '<path d="M308 171 H324" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#ia19)"/>',
+    word(330, 150, 296, 42, "Loop yields TWO commands!", "1. Set(slow, hello)   2. Ping", "green"),
+
+    # Drain result
+    '<rect x="2" y="212" width="624" height="84" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    line_of(12, 234, "Critical loop rule: ALWAYS call try_decode_command(&amp;mut read_buf) in a while/loop!", 11.4, "ink", 650),
+    line_of(12, 254, "Read #3 delivered the tail of SET AND a pipelined PING in one syscall. If you decoded only", 10.8),
+    line_of(12, 274, "one command per read(), PING would sit stranded in read_buf forever waiting for new bytes!", 10.8, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 19: Socket io::ErrorKind decision chart (19.6)
+D["3a9695ab-d94a"] = """<h1>Classifying socket io::ErrorKind values: retry, wait, backoff, or close cleanly</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + "".join([
+    line_of(2, 14, "Four operational buckets for every socket I/O error in Rust (ch19/errors.rs)", 12, "ink", 650),
+
+    '<rect x="2" y="28" width="624" height="54" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 49, "1. RetryNow", 11.6, "ink", 700),
+    line_of(188, 49, "ErrorKind::Interrupted (EINTR from Unix signal)", 11, "ink", 600, CODE),
+    line_of(14, 69, "Action: immediately continue the syscall loop — the socket is completely healthy.", 10.4, "muted"),
+
+    '<rect x="2" y="90" width="624" height="54" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 111, "2. WaitForReadiness", 11.6, "ink", 700),
+    line_of(188, 111, "ErrorKind::WouldBlock (EAGAIN / EWOULDBLOCK)", 11, "ink", 600, CODE),
+    line_of(14, 131, "Action: stop draining this socket and return to Poll::poll() — normal nonblocking completion!", 10.4, "muted"),
+
+    '<rect x="2" y="152" width="624" height="54" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(14, 173, "3. RetryWithBackoff", 11.6, "ink", 700),
+    line_of(188, 173, "TimedOut · ConnectionRefused · ConnectionAborted", 11, "ink", 600, CODE),
+    line_of(14, 193, "Action: client retries idempotent ops with bounded exponential backoff (base * 2^n, capped).", 10.4, "muted"),
+
+    '<rect x="2" y="214" width="624" height="60" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(14, 235, "4. CloseConnection", 11.6, "ink", 700),
+    line_of(188, 235, "BrokenPipe · ConnectionReset · UnexpectedEof · InvalidData", 10.6, "ink", 600, CODE),
+    line_of(14, 255, "Action: deregister from Poll, drop the TcpStream, and keep serving every other peer — never panic!", 10.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: Defensive per-connection limits & fault isolation (19.6)
+D["4b95a6bc-ea5b"] = """<h1>Per-connection defenses: timeouts, buffer caps, and isolating hostile peers</h1>
+<svg viewBox="0 0 628 266" width="628" height="266">""" + marker("df19") + "".join([
+    line_of(2, 14, "One malicious or stalled client must never crash or starve healthy connections", 12, "ink", 650),
+
+    # Hostile client path
+    word2(2, 34, 184, 58, "Hostile client", "sends SET bomb 99999999", "(99 MiB length bomb)", "warm"),
+    '<path d="M186 63 H216" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#df19)"/>',
+    word2(220, 34, 192, 58, "MAX_COMMAND_BUF check", "64 KiB hard ceiling", "checked BEFORE buffering", "acc"),
+    '<path d="M412 63 H442" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#df19)"/>',
+    word2(446, 34, 180, 58, "-ERR + deregister", "connection closed cleanly", "0 bytes wasted on body", "acc"),
+
+    '<path d="M2 110 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Healthy client path
+    word2(2, 126, 184, 58, "Healthy client", "sends PING / SET / GET", "normal traffic", "blue"),
+    '<path d="M186 155 H216" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#df19)"/>',
+    word2(220, 126, 192, 58, "MioServer event loop", "unaffected Token(n)", "continues at full speed", "green"),
+    '<path d="M412 155 H442" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#df19)"/>',
+    word2(446, 126, 180, 58, "+PONG / +OK / $len", "served with 0 disruption", "verified by unit test!", "green"),
+
+    # Three guardrails summary
+    '<rect x="2" y="202" width="624" height="54" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 222, "Three mandatory production guardrails on every public TCP listener:", 11, "ink", 650),
+    line_of(12, 241, "1. Read/write timeouts (slowloris)   2. Max per-socket buffer cap (OOM)   3. Graceful Waker shutdown", 10.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: Mini-Redis protocol sequence (19.7)
+D["5c94b7cd-fb6c"] = """<h1>Project B mini-Redis protocol sequence: SET, GET, and COMPACT over TCP</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("mr19") + "".join([
+    word(8, 6, 152, 42, "KvClient", "TCP client", "blue"),
+    word(238, 6, 152, 42, "Server + protocol.rs", "Blocking or Mio", "acc"),
+    word(468, 6, 152, 42, "KvEngine", "WAL + data.log", "green"),
+
+    '<path d="M84 48 V306" stroke="var(--blue-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+    '<path d="M314 48 V306" stroke="var(--acc-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+    '<path d="M544 48 V306" stroke="var(--green-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+
+    # SET
+    '<path d="M90 74 H306" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(198, 68, "SET host 5\\r\\nalpha\\r\\n", 10, "ink", 650, CODE),
+    '<path d="M320 86 H536" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(428, 80, "put(host, alpha) -> WAL sync", 9.8, "ink", 600, CODE),
+    '<path d="M536 106 H320" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(428, 100, "Ok(offset) + CRC32", 9.8, "muted", 400, CODE),
+    '<path d="M306 118 H90" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(198, 112, "+OK\\r\\n", 10.2, "ink", 700, CODE),
+
+    # GET
+    '<path d="M90 156 H306" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(198, 150, "GET host\\r\\n", 10, "ink", 650, CODE),
+    '<path d="M320 168 H536" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(428, 162, "get(host) -> seek + CRC32", 9.8, "ink", 600, CODE),
+    '<path d="M536 188 H320" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(428, 182, "Ok(Some(b\"alpha\"))", 9.8, "muted", 400, CODE),
+    '<path d="M306 200 H90" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(198, 194, "$5\\r\\nalpha\\r\\n", 10.2, "ink", 700, CODE),
+
+    # COMPACT
+    '<path d="M90 238 H306" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(198, 232, "COMPACT\\r\\n", 10, "ink", 650, CODE),
+    '<path d="M320 250 H536" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(428, 244, "compact() -> atomic rename", 9.8, "ink", 600, CODE),
+    '<path d="M536 270 H320" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(428, 264, "CompactionReport", 9.8, "muted", 400, CODE),
+    '<path d="M306 282 H90" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#mr19)"/>',
+    cline(198, 276, "+1 98 33\\r\\n", 10.2, "ink", 700, CODE),
+]) + "</svg>"
+
+
+# Chapter 19: Project B's two server architectures sharing protocol + KvEngine (19.7)
+D["6d93c8de-0c7d"] = """<h1>Project B's two TCP servers share one sans-I/O protocol and one KvEngine</h1>
+<svg viewBox="0 0 628 272" width="628" height="272">""" + marker("sv19") + "".join([
+    # Left server: BlockingServer
+    '<rect x="2" y="10" width="298" height="108" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(151, 32, "BlockingServer (src/server.rs)", 11.4, "ink", 700, CODE),
+    line_of(14, 54, "• std::net::TcpListener + TcpStream", 10.4),
+    line_of(14, 72, "• Sequential connections (serve_one / until)", 10.4),
+    line_of(14, 90, "• ShutdownSignal cooperative exit", 10.4),
+    line_of(14, 108, "• Companion KvClient for tests &amp; CLIs", 10.4, "muted"),
+
+    # Right server: MioServer
+    '<rect x="328" y="10" width="298" height="108" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(477, 32, "MioServer (src/mio_server.rs)", 11.4, "ink", 700, CODE),
+    line_of(340, 54, "• mio::Poll + mio::net::TcpListener", 10.4),
+    line_of(340, 72, "• Many interleaved clients on 1 thread", 10.4),
+    line_of(340, 90, "• Drains accept/read/write to WouldBlock", 10.4),
+    line_of(340, 108, "• mio::Waker clean shutdown + OOM isolation", 10.4, "muted"),
+
+    # Arrows down to shared protocol
+    '<path d="M151 118 L244 152" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#sv19)"/>',
+    '<path d="M477 118 L384 152" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#sv19)"/>',
+
+    # Shared protocol layer
+    '<rect x="24" y="156" width="580" height="42" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(314, 174, "src/protocol.rs — Shared Sans-I/O Mini-Redis Codec (#![forbid(unsafe_code)])", 11.2, "ink", 650),
+    cline(314, 190, "try_decode_command · encode_response · execute_command · MAX_COMMAND_BUF = 64 KiB", 9.8, "muted", 400, CODE),
+
+    '<path d="M314 198 V218" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#sv19)"/>',
+
+    # Shared engine layer
+    '<rect x="24" y="222" width="580" height="42" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(314, 240, "KvEngine (Ch 12–18): WAL + Checksummed Records + BufferView + MappedLog + Compaction", 10.6, "ink", 650),
+    cline(314, 256, "Every single storage guarantee works identically over TCP!", 10, "muted"),
+]) + "</svg>"
+
+
+# Chapter 19: Project B COMPLETE — End of Part II! (19.7)
+D["7e92d9ef-1d8e"] = (
+    "<h1>Project B complete after Chapter 19: kvstore full embedded engine + TCP servers (End of Part II)</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Ch 12–18 storage core tests (28 unit + 6 doc)", "Record layout, BufferView, ReadBuffer, guards, sync, WAL, mmap, CRC32 &amp; KvEngine", "blue"),
+        box("10 storage modules (record · view · ... · engine)", "Complete durable, checksummed, self-recovering, compacting key-value engine", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Sans-I/O protocol tests", "1-byte trickled binary SET, pipelined commands &amp; 99 MiB length-bomb rejection", "acc"),
+        box("src/protocol.rs", "<b>Command</b>, <b>Response</b>, <b>try_decode_command</b> &amp; <b>execute_command</b> (<span class=\"mono\">#![forbid(unsafe_code)]</span>)", "acc"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Blocking &amp; mio TCP server tests", "Full CRUD+COMPACT via KvClient, interleaved trickled clients &amp; peer OOM isolation", "acc"),
+        box("src/server.rs · src/mio_server.rs", "<b>BlockingServer</b>, <b>KvClient</b> &amp; single-threaded nonblocking <b>MioServer</b> (<span class=\"mono\">mio</span> 1.2.6)", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs — Project B Milestone Complete!", "13 modules, 33 unit tests &amp; 6 doc tests — ready for Project D (Ch 24) &amp; Project F MCP (Ch 33)", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="s" style="margin-top:12px">Orange marks what Chapter 19 added. Blue is the Ch 12–18 storage engine core. Green marks Project B complete at the end of Part II!</div>'
+)
