@@ -541,6 +541,141 @@ D["10e9e841-3f52"] = """<h1>The module boundary is what keeps unsafe code sound<
 <div class="s" style="margin-top:10px">Making even one invariant field <span class="mono">pub</span> lets safe code break the invariant and turns the module unsound.</div>"""
 
 
+# Chapter 13: split_at_mut disjoint slice halves (13.1)
+D["8c6a0ba2-ffec"] = """<h1>Why safe Rust rejects split_halves — and why split_at_mut is sound</h1>
+<svg viewBox="0 0 628 268" width="628" height="268">""" + marker("sp13") + "".join([
+    line_of(2, 14, "One backing slice: values: &amp;mut [u32] of length 6, split at mid = 3", 12.5, "ink", 650),
+    grid(2, 28, [("0", 2, "blue"), ("1", 2, "blue"), ("2", 2, "blue"), ("3", 2, "green"), ("4", 2, "green"), ("5", 2, "green")], 52),
+    ticks(2, 78, [0, 1, 2, 3, 4, 5, 6], 104),
+    # Safe borrow checker view
+    line_of(2, 114, "Safe Rust (&amp;mut slice[..mid], &amp;mut slice[mid..]): borrow checker tracks whole slice → E0499", 12, "ink", 650),
+    '<rect x="2" y="124" width="624" height="22" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(314, 139, "1st &amp;mut borrow locks ALL of slice  ←  2nd &amp;mut borrow collides here!", 11.5, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+    # split_at_mut view
+    line_of(2, 174, "split_at_mut (after assert!(mid &lt;= len)): two disjoint raw-pointer halves", 12, "ink", 650),
+    '<rect x="2" y="184" width="310" height="36" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(157, 200, "from_raw_parts_mut(ptr, mid)", 11.5, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(157, 214, "indices [0, 3) · exclusive &amp;mut", 11).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="316" y="184" width="310" height="36" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(471, 200, "from_raw_parts_mut(ptr.add(mid), len - mid)", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(471, 214, "indices [3, 6) · exclusive &amp;mut", 11).replace("<text ", '<text text-anchor="middle" '),
+    line_of(2, 244, "Both returned halves inherit the input borrow's lifetime and never overlap in memory.", 11.5),
+    line_of(2, 260, "Bounds check runs in safe Rust first; unsafe covers only constructing the two disjoint slices.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: packed struct raw borrow vs misaligned reference (13.2)
+D["eacb2a57-3a02"] = """<h1>Packed struct fields: &amp;raw const skips the misaligned reference</h1>
+<svg viewBox="0 0 628 268" width="628" height="268">""" + marker("pk13") + "".join([
+    line_of(2, 14, "#[repr(C, packed)] PackedHeader (11 bytes, align 1): timestamp crosses 8-byte boundary", 12.5, "ink", 650),
+    grid(2, 28, [("del", 1, "blue"), ("timestamp (u64, bytes 1..9)", 8, "acc"), ("len", 2, "green")], 56),
+    boundaries(2, 28, 8, 2, 56),
+    ticks(2, 78, [0, 1, 8, 9, 11], 56),
+    # Bad path
+    '<rect x="2" y="108" width="302" height="114" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(12, 128, "Wrong: &amp;header.timestamp as *const u64", 11.5, "ink", 650, CODE),
+    line_of(12, 148, "1. Creates an intermediate &amp;u64 at offset 1.", 11.5),
+    line_of(12, 166, "2. Safe Rust rejects it with E0793; forcing it", 11.5),
+    line_of(12, 182, "   in unsafe is immediate UB (even unread!).", 11.5),
+    line_of(12, 204, "References MUST be 8-byte aligned for u64.", 11.5, "ink", 600),
+    # Good path
+    '<rect x="316" y="108" width="310" height="114" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(326, 128, "Right: &amp;raw const header.timestamp", 11.5, "ink", 650, CODE),
+    line_of(326, 148, "1. Forms *const u64 directly — no reference.", 11.5),
+    line_of(326, 166, "2. Unaligned raw pointers are completely valid.", 11.5),
+    line_of(326, 182, "3. ptr::read_unaligned(raw) copies 8 bytes.", 11.5),
+    line_of(326, 204, "Sound on every architecture and alignment.", 11.5, "ink", 600),
+    line_of(2, 250, "The red line marks byte offset 8: timestamp starts at offset 1, not a multiple of align_of::&lt;u64&gt;() = 8.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: aliasing optimizer diagram for compute(&u32, &mut u32) (13.4)
+D["f1da2399-f59d"] = """<h1>Why aliasing &amp;u32 and &amp;mut u32 breaks the optimizer</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("al13") + "".join([
+    line_of(2, 14, "compute(input: &amp;u32, output: &amp;mut u32) called with both pointing at x = 12 (UB!)", 12.5, "ink", 650),
+    # Left: unoptimized
+    '<rect x="2" y="30" width="302" height="214" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(12, 50, "Unoptimized (reloads memory each line)", 12, "ink", 650),
+    word(12, 62, 282, 34, "1. if *input (12) &gt; 10 → *output = 1", "", "blue"),
+    '<path d="M153 96 V112" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#al13)"/>',
+    word(12, 118, 282, 34, "2. x in RAM is now 1 (aliased!)", "", "warm"),
+    '<path d="M153 152 V168" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#al13)"/>',
+    word(12, 174, 282, 34, "3. if *input (1) &gt; 5 → false · leaves x = 1", "", "grey"),
+    line_of(12, 230, "Result in dev build: x = 1", 12, "ink", 650, CODE),
+
+    # Right: optimized under noalias
+    '<rect x="316" y="30" width="310" height="214" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(326, 50, "Optimized (compiler assumes noalias)", 12, "ink", 650),
+    word(326, 62, 290, 34, "1. Load *input (12) once into register r0", "", "blue"),
+    '<path d="M471 96 V112" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#al13)"/>',
+    word(326, 118, 290, 34, "2. Since r0 &gt; 10 implies r0 &gt; 5:", "", "acc"),
+    '<path d="M471 152 V168" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#al13)"/>',
+    word(326, 174, 290, 34, "3. Fold *output = 1; *output *= 2 → *output = 2", "", "warm"),
+    line_of(326, 230, "Result in release build: x = 2", 12, "ink", 650, CODE),
+
+    line_of(2, 268, "Same function, same input, different answer: LLVM emits noalias on &amp;mut T and assumes no aliasing.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: TaggedU32Ptr bit-level layout (13.5)
+D["cd082dd9-06fe"] = """<h1>TaggedU32Ptr&lt;'a&gt;: packing a 2-bit tag without losing provenance</h1>
+<svg viewBox="0 0 628 262" width="628" height="262">""" + marker("tg13") + "".join([
+    line_of(2, 14, "Any aligned &amp;u32 address is a multiple of 4, so bits 1..0 are always 00", 12.5, "ink", 650),
+    # 64-bit pointer strip
+    '<rect x="2" y="28" width="490" height="40" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(247, 46, "bits 63..2: aligned u32 address", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(247, 62, "62 upper bits (preserved unchanged)", 11).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="492" y="28" width="134" height="40" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(559, 46, "bits 1..0: tag", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(559, 62, "00, 01, 10, or 11", 11).replace("<text ", '<text text-anchor="middle" '),
+    line_of(2, 84, "bit 63", 10.5, "muted", 400, CODE),
+    line_of(474, 84, "bit 2", 10.5, "muted", 400, CODE),
+    line_of(596, 84, "bit 0", 10.5, "muted", 400, CODE),
+
+    # Three strict provenance steps
+    word(2, 106, 186, 52, "1. Store tag", "base.map_addr(|a| a | tag)", "blue"),
+    '<path d="M188 132 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#tg13)"/>',
+    word(222, 106, 182, 52, "2. Read tag (safe)", "(raw.addr() &amp; 0b11) as u8", "warm"),
+    '<path d="M404 132 H430" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#tg13)"/>',
+    word(438, 106, 188, 52, "3. Untag &amp; deref", "raw.map_addr(|a| a &amp; !0b11)", "green"),
+
+    '<rect x="2" y="176" width="624" height="72" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 196, "Why this stays sound under Strict Provenance", 12, "ink", 650),
+    line_of(12, 214, "• Zero as usize / as *const u32 casts — map_addr copies target's provenance onto the new pointer.", 11.5),
+    line_of(12, 232, "• PhantomData&lt;&amp;'a u32&gt; binds TaggedU32Ptr&lt;'a&gt; to target's lifetime so it can never dangle.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: ByteCursor stepping and PhantomData lifetime (13.6)
+D["2032d8ab-6b62"] = """<h1>ByteCursor&lt;'a&gt;: stepping ptr and len while PhantomData pins 'a</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + marker("bc13") + "".join([
+    line_of(2, 14, "Backing slice: 8 bytes [01, 02, 03, 04, 'a', 'b', 'c', 0xFF] borrowed for lifetime 'a", 12.5, "ink", 650),
+    grid(2, 28, [("01", 1, "blue"), ("02", 1, "blue"), ("03", 1, "blue"), ("04", 1, "blue"), ("'a'", 1, "green"), ("'b'", 1, "green"), ("'c'", 1, "green"), ("FF", 1, "grey")], 78),
+    # Step 1
+    '<path d="M2 88 V66" fill="none" stroke="var(--blue-border)" stroke-width="2" marker-end="url(#bc13)"/>',
+    line_of(10, 88, "Start: ptr = base + 0, len = 8", 11.5, "ink", 650, CODE),
+    # Step 2
+    '<path d="M314 114 V66" fill="none" stroke="var(--green-border)" stroke-width="2" marker-end="url(#bc13)"/>',
+    line_of(322, 114, "read_u32_le(): ptr + 4, len = 4", 11.5, "ink", 650, CODE),
+    # Step 3
+    '<path d="M548 140 V66" fill="none" stroke="var(--acc-border)" stroke-width="2" marker-end="url(#bc13)"/>',
+    line_of(268, 140, "read_bytes(3): ptr + 7, len = 1  →", 11.5, "ink", 650, CODE),
+
+    '<path d="M0 160 H628" stroke="var(--divider)" stroke-width="1"/>',
+    '<rect x="2" y="176" width="302" height="84" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 196, "Every step preserves the type invariant", 12, "ink", 650),
+    line_of(12, 214, "Checks len &gt;= n before calling ptr.byte_add(n)", 11.5),
+    line_of(12, 230, "and len -= n, so [ptr, ptr + len) never", 11.5),
+    line_of(12, 246, "leaves the original slice allocation.", 11.5),
+
+    '<rect x="316" y="176" width="310" height="84" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(326, 196, "Why PhantomData&lt;&amp;'a [u8]&gt; is mandatory", 12, "ink", 650),
+    line_of(326, 214, "Raw NonNull&lt;u8&gt; carries no lifetime. Without", 11.5),
+    line_of(326, 230, "PhantomData&lt;&amp;'a [u8]&gt;, callers could drop the", 11.5),
+    line_of(326, 246, "Vec&lt;u8&gt; while keeping the cursor (blocked: E0597).", 11.5),
+]) + "</svg>"
+
+
 # Chapter 13: kvstore BufferView architecture
 D["22120318-d4f9"] = """<h1>BufferView&lt;'a&gt;: safe raw-pointer reads over a slice or memory map</h1>
 <svg viewBox="0 0 628 286" width="628" height="286">""" + marker("kv13") + "".join([
@@ -612,22 +747,35 @@ D["70d94675-9e29"] = "<h1>Chapter 14 at a glance: uninitialized memory, MaybeUni
 ])
 
 
-# Chapter 14: uninitialized byte state + ZST properties
-D["c4797a00-4221"] = """<h1>Uninitialized bytes have no fixed value; zero-sized types touch no bytes</h1>
-<div class="row" style="align-items:stretch;margin-bottom:10px">
-  <div class="box acc" style="flex:1">
-    <div class="b" style="margin-bottom:4px">Uninitialized memory (even for u8)</div>
-    <div class="s">In Rust's abstract machine, an uninitialized byte is a special <span class="mono">uninit</span> state — not an arbitrary fixed bit pattern.<br><br>Reading it into <b>any</b> type (even <span class="mono">u8</span> or <span class="mono">i32</span>) is immediate UB. <span class="mono">mem::uninitialized()</span> is deprecated because it triggers UB before you can write.</div>
-  </div>
-  <div class="box blue" style="flex:1">
-    <div class="b" style="margin-bottom:4px">Zero-sized types (ZSTs)</div>
-    <div class="s">Size is <b>0 bytes</b>, though alignment can be &gt; 1:<br><span class="mono">()</span>, <span class="mono">struct Marker;</span> → size 0, align 1<br><span class="mono">[u64; 0]</span> → size 0, align 8<br><span class="mono">#[repr(align(64))] struct E;</span> → size 0, align 64<br><br>Zero-byte reads/writes never touch memory (still need non-null, aligned pointers).</div>
-  </div>
-</div>
-<div class="box green">
-  <div class="b">Vec&lt;Marker&gt;::with_capacity(1_000) makes zero heap allocations</div>
-  <div class="s" style="margin-top:4px"><span class="mono">as_ptr() == NonNull::dangling()</span> · <span class="mono">capacity() == usize::MAX</span> · <span class="mono">len()</span> counts items without storing bytes.</div>
-</div>"""
+# Chapter 14: uninitialized byte state + ZST stack/heap layout (upgraded to spatial SVG)
+D["c4797a00-4221"] = """<h1>Uninit is a 257th byte state; zero-sized types touch zero heap bytes</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + PAD + marker("uz14") + "".join([
+    line_of(2, 14, "Abstract machine bytes: an uninitialized byte is NOT an arbitrary fixed u8 value", 12.5, "ink", 650),
+    grid(2, 28, [("0x41", 2, "green"), ("0x00", 2, "green"), ("", 2, None), ("", 2, None)], 78),
+    line_of(392, 50, "uninit", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(548, 50, "uninit", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(2, 82, "Initialized: fixed 0x00..=0xFF", 11.5, "ink", 600),
+    line_of(316, 82, "Uninitialized: reading into ANY type (even u8) is UB", 11.5, "ink", 600),
+    '<path d="M0 100 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom: ZSTs and Vec<Marker>
+    line_of(2, 124, "Zero-sized types (ZSTs): 0 bytes of data, arbitrary alignment, zero heap allocation", 12.5, "ink", 650),
+    word(2, 138, 136, 44, "() / Marker", "size 0 · align 1", "blue"),
+    word(148, 138, 136, 44, "[u64; 0]", "size 0 · align 8", "blue"),
+    word(294, 138, 160, 44, "#[repr(align(64))]", "size 0 · align 64", "warm"),
+    word(464, 138, 162, 44, "PhantomData&lt;T&gt;", "size 0 · align 1", "grey"),
+
+    # Vec<Marker> stack header pointing to dangling
+    line_of(2, 206, "Vec&lt;Marker&gt;::with_capacity(1_000) after 10 pushes:", 12, "ink", 650),
+    word(2, 218, 160, 44, "ptr: NonNull::dangling()", "non-null, aligned", "acc"),
+    word(168, 218, 134, 44, "cap: usize::MAX", "infinite ZST room", "green"),
+    word(308, 218, 100, 44, "len: 10", "only counter", "blue"),
+    '<path d="M416 240 H456" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#uz14)"/>',
+    '<rect x="464" y="218" width="162" height="44" rx="4" fill="none" stroke="var(--svg-stroke)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    line_of(545, 238, "Heap: 0 bytes", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(545, 254, "no alloc call ever made", 11).replace("<text ", '<text text-anchor="middle" '),
+    line_of(2, 290, "HashSet&lt;T&gt; uses this same rule by wrapping HashMap&lt;T, ()&gt; — storing zero bytes per value.", 11.5),
+]) + "</svg>"
 
 
 # Chapter 14: MaybeUninit lifecycle and niche loss
@@ -692,49 +840,210 @@ D["5773692b-8454"] = """<h1>Partial initialization: InitGuard drops 0..i on erro
 ]) + "</svg>"
 
 
-# Chapter 14: normal vs volatile accesses
-D["01119c58-9a72"] = """<h1>Ordinary accesses can be cached or deleted; volatile accesses stay intact</h1>
-<div class="row" style="align-items:stretch;margin-bottom:10px">
-  <div class="box grey" style="flex:1">
-    <div class="b" style="margin-bottom:6px">Ordinary reads &amp; writes (*ptr)</div>
-    <div class="s">Optimizer assumes only this program touches the memory:<br><br>
-    • <b>Loop read</b> <span class="mono">while *status == 0 {}</span> → hoisted to a single read (infinite loop if hardware flips it)<br>
-    • <b>Two writes</b> <span class="mono">*tx = a; *tx = b;</span> → first write deleted (dead store)<br>
-    • <b>Final wipe</b> <span class="mono">secret.fill(0)</span> before drop → deleted if never read again</div>
-  </div>
-  <div class="box acc" style="flex:1">
-    <div class="b" style="margin-bottom:6px">Volatile reads &amp; writes (ptr::read/write_volatile)</div>
-    <div class="s">Treated as externally observable I/O events:<br><br>
-    • <b>Never elided:</b> every read/write emits a real memory access<br>
-    • <b>Never coalesced:</b> consecutive writes to a FIFO register all execute<br>
-    • <b>Preserved order:</b> compiler will not reorder across other volatile ops or syscalls<br>
-    • <b>MMIO addresses:</b> may target hardware addresses outside Rust allocations via <span class="mono">without_provenance_mut</span></div>
-  </div>
-</div>
-<div class="s">Note: volatile constrains the <b>compiler</b>, not CPU reordering of normal RAM — and volatile operations on ZSTs are no-ops.</div>"""
+# Chapter 14: Vec::spare_capacity_mut and Box::new_uninit_slice heap diagram (NEW 14.2)
+D["af88b390-f46e"] = """<h1>Writing straight into Vec::spare_capacity_mut() without pre-zeroing</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + PAD + marker("sp14") + "".join([
+    line_of(2, 14, "Before: dst = b\"hdr:\".to_vec(); dst.reserve(7) — len = 4, cap = 11", 12.5, "ink", 650),
+    grid(2, 28, [("h", 1, "green"), ("d", 1, "green"), ("r", 1, "green"), (":", 1, "green"), ("", 7, None)], 56),
+    line_of(422, 50, "spare_capacity_mut(): &amp;mut [MaybeUninit&lt;u8&gt;] (7 uninit)", 11.5, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+    ticks(2, 78, [0, 4, 11], 56),
+
+    '<path d="M112 96 V126" fill="none" stroke="var(--arrow)" stroke-width="1.8" marker-end="url(#sp14)"/>',
+    line_of(126, 116, "1. spare[..7].write_copy_of_slice(b\"payload\")  (safe, Rust 1.93)", 11.5, "ink", 650, CODE),
+
+    line_of(2, 148, "After write_copy_of_slice + unsafe { dst.set_len(11) }:", 12.5, "ink", 650),
+    grid(2, 162, [("h", 1, "green"), ("d", 1, "green"), ("r", 1, "green"), (":", 1, "green"), ("payload (7 bytes initialized)", 7, "blue")], 56),
+    ticks(2, 212, [0, 4, 11], 56),
+
+    line_of(2, 246, "Box::new_uninit_slice(n) works the same way for a fixed-size heap buffer: allocate uninit,", 11.5),
+    line_of(2, 264, "fill via write_copy_of_slice, then call Box::assume_init() in O(1) without moving bytes.", 11.5),
+]) + "</svg>"
 
 
-# Chapter 14: volatile vs atomic comparison
-D["df5a6999-0fb0"] = """<h1>Volatile talks to hardware; atomics talk to other threads</h1>
-<div class="row" style="align-items:stretch;margin-bottom:8px">
-  <div class="box warm" style="flex:1">
-    <div class="b" style="margin-bottom:6px">read_volatile / write_volatile</div>
-    <div class="s">✓ Stops compiler from eliding or merging I/O accesses<br>
-    ✓ Works on hardware MMIO registers outside Rust allocations<br>
-    ✗ <b>NOT</b> thread-safe — concurrent read+write is a <b>data race (UB)</b><br>
-    ✗ <b>NOT</b> indivisible — no atomic read-modify-write (<span class="mono">fetch_add</span>)<br>
-    ✗ <b>NOT</b> a synchronization barrier between threads</div>
-  </div>
-  <div class="box green" style="flex:1">
-    <div class="b" style="margin-bottom:6px">std::sync::atomic (Chapter 22)</div>
-    <div class="s">✓ Defined cross-thread behavior — <b>no data race</b><br>
-    ✓ Hardware-atomic loads, stores and RMW (<span class="mono">fetch_add</span>, <span class="mono">compare_exchange</span>)<br>
-    ✓ Explicit memory orderings (<span class="mono">Acquire</span>/<span class="mono">Release</span>/<span class="mono">SeqCst</span>) establish happens-before<br>
-    ✓ Safe API over <span class="mono">&amp;AtomicBool</span>, <span class="mono">&amp;AtomicUsize</span> (no <span class="mono">unsafe</span> needed)<br>
-    ✗ Not for MMIO registers with hardware side effects</div>
-  </div>
-</div>
-<div class="s">Never port C or Java's <span class="mono">volatile bool stop</span> pattern into Rust: use <span class="mono">AtomicBool</span> (Chapter 22) or a <span class="mono">Mutex</span> (Chapter 20).</div>"""
+# Chapter 14: Field-by-field struct init byte grid (NEW 14.3)
+D["25b7c0d0-796e"] = """<h1>Field-by-field initialization inside MaybeUninit&lt;RecordMeta&gt;</h1>
+<svg viewBox="0 0 628 270" width="628" height="270">""" + PAD + marker("fb14") + "".join([
+    line_of(2, 14, "slot: MaybeUninit&lt;RecordMeta&gt; (48 bytes on 64-bit: String 24 B + Vec&lt;u8&gt; 24 B)", 12.5, "ink", 650),
+    # Step 1: Prepare owned values in safe Rust
+    word(2, 28, 294, 42, "1. Prepare fallible values first (safe)", "name.to_owned() and tags.to_vec()", "blue"),
+    '<path d="M296 49 H326" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#fb14)"/>',
+    word(334, 28, 292, 42, "2. Commit via &amp;raw mut + .write()", "No panic possible between the two writes!", "green"),
+
+    # Memory strip
+    line_of(2, 96, "In-place writes through ptr = slot.as_mut_ptr():", 12, "ink", 650),
+    '<rect x="2" y="108" width="290" height="44" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(147, 127, "(&amp;raw mut (*ptr).name).write(owned_name)", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(147, 143, "bytes 0..24 (String: ptr, len, cap)", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    '<rect x="292" y="108" width="290" height="44" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(437, 127, "(&amp;raw mut (*ptr).tags).write(owned_tags)", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(437, 143, "bytes 24..48 (Vec&lt;u8&gt;: ptr, len, cap)", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    '<rect x="582" y="108" width="44" height="44" fill="url(#pad)" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(604, 134, "pad", 10.5, "muted", 600).replace("<text ", '<text text-anchor="middle" '),
+
+    line_of(2, 178, "Why &amp;raw mut instead of &amp;mut (*ptr).name:", 12, "ink", 650),
+    line_of(2, 196, "• Forming &amp;mut String to uninitialized bytes is immediate UB, and *field = val would drop garbage.", 11.5),
+    line_of(2, 214, "• &amp;raw mut creates a raw pointer with no validity check, and .write() overwrites without dropping.", 11.5),
+    line_of(2, 234, "• Any struct padding bytes may stay uninitialized before calling unsafe { slot.assume_init() }.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: normal vs volatile accesses (upgraded to before/after optimizer SVG)
+D["01119c58-9a72"] = """<h1>How the optimizer transforms ordinary accesses vs volatile accesses</h1>
+<svg viewBox="0 0 628 304" width="628" height="304">""" + marker("vo14") + "".join([
+    line_of(2, 14, "Case A: polling a hardware status register (while *status == 0 {})", 12.5, "ink", 650),
+    '<rect x="2" y="26" width="302" height="86" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(12, 46, "Ordinary read (*status)", 12, "ink", 650),
+    line_of(12, 66, "r0 = load [status]   // hoisted out!", 11.5, "ink", 400, CODE),
+    line_of(12, 82, "if r0 == 0 { loop {} }  // hangs forever", 11.5, "muted", 400, CODE),
+    line_of(12, 102, "Optimizer assumes RAM never changes externally.", 11),
+
+    '<rect x="316" y="26" width="310" height="86" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(326, 46, "ptr::read_volatile(status)", 12, "ink", 650, CODE),
+    line_of(326, 66, "loop: r0 = load_volatile [status]", 11.5, "ink", 400, CODE),
+    line_of(326, 82, "      if r0 == 0 { goto loop }", 11.5, "ink", 400, CODE),
+    line_of(326, 102, "Every iteration issues a real load from hardware.", 11),
+
+    '<path d="M0 128 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 152, "Case B: consecutive FIFO writes (*tx = a; *tx = b;) or final secret wipe", 12.5, "ink", 650),
+    '<rect x="2" y="164" width="302" height="92" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(12, 184, "Ordinary writes", 12, "ink", 650),
+    line_of(12, 204, "store [tx] = b  // write a DELETED!", 11.5, "ink", 400, CODE),
+    line_of(12, 222, "secret.fill(0)  // wipe DELETED on drop!", 11.5, "muted", 400, CODE),
+    line_of(12, 244, "Dead-store elimination drops unseen writes.", 11),
+
+    '<rect x="316" y="164" width="310" height="92" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(326, 184, "ptr::write_volatile(tx, ...)", 12, "ink", 650, CODE),
+    line_of(326, 204, "store_volatile [tx] = a", 11.5, "ink", 400, CODE),
+    line_of(326, 222, "store_volatile [tx] = b  // both emitted!", 11.5, "ink", 400, CODE),
+    line_of(326, 244, "Neither elided nor reordered across volatile ops.", 11),
+
+    line_of(2, 284, "Volatile constrains the compiler only — not CPU reordering of normal RAM. Volatile on ZSTs is a no-op.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: Two memory domains of volatile (NEW 14.4)
+D["a853c209-5428"] = """<h1>Two volatile domains in Rust 1.100: inside vs outside Rust allocations</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("vd14") + "".join([
+    '<rect x="2" y="14" width="302" height="184" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 36, "Domain 1: Inside a Rust allocation", 12.5, "ink", 650),
+    line_of(12, 54, "e.g., scrub_secret(&amp;mut [u8]) or DMA buffer", 11.5, "muted"),
+    word(12, 68, 282, 42, "ptr = &amp;mut secret[i]", "carries Rust allocation provenance", "green"),
+    '<path d="M153 110 V130" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#vd14)"/>',
+    word(12, 136, 282, 48, "write_volatile(ptr, 0)", "must obey all alignment, bounds &amp; provenance", "blue"),
+
+    '<rect x="316" y="14" width="310" height="184" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(326, 36, "Domain 2: Outside any Rust allocation", 12.5, "ink", 650),
+    line_of(326, 54, "e.g., hardware MMIO register (Chapter 27)", 11.5, "muted"),
+    word(326, 68, 290, 42, "ptr::without_provenance_mut(0x4000_0000)", "fixed hardware address · no Rust allocation", "warm"),
+    '<path d="M471 110 V130" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#vd14)"/>',
+    word(326, 136, 290, 48, "read_volatile / write_volatile", "provenance irrelevant; hardware defines semantics", "acc"),
+
+    line_of(2, 224, "Both domains are still non-atomic: neither provides thread synchronization or data-race freedom.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: volatile vs atomic two-thread timeline (upgraded to spatial SVG)
+D["df5a6999-0fb0"] = """<h1>Two threads: volatile is a data race (UB); atomics synchronize cleanly</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("va14") + "".join([
+    line_of(2, 14, "Wrong: sharing a flag with write_volatile / read_volatile across threads", 12.5, "ink", 650),
+    line_of(2, 48, "Thread 1", 11.5, "ink", 650),
+    '<path d="M68 44 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(76, 24, 144, 38, "data = 42;", "ordinary write", "grey"),
+    word(236, 24, 194, 38, "write_volatile(stop, true)", "no release fence!", "warm"),
+
+    line_of(2, 108, "Thread 2", 11.5, "ink", 650),
+    '<path d="M68 104 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(266, 84, 186, 38, "read_volatile(stop)", "concurrent access = DATA RACE", "acc"),
+    word(466, 84, 156, 38, "read(data) → 0 or UB!", "CPU may reorder RAM", "warm"),
+    '<path d="M350 62 V82" fill="none" stroke="var(--svg-red)" stroke-width="2" stroke-dasharray="3 2"/>',
+
+    '<path d="M0 144 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 168, "Right: std::sync::atomic::AtomicBool (zero unsafe; full treatment in Chapter 22)", 12.5, "ink", 650),
+    line_of(2, 206, "Thread 1", 11.5, "ink", 650),
+    '<path d="M68 202 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(76, 182, 144, 38, "prepare work", "ordinary writes", "blue"),
+    word(236, 182, 202, 38, "stop.store(true, Release)", "publishes prior writes", "green"),
+
+    line_of(2, 268, "Thread 2", 11.5, "ink", 650),
+    '<path d="M68 264 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(280, 244, 198, 38, "stop.load(Acquire) == true", "synchronizes-with store", "green"),
+    word(492, 244, 130, 38, "sees all writes!", "data-race free", "blue"),
+    '<path d="M350 220 L374 242" fill="none" stroke="var(--green-border)" stroke-width="2" marker-end="url(#va14)"/>',
+    line_of(390, 236, "happens-before", 11, "ink", 650),
+
+    line_of(2, 302, "Volatile talks to hardware outside Rust's memory model; atomics synchronize threads inside it.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: Safe std::io::Read vs raw C read buffer boundary (NEW 14.6)
+D["1e7ca06a-0961"] = """<h1>Why std::io::Read needs initialized bytes while raw C read() does not</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + PAD + marker("rd14") + "".join([
+    '<rect x="2" y="14" width="302" height="190" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(12, 36, "Safe trait: Read::read(&amp;mut self, buf: &amp;mut [u8])", 11.5, "ink", 650),
+    line_of(12, 56, "Any safe crate can implement Read and inspect buf:", 11),
+    '<rect x="12" y="68" width="282" height="34" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(22, 89, "let old = buf[0]; // legal in Read!", 11, "ink", 600, CODE),
+    line_of(12, 122, "Passing uninit memory as &amp;mut [u8] triggers UB", 11.5, "ink", 600),
+    line_of(12, 138, "even if std::fs::File itself wouldn't read it.", 11.5),
+    line_of(12, 166, "Fix on stable: zero once &amp; track initialized.", 11.5),
+    line_of(12, 184, "Nightly: std::io::BorrowedBuf (not stable in 1.100).", 11, "muted"),
+
+    '<rect x="316" y="14" width="310" height="190" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(326, 36, "Raw OS/C API: read(fd, dst: *mut u8, cap) -&gt; isize", 11.5, "ink", 650),
+    line_of(326, 56, "Kernel/C writes directly into Box&lt;[MaybeUninit&lt;u8&gt;]&gt;:", 11),
+    grid(326, 68, [("n bytes written", 4, "green"), ("", 4, None)], 36),
+    line_of(542, 89, "uninit", 11, "ink", 600, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(326, 122, "1. Check n &gt;= 0 and (n as usize) &lt;= cap.", 11.5),
+    line_of(326, 140, "2. Expose ONLY raw[..n].assume_init_ref().", 11.5),
+    line_of(326, 166, "Zero bytes pre-zeroed before the read!", 11.5, "ink", 650),
+    line_of(326, 184, "Tail raw[n..] remains untouched MaybeUninit.", 11, "muted"),
+
+    line_of(2, 228, "kvstore::ReadBuffer (14.7) supports BOTH paths cleanly behind one three-zone invariant.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 14: ReadBuffer watermark progression timeline (NEW 14.7)
+D["4804c212-567d"] = """<h1>kvstore::ReadBuffer in action: watermarks across four calls</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + PAD + "".join([
+    line_of(2, 14, "ReadBuffer::with_capacity(1024): how filled and initialized move (not to scale)", 12.5, "ink", 650),
+    # Row 1: fresh
+    line_of(2, 42, "1. with_capacity(1024)", 11.5, "ink", 650, CODE),
+    '<rect x="196" y="26" width="430" height="28" fill="url(#pad)" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(411, 44, "0..1024 uninit  (filled=0, init=0 · 0 B zeroed)", 11, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+
+    # Row 2: read_from 24
+    line_of(2, 92, "2. read_from(&amp;mut f, 24)", 11.5, "ink", 650, CODE),
+    '<rect x="196" y="76" width="84" height="28" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(238, 94, "0..24", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="280" y="76" width="346" height="28" fill="url(#pad)" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(453, 94, "24..1024 uninit  (filled=24, init=24)", 11, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+
+    # Row 3: read_from 64 (returns 12)
+    line_of(2, 142, "3. read_from(&amp;mut f, 64)", 11.5, "ink", 650, CODE),
+    '<rect x="196" y="126" width="128" height="28" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(260, 144, "0..36 filled", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="324" y="126" width="114" height="28" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(381, 144, "36..88 init", 11, "ink", 600, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="438" y="126" width="188" height="28" fill="url(#pad)" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(532, 144, "88..1024 uninit", 11, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+
+    # Row 4: clear() + read_from 16 (returns 5)
+    line_of(2, 192, "4. clear() + read(16)", 11.5, "ink", 650, CODE),
+    '<rect x="196" y="176" width="52" height="28" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(222, 194, "0..5", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="248" y="176" width="190" height="28" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(343, 194, "5..88 init spare (0 B zeroed!)", 11, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+    '<rect x="438" y="176" width="188" height="28" fill="url(#pad)" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 3"/>',
+    line_of(532, 194, "88..1024 uninit", 11, "ink", 600).replace("<text ", '<text text-anchor="middle" '),
+
+    '<rect x="2" y="224" width="624" height="56" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 244, "Verified by kvstore::buffer unit tests (read_from chunk reuse)", 11.5, "ink", 650, CODE),
+    line_of(12, 264, "Because initialized stays at 88 across clear(), step 4 reuses warmed memory with zero re-zeroing.", 11.5),
+]) + "</svg>"
 
 
 # Chapter 14: FFI-safe initialization sequence
@@ -834,6 +1143,412 @@ D["bb60f6f7-49e9"] = (
     + later("File guards", "Chapter 15") + later("Sync &amp; signals", "Chapter 16") + later("Log, WAL &amp; mmap", "Chapter 17")
     + '</div><div class="row">'
     + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
+)
+
+
+# Chapter 15: concept map
+D["e3fcd4f4-e405"] = "<h1>Chapter 15 at a glance: the Drop trait, RAII and safe resource teardown</h1>" + DOWN.join([
+    band("How destruction works (15.1 and 15.2)",
+         box("Drop &amp; drop order", "Locals LIFO, struct fields in declaration order, Rust 2024 temp scopes", "blue"),
+         box("The RAII pattern", "Tie OS handles and temp files to ownership so every exit cleans up", "blue")),
+    band("Controlling cleanup (15.3 and 15.4)",
+         box("Drop guards", "ScopeGuard with Option or ManuallyDrop — solving E0509 in into_inner", "acc"),
+         box("Move, drop flags &amp; Clone", "Conditional moves toggle stack drop flags; exclusive handles skip Clone", "acc")),
+    band("Limits &amp; API design (15.5 and 15.6)",
+         box("Leak &amp; forget semantics", "Drop is not guaranteed to run — unsafe code must never rely on it", "warm"),
+         box("Resource-safe APIs", "Two-phase teardown: explicit close() -> Result plus Drop fallback", "warm")),
+    band("Put it together (15.7)",
+         box("Project B grows", "LockFile and DataFileGuard add safe file-handle &amp; lock guards to kvstore", "green")),
+])
+
+
+# Chapter 15: destruction order (locals LIFO vs struct fields declaration order)
+D["39b5dce0-9004"] = """<h1>Destruction order: locals drop LIFO, struct fields drop in declaration order</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + marker("do15") + "".join([
+    line_of(2, 14, "Block declares _a, then _b, then _c = Container { first, second }", 12.5, "ink", 650),
+    # Left: declaration order
+    '<rect x="2" y="28" width="218" height="214" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 48, "1. Created in scope", 12, "ink", 650),
+    word(12, 58, 198, 34, "let _a = LogDrop(\"local:a\")", "", "grey"),
+    word(12, 100, 198, 34, "let _b = LogDrop(\"local:b\")", "", "grey"),
+    '<rect x="12" y="142" width="198" height="90" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(22, 160, "let _c = Container", 12, "ink", 650, CODE),
+    line_of(22, 182, "• first:  \"field:first\"", 11.5, "ink", 400, CODE),
+    line_of(22, 200, "• second: \"field:second\"", 11.5, "ink", 400, CODE),
+    line_of(22, 220, "impl Drop for Container", 11, "muted", 400, CODE),
+
+    '<path d="M222 135 H254" fill="none" stroke="var(--arrow)" stroke-width="1.8" marker-end="url(#do15)"/>',
+
+    # Right: drop sequence
+    '<rect x="262" y="28" width="364" height="214" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(272, 48, "2. Exact drop order at closing }", 12, "ink", 650),
+    word(272, 58, 344, 30, "1. Container::drop(&amp;mut _c)   (outer Drop first)", "", "acc"),
+    word(272, 94, 344, 30, "2. _c.first   (\"field:first\")  (field 1)", "", "warm"),
+    word(272, 130, 344, 30, "3. _c.second  (\"field:second\") (field 2)", "", "warm"),
+    word(272, 166, 344, 30, "4. _b         (\"local:b\")      (LIFO)", "", "blue"),
+    word(272, 202, 344, 30, "5. _a         (\"local:a\")      (LIFO)", "", "blue"),
+
+    line_of(2, 266, "Arrays and slices drop front-to-back (0, 1, 2). Call std::mem::drop(x) to drop a local earlier.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: RAII lifecycle of TempFile across 3 exits
+D["fdb906b9-d42d"] = """<h1>RAII ties resource cleanup to ownership across every exit path</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("ra15") + "".join([
+    '<rect x="2" y="80" width="174" height="68" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(89, 102, "TempFile::create()", 12.5, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(89, 120, "acquires file handle", 11.5).replace("<text ", '<text text-anchor="middle" '),
+    line_of(89, 136, "keep = false", 11.5, "muted", 400, CODE).replace("<text ", '<text text-anchor="middle" '),
+    # Three branches
+    '<path d="M176 98 L234 42" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ra15)"/>',
+    '<path d="M176 114 H234" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ra15)"/>',
+    '<path d="M176 130 L234 188" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ra15)"/>',
+
+    word(242, 14, 166, 52, "Normal scope exit", "leaves block cleanly", "grey"),
+    '<path d="M408 40 H440" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ra15)"/>',
+    word(448, 14, 178, 52, "Drop runs", "closes handle &amp; removes file", "green"),
+
+    word(242, 88, 166, 52, "Early ? or panic!", "stack unwinds automatically", "warm"),
+    '<path d="M408 114 H440" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ra15)"/>',
+    word(448, 88, 178, 52, "Drop still runs", "closes handle &amp; removes file", "green"),
+
+    word(242, 162, 166, 52, "tmp.persist()", "flushes, sets keep = true", "acc"),
+    '<path d="M408 188 H440" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ra15)"/>',
+    word(448, 162, 178, 52, "File kept on disk", "returns PathBuf to caller", "blue"),
+
+    line_of(2, 232, "Closing the File handle before fs::remove_file keeps the same RAII guard portable to Windows.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: Rust 2021 vs Rust 2024 temporary scope timeline (NEW 15.1)
+D["de52d8e0-d1d9"] = """<h1>Rust 2024 shortened temporary scopes prevent borrow panics in else</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + marker("ts15") + "".join([
+    line_of(2, 14, "if let Some(v) = *cell.borrow() { v } else { *cell.borrow_mut() = Some(42); 42 }", 11.5, "ink", 650, CODE),
+    # Rust 2021 lane
+    line_of(2, 46, "Rust 2021 (before):", 12, "ink", 650),
+    '<rect x="136" y="30" width="490" height="32" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(146, 50, "Ref guard from cell.borrow() stays ALIVE all the way past else!", 11.5, "ink", 600),
+    '<rect x="318" y="68" width="276" height="28" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(456, 86, "cell.borrow_mut() → PANIC / deadlock!", 11, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<path d="M456 62 V66" fill="none" stroke="var(--svg-red)" stroke-width="2"/>',
+
+    '<path d="M0 112 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Rust 2024 lane
+    line_of(2, 142, "Rust 2024 (now):", 12, "ink", 650),
+    '<rect x="136" y="126" width="184" height="32" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(228, 146, "Ref guard dropped here", 11.5, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    '<path d="M320 142 H346" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ts15)"/>',
+    '<rect x="354" y="126" width="272" height="32" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(490, 146, "else: cell.borrow_mut() succeeds cleanly!", 11.5, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+
+    # Tail expression note box
+    '<rect x="2" y="182" width="624" height="78" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 202, "Tail expression temporary scope (also fixed in Rust 2024)", 12, "ink", 650),
+    line_of(12, 222, "fn tail_expr_len() -&gt; usize { let c = RefCell::new(\"kvstore\"); c.borrow().len() }", 11, "ink", 600, CODE),
+    line_of(12, 244, "The temporary Ref drops BEFORE local c, so returning .len() compiles without an extra binding.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: Multi-resource unwind stack vs C goto cleanup (NEW 15.2)
+D["ec747a4f-6fe6"] = """<h1>Early ? return unwinds acquired RAII guards automatically in LIFO order</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + marker("un15") + "".join([
+    line_of(2, 14, "Acquiring three resources in sequence, then hitting an I/O error on step 3", 12.5, "ink", 650),
+    # Left column: acquisition stack
+    '<rect x="2" y="28" width="274" height="202" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 48, "1. Acquired on the stack", 12, "ink", 650),
+    word(12, 58, 254, 34, "let lock = LockFile::acquire(...)?;", "", "blue"),
+    word(12, 100, 254, 34, "let tmp = TempFile::create(...)?;", "", "blue"),
+    word(12, 142, 254, 34, "let data = DataFileGuard::open(...)?;", "", "blue"),
+    word(12, 184, 254, 34, "write_payload(&amp;mut data)?;  ← Err!", "", "warm"),
+
+    '<path d="M278 130 H314" fill="none" stroke="var(--arrow)" stroke-width="1.8" marker-end="url(#un15)"/>',
+
+    # Right column: automatic LIFO unwind
+    '<rect x="322" y="28" width="304" height="202" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(332, 48, "2. Automatic LIFO unwind on ? or panic!", 12, "ink", 650),
+    word(332, 58, 284, 34, "1. Drop data (flushes &amp; closes handle)", "", "acc"),
+    word(332, 100, 284, 34, "2. Drop tmp (closes &amp; removes temp file)", "", "acc"),
+    word(332, 142, 284, 34, "3. Drop lock (closes &amp; removes lock file)", "", "acc"),
+    word(332, 184, 284, 34, "4. Return Err(e) cleanly to caller", "", "green"),
+
+    line_of(2, 256, "No goto-cleanup labels to keep in sync: adding a 4th resource automatically joins the unwind chain.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: ScopeGuard solving E0509 (upgraded to memory-layout & state transition SVG)
+D["bd0ba365-e642"] = """<h1>Solving E0509: Option::take() vs ManuallyDrop + mem::forget(self)</h1>
+<svg viewBox="0 0 628 304" width="628" height="304">""" + marker("sg15") + "".join([
+    line_of(2, 14, "SafeScopeGuard&lt;T, F&gt; (0 unsafe): Option&lt;(T, F)&gt; transitions Some → None", 12.5, "ink", 650),
+    word(2, 28, 174, 48, "Active: Some((T, F))", "tag = Some · holds value + fn", "blue"),
+    '<path d="M176 52 H208" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sg15)"/>',
+    word(216, 28, 188, 48, "into_inner: inner.take()", "returns T · drops unused F", "green"),
+    '<path d="M404 52 H436" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sg15)"/>',
+    word(444, 28, 182, 48, "Drop sees None", "no-op · compiler happy!", "grey"),
+
+    '<path d="M0 94 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 118, "ScopeGuard&lt;T, F&gt; (0 tag overhead): ManuallyDrop&lt;T&gt; + ManuallyDrop&lt;F&gt;", 12.5, "ink", 650),
+    word(2, 132, 166, 52, "Active struct", "ManuallyDrop&lt;T&gt; + F", "acc"),
+    '<path d="M168 158 H196" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sg15)"/>',
+    '<rect x="204" y="132" width="218" height="52" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(313, 152, "into_inner (unsafe)", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(313, 170, "take(value) + drop(on_drop)", 11, "muted", 400, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<path d="M422 158 H450" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sg15)"/>',
+    word(458, 132, 168, 52, "mem::forget(self)", "Drop::drop never runs", "green"),
+
+    '<rect x="2" y="204" width="624" height="84" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(12, 224, "Why direct fn into_inner(self) -&gt; String { self.0 } fails with E0509", 12, "ink", 650),
+    line_of(12, 244, "Rust always runs Drop::drop(&amp;mut self) when into_inner returns, requiring every field to remain", 11.5),
+    line_of(12, 262, "valid. Option::take leaves None; ManuallyDrop + mem::forget(self) suppresses Drop altogether.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: runtime drop flags on conditional move
+D["982b3adb-62f8"] = """<h1>Drop flags let Rust drop conditionally moved locals exactly once</h1>
+<svg viewBox="0 0 628 258" width="628" height="258">""" + marker("df15") + "".join([
+    line_of(2, 14, "let item = LogDrop::new(...);  if move_early { drop(item); }", 12.5, "ink", 650, CODE),
+    word(2, 74, 168, 52, "let item = ...", "drop_flag = true", "blue"),
+    '<path d="M170 94 L218 62" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#df15)"/>',
+    '<path d="M170 106 L218 148" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#df15)"/>',
+
+    # True branch
+    '<rect x="226" y="30" width="176" height="64" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(314, 50, "move_early == true", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(314, 68, "drop(item) runs here", 11.5).replace("<text ", '<text text-anchor="middle" '),
+    line_of(314, 84, "drop_flag = false", 11, "muted", 400, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<path d="M402 62 H434" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#df15)"/>',
+    '<rect x="442" y="30" width="184" height="64" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(534, 50, "At end of function", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(534, 68, "drop_flag is false", 11.5).replace("<text ", '<text text-anchor="middle" '),
+    line_of(534, 84, "→ skip Drop (no double drop)", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    # False branch
+    '<rect x="226" y="114" width="176" height="64" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(314, 134, "move_early == false", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(314, 152, "if branch skipped", 11.5).replace("<text ", '<text text-anchor="middle" '),
+    line_of(314, 168, "drop_flag stays true", 11, "muted", 400, CODE).replace("<text ", '<text text-anchor="middle" '),
+    '<path d="M402 146 H434" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#df15)"/>',
+    '<rect x="442" y="114" width="184" height="64" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(534, 134, "At end of function", 12, "ink", 650).replace("<text ", '<text text-anchor="middle" '),
+    line_of(534, 152, "drop_flag is true", 11.5).replace("<text ", '<text text-anchor="middle" '),
+    line_of(534, 168, "→ run Drop once here", 11).replace("<text ", '<text text-anchor="middle" '),
+
+    line_of(2, 212, "Drop flags live on the stack (not inside the struct!), and are optimized away whenever initialization", 11.5),
+    line_of(2, 230, "state is known statically. Partial moves only work on structs without a custom Drop impl.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: Overwrite drop order & mem::take / mem::replace (NEW 15.4)
+D["8988cf4f-a62a"] = """<h1>Assignment drops the old value after evaluating the new one</h1>
+<svg viewBox="0 0 628 264" width="628" height="264">""" + marker("ow15") + "".join([
+    line_of(2, 14, "Overwriting a binding:  let mut slot = first;  slot = next;", 12.5, "ink", 650),
+    word(2, 28, 176, 48, "1. Evaluate next", "new value built first", "blue"),
+    '<path d="M178 52 H212" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ow15)"/>',
+    word(220, 28, 186, 48, "2. Move next into slot", "slot now owns second", "green"),
+    '<path d="M406 52 H440" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ow15)"/>',
+    word(448, 28, 178, 48, "3. Drop old first", "runs immediately here", "acc"),
+
+    '<path d="M0 96 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 120, "Moving a field out of a Drop struct safely with mem::take / mem::replace", 12.5, "ink", 650),
+    word(2, 134, 184, 52, "AuditBuffer (impl Drop)", "pending: \"entry-1\"", "blue"),
+    '<path d="M186 160 H218" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ow15)"/>',
+    word(226, 134, 198, 52, "mem::replace(&amp;mut pending)", "swaps in \"entry-2\" in place", "green"),
+    '<path d="M424 160 H456" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ow15)"/>',
+    word(464, 134, 162, 52, "Returns \"entry-1\"", "struct stays valid for Drop!", "acc"),
+
+    line_of(2, 214, "mem::take(&amp;mut field) is shorthand for mem::replace(&amp;mut field, Default::default()) — leaving an", 11.5),
+    line_of(2, 232, "empty String (0 heap allocs) inside the struct while handing ownership of the buffer to the caller.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: Naive Clone hazard on OS handle vs Exclusive / Arc (NEW 15.4)
+D["73a344b7-4e75"] = """<h1>Why exclusive OS resource guards must omit Clone</h1>
+<svg viewBox="0 0 628 268" width="628" height="268">""" + marker("cl15") + "".join([
+    line_of(2, 14, "Wrong: deriving Clone on a LockFile that unlinks its path in Drop", 12.5, "ink", 650),
+    word(2, 28, 146, 44, "lock_a: LockFile", "path = \"db.lock\"", "warm"),
+    '<path d="M148 50 H182" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#cl15)"/>',
+    word(190, 28, 152, 44, "lock_b = lock_a.clone()", "two owners of same file!", "warm"),
+    '<path d="M342 50 H376" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#cl15)"/>',
+    word(384, 28, 242, 44, "drop(lock_b) deletes db.lock!", "lock_a thinks it still holds the lock!", "acc"),
+
+    '<path d="M0 92 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 116, "Two sound ownership designs for OS resources", 12.5, "ink", 650),
+    '<rect x="2" y="130" width="302" height="122" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 150, "Option A: Exclusive ownership (no Clone)", 12, "ink", 650),
+    line_of(12, 170, "Used by kvstore::LockFile &amp; DataFileGuard.", 11.5),
+    line_of(12, 190, "Move-only: exactly one owner can write or", 11.5),
+    line_of(12, 206, "release; borrow via &amp;mut for temporary use.", 11.5),
+    line_of(12, 232, "Compile-time exclusion, zero refcount cost.", 11.5, "ink", 600),
+
+    '<rect x="316" y="130" width="310" height="122" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(326, 150, "Option B: Shared ownership via Arc&lt;Inner&gt;", 12, "ink", 650),
+    line_of(326, 170, "Clone increments Arc's strong count (11.2).", 11.5),
+    line_of(326, 190, "Inner's Drop runs ONCE — only when the", 11.5),
+    line_of(326, 206, "very last Arc handle is dropped.", 11.5),
+    line_of(326, 232, "Pair with Mutex for shared mutable handles.", 11.5, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 15: Leak and forget semantics — why JoinGuard was unsound vs thread::scope (upgraded to spatial SVG)
+D["d524e290-9f3e"] = """<h1>Why unsafe code must never rely on Drop: JoinGuard vs thread::scope</h1>
+<svg viewBox="0 0 628 314" width="628" height="314">""" + marker("lk15") + "".join([
+    line_of(2, 14, "Unsound design: a droppable JoinGuard borrowing a local stack array", 12.5, "ink", 650),
+    line_of(2, 48, "Caller", 11.5, "ink", 650),
+    '<path d="M62 44 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(70, 24, 134, 38, "let nums = [1,2,3];", "on caller stack", "blue"),
+    word(214, 24, 156, 38, "mem::forget(guard);", "skips Drop (safe!)", "warm"),
+    word(380, 24, 130, 38, "function returns", "stack frame popped!", "acc"),
+
+    line_of(2, 108, "Worker", 11.5, "ink", 650),
+    '<path d="M62 104 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(224, 84, 166, 38, "reading &amp;nums...", "still running", "grey"),
+    word(406, 84, 218, 38, "reads freed stack → UAF (UB!)", "Drop never ran to join!", "acc"),
+    '<path d="M445 62 V82" fill="none" stroke="var(--svg-red)" stroke-width="2" stroke-dasharray="3 2"/>',
+
+    '<path d="M0 144 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 168, "Sound design: std::thread::scope(|s| ...) enforces a join barrier before return", 12.5, "ink", 650),
+    line_of(2, 206, "Caller", 11.5, "ink", 650),
+    '<path d="M62 202 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(70, 182, 128, 38, "let nums = [..];", "stays alive", "blue"),
+    word(208, 182, 174, 38, "thread::scope(|s| ...)", "blocks until all join", "green"),
+    word(472, 182, 152, 38, "scope() returns", "safe to pop nums", "blue"),
+
+    line_of(2, 266, "Worker", 11.5, "ink", 650),
+    '<path d="M62 262 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(236, 242, 168, 38, "s.spawn(|| sum(&amp;nums))", "finishes before barrier", "green"),
+    '<path d="M404 260 L468 214" fill="none" stroke="var(--green-border)" stroke-width="2" marker-end="url(#lk15)"/>',
+    line_of(446, 254, "joined!", 11, "ink", 650),
+
+    line_of(2, 304, "mem::forget, Box::leak, Rc/Arc cycles and process::exit can all skip Drop safely in Rust.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: BufWriter silent error loss vs DataFileGuard::close() (NEW 15.6)
+D["7ccc6f64-2760"] = """<h1>Why DataFileGuard needs close(): BufWriter::drop swallows I/O errors</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("er15") + "".join([
+    line_of(2, 14, "Scenario: disk fills up (ENOSPC) while flushing buffered records", 12.5, "ink", 650),
+    # Top path: relying on Drop
+    line_of(2, 52, "Rely on Drop:", 11.5, "ink", 650),
+    word(112, 30, 154, 44, "BufWriter::drop()", "attempts flush()", "warm"),
+    '<path d="M266 52 H298" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#er15)"/>',
+    word(306, 30, 134, 44, "OS returns ENOSPC", "write failed!", "acc"),
+    '<path d="M440 52 H472" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#er15)"/>',
+    word(480, 30, 146, 44, "Error SILENTLY LOST", "Drop returns () — lost!", "warm"),
+
+    '<path d="M0 94 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom path: explicit close()
+    line_of(2, 136, "Call close():", 11.5, "ink", 650),
+    word(112, 114, 154, 44, "guard.close()", "into_inner() + sync_all()", "blue"),
+    '<path d="M266 136 H298" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#er15)"/>',
+    word(306, 114, 134, 44, "OS returns ENOSPC", "flush/sync failed", "acc"),
+    '<path d="M440 136 H472" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#er15)"/>',
+    word(480, 114, 146, 44, "Returns Err(ENOSPC)", "caller alerts or retries!", "green"),
+
+    '<rect x="2" y="178" width="624" height="52" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 198, "std::fs::File and std::io::BufWriter both document that errors during Drop are ignored.", 11.5, "ink", 650),
+    line_of(12, 216, "Explicit close(mut self) -&gt; io::Result&lt;()&gt; surfaces flush and fsync errors; Drop is only the fallback.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: Two-phase teardown & let _ vs let _guard
+D["ebf02f94-c567"] = """<h1>Two-phase teardown and the let _ = guard timing trap</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("tp15") + "".join([
+    line_of(2, 14, "Two-phase teardown: report errors via explicit close(self), clean up best-effort in Drop", 12.5, "ink", 650),
+    '<rect x="2" y="28" width="302" height="68" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 48, "Happy path: close(self) -&gt; io::Result&lt;()&gt;", 11.5, "ink", 650, CODE),
+    line_of(12, 66, "Consumes self, flushes &amp; syncs, returns errors.", 11.5),
+    line_of(12, 82, "Marks closed so Drop becomes a no-op.", 11.5),
+
+    '<rect x="316" y="28" width="310" height="68" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(326, 48, "Fallback path: Drop::drop(&amp;mut self)", 11.5, "ink", 650, CODE),
+    line_of(326, 66, "Runs on early ?, panic, or forgotten close().", 11.5),
+    line_of(326, 82, "Best-effort flush/unlink; ignores errors, no panic.", 11.5),
+    '<path d="M0 112 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 136, "Watch out: let _ = ... drops immediately; let _guard = ... holds until }", 12.5, "ink", 650),
+    # let _ = timeline
+    word(2, 150, 174, 42, "let _ = acquire();", "drops RIGHT HERE!", "warm"),
+    '<path d="M176 171 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#tp15)"/>',
+    word(222, 150, 404, 42, "critical section runs UNLOCKED!", "guard was already dropped at the semicolon", "grey"),
+
+    # let _guard = timeline
+    word(2, 208, 174, 42, "let _guard = acquire();", "bound to local _guard", "blue"),
+    '<path d="M176 229 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#tp15)"/>',
+    word(222, 208, 240, 42, "critical section runs LOCKED", "_guard stays live", "green"),
+    '<path d="M462 229 H494" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#tp15)"/>',
+    word(502, 208, 124, 42, "closing }", "_guard drops here", "blue"),
+
+    line_of(2, 276, "Mark guard structs #[must_use] so bare acquire(); warns at compile time — and bind guards to a name.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 15: kvstore LockFile & DataFileGuard (upgraded to layered persistence-path SVG)
+D["4cfb0420-f825"] = """<h1>kvstore::guard: layered write path from append_bytes to durable disk</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("kv15") + "".join([
+    line_of(2, 14, "DataFileGuard (#[must_use], no Clone): explicit close() flushes every layer to disk", 12.5, "ink", 650),
+    word(2, 28, 128, 52, "append_bytes()", "encode_record (Ch 12)", "blue"),
+    '<path d="M130 54 H152" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#kv15)"/>',
+    word(160, 28, 134, 52, "BufWriter&lt;File&gt;", "userspace buffer", "warm"),
+    '<path d="M294 54 H316" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#kv15)"/>',
+    word(324, 28, 144, 52, "Kernel page cache", "into_inner() flushes", "acc"),
+    '<path d="M468 54 H490" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#kv15)"/>',
+    word(498, 28, 128, 52, "Durable disk", "file.sync_all()", "green"),
+
+    line_of(2, 98, "close(self) returns io::Result&lt;()&gt; and consumes self (preventing use-after-close: E0382).", 11.5),
+    '<path d="M0 116 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 140, "LockFile (#[must_use], no Clone): Windows-portable close-before-unlink order", 12.5, "ink", 650),
+    word(2, 154, 186, 48, "1. LockFile::acquire(path)", "create_new(true) + write PID", "acc"),
+    '<path d="M188 178 H216" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#kv15)"/>',
+    word(224, 154, 182, 48, "2. drop(self.file.take())", "closes OS handle FIRST", "blue"),
+    '<path d="M406 178 H434" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#kv15)"/>',
+    word(442, 154, 184, 48, "3. fs::remove_file(path)", "succeeds on macOS/Linux/Win", "green"),
+
+    '<rect x="2" y="222" width="624" height="72" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 242, "End-to-end persistence pipeline verified across Chapters 12–15 (#![forbid(unsafe_code)] in guard.rs)", 11.5, "ink", 650),
+    line_of(12, 264, "encode_record (Ch 12) → DataFileGuard::append_bytes &amp; close() (Ch 15)", 11.5, "ink", 400, CODE),
+    line_of(12, 282, "→ ReadBuffer::read_from (Ch 14) → BufferView::scan (Ch 13)", 11.5, "ink", 400, CODE),
+]) + "</svg>"
+
+
+# Chapter 15: Project B after Chapter 15
+D["2e5e2605-53d5"] = (
+    "<h1>Project B after Chapter 15: kvstore adds RAII file and lock guards</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Record tests", "Byte offsets, round-trips and malformed records", "blue"),
+        box("src/record.rs", "<b>Header</b>, <b>RecordKind</b>, <b>Record</b>, <b>LayoutError</b>, <b>encode_record</b> and <b>decode_record</b>", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("View tests &amp; doctest", "Aligned &amp; unaligned offsets, scan(), null/overflow checks and lifetime safety", "blue"),
+        box("src/view.rs", "<b>BufferView&lt;'a&gt;</b> and <b>RecordIter&lt;'a&gt;</b>: documented raw-pointer header &amp; record reader", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Buffer tests &amp; doctest", "Three-zone watermarks, spare capacity + advance, chunk reuse and E0133 safety gate", "blue"),
+        box("src/buffer.rs", "<b>ReadBuffer</b>: reusable <span class=\"mono\">Box&lt;[MaybeUninit&lt;u8&gt;]&gt;</span> feeding <b>BufferView</b>", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Guard tests &amp; compile-fail doctests", "Lock exclusion, panic cleanup, close() flush+sync, E0382 and unused_must_use", "acc"),
+        box("src/guard.rs", "<b>LockFile</b> and <b>DataFileGuard</b>: safe RAII guards with explicit <b>close()</b> / <b>release()</b>", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> (re-exports <b>record</b>, <b>view</b>, <b>buffer</b> and <b>guard</b>; zero dependencies)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div>'
+    + '<div class="row">'
+    + later("Sync &amp; signals", "Chapter 16") + later("Log, WAL &amp; mmap", "Chapter 17") + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
 )
 
