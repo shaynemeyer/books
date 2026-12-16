@@ -1,4 +1,7 @@
 """Part II diagrams (Chapters 12 to 19), keyed by figure id."""
+import csv
+from pathlib import Path
+
 from part1_defs import CODE, DOWN, NO, band, box, layer, line_of, marker, question
 
 D = {}
@@ -294,3 +297,53 @@ D["00927ab7-a796"] = """<h1>Fixed-length heap values drop spare capacity or an e
     # Footer
     line_of(2, 352, "String (24 B) and Box&lt;str&gt; (16 B) follow the same split as Vec&lt;u8&gt; and Box&lt;[u8]&gt;.", 11.5),
 ]) + "</svg>"
+
+
+# Chapter 12: before and after shrinking an index entry
+D["ed28f52f-aa02"] = """<h1>Shrinking an index entry from 64 bytes to 32</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + PAD + "".join([
+    line_of(2, 14, "EntryBefore: 64 bytes (alignment 8), 7 bytes of padding", 12.5, "ink", 650),
+    grid(2, 26, [("file_id", 16, "warm"), ("key (String)", 24, "blue"), ("offset", 8, "acc"), ("length", 8, "green"), ("", 1, "acc"), ("", 7, None)], 9),
+    ticks(2, 76, [0, 16, 40, 48, 56, 64], 9),
+    line_of(2, 118, "EntryAfter: 32 bytes (alignment 8), 1 byte of padding — half the size", 12.5, "ink", 650),
+    grid(2, 130, [("key (Box&lt;str&gt;)", 16, "blue"), ("offset", 8, "acc"), ("len", 4, "green"), ("", 2, "warm"), ("", 1, "acc"), ("", 1, None)], 9),
+    ticks(2, 180, [0, 16, 24, 28, 32], 9),
+    line_of(2, 212, "Three changes: String to Box&lt;str&gt; (-8 B), usize to u32 (-4 B), Option&lt;u64&gt; to Option&lt;NonZero&lt;u16&gt;&gt; (-14 B),", 11.5),
+    line_of(2, 230, "plus 6 fewer bytes of padding. Narrow 1- and 2-byte cells at the right are file_id (gold) and deleted (rust).", 11.5),
+]) + "</svg>"
+
+
+# Chapter 12: scan timings from layout_scan.csv
+def scan_rows():
+    path = Path(__file__).resolve().parent / "layout_scan.csv"
+    with path.open() as f:
+        return [(int(r["entries"]), float(r["before_us"]), float(r["after_us"])) for r in csv.DictReader(f)]
+
+
+def scan_bars():
+    rows = scan_rows()
+    max_us = max(b for _, b, _ in rows)
+    parts = [
+        line_of(2, 14, "Median of 21 release runs summing live byte lengths (microseconds; shorter is faster)", 12),
+        f'<rect x="2" y="28" width="12" height="12" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+        line_of(20, 38, "EntryBefore (64 bytes)", 11.5, "ink", 650),
+        f'<rect x="180" y="28" width="12" height="12" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+        line_of(198, 38, "EntryAfter (32 bytes)", 11.5, "ink", 650),
+    ]
+    for i, (entries, before, after) in enumerate(rows):
+        y = 62 + i * 62
+        bw = before / max_us * 370
+        aw = after / max_us * 370
+        ratio = before / after
+        parts.append(line_of(2, y + 15, f"{entries:,}", 12, "ink", 650, CODE))
+        parts.append(line_of(2, y + 31, f"{ratio:.2f}x faster", 11, "muted", 400))
+        parts.append(f'<rect x="108" y="{y}" width="{bw:.1f}" height="18" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>')
+        parts.append(line_of(116 + bw, y + 13, f"{before:,.1f} us", 11.5))
+        parts.append(f'<rect x="108" y="{y + 22}" width="{aw:.1f}" height="18" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>')
+        parts.append(line_of(116 + aw, y + 35, f"{after:,.1f} us", 11.5))
+    parts.append(line_of(2, 326, "Apple M4 Pro, macOS 27.2, Rust 1.100.0 (cargo run --release --example layout_scan). Bars are to scale.", 11.5))
+    return "".join(parts)
+
+
+D["a4caf215-19ce"] = """<h1>Halving entry size cuts scan time nearly in half</h1>
+<svg viewBox="0 0 628 338" width="628" height="338">""" + scan_bars() + "</svg>"

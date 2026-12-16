@@ -3,5 +3,6 @@
 pub mod frames;
 pub mod heap;
 pub mod layout;
+pub mod optimizing;
 pub mod reprs;
 pub mod sized;
