@@ -127,6 +127,15 @@ impl DataFileGuard {
             .write_all(bytes)
     }
 
+    /// Flushes buffered bytes from userspace into the OS page cache without
+    /// issuing an `fsync`.
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.writer
+            .as_mut()
+            .expect("DataFileGuard is open until close()")
+            .flush()
+    }
+
     /// Flushes buffered bytes and syncs the underlying file using
     /// [`SyncMode::Full`] without closing the guard.
     pub fn flush_and_sync(&mut self) -> io::Result<()> {

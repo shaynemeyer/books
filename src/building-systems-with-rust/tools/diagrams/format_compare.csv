@@ -1,0 +1,4 @@
+format,total_bytes,bytes_per_record,encode_us,decode_us
+json,949674,95.0,954.4,1179.8
+postcard,200000,20.0,618.6,197.6
+manual,330000,33.0,122.3,152.7

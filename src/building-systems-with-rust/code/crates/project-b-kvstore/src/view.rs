@@ -22,7 +22,10 @@ use std::marker::PhantomData;
 use std::ptr::{self, NonNull};
 use std::slice;
 
-use crate::record::{HEADER_SIZE, Header, LayoutError, Record, RecordKind};
+use crate::crc::crc32;
+use crate::record::{
+    HEADER_SIZE, Header, LayoutError, MAX_KEY_LEN, MAX_VALUE_LEN, Record, RecordKind,
+};
 
 /// A safe, read-only view over a contiguous byte region containing encoded
 /// `kvstore` records.
@@ -126,6 +129,20 @@ impl<'a> BufferView<'a> {
         if kind == RecordKind::Delete && value_len != 0 {
             return Err(LayoutError::DeleteWithValue { value_len });
         }
+        let key_len_usize = usize::try_from(key_len).map_err(|_| LayoutError::FieldTooLarge)?;
+        if key_len_usize > MAX_KEY_LEN {
+            return Err(LayoutError::KeyTooLarge {
+                len: key_len_usize,
+                max: MAX_KEY_LEN,
+            });
+        }
+        let value_len_usize = usize::try_from(value_len).map_err(|_| LayoutError::FieldTooLarge)?;
+        if value_len_usize > MAX_VALUE_LEN {
+            return Err(LayoutError::ValueTooLarge {
+                len: value_len_usize,
+                max: MAX_VALUE_LEN,
+            });
+        }
 
         Ok(Header {
             checksum,
@@ -156,16 +173,26 @@ impl<'a> BufferView<'a> {
         let next_offset = offset + total;
 
         // SAFETY: `offset + total <= self.len <= isize::MAX`, and
-        // `key_offset <= value_offset <= next_offset <= self.len`. By type
-        // invariant, `self.base` is non-null (and `u8` has alignment 1), so
-        // both `key` and `value` stay within the live, initialized, immutable
-        // allocation for `'a` — even when either length is 0.
-        let (key, value) = unsafe {
+        // `offset + 4 <= key_offset <= value_offset <= next_offset <= self.len`.
+        // By type invariant, `self.base` is non-null (and `u8` has alignment 1),
+        // so `checked_region`, `key`, and `value` stay within the live,
+        // initialized, immutable allocation for `'a` — even when key or value
+        // length is 0.
+        let (checked_region, key, value) = unsafe {
             let base = self.base.as_ptr().cast_const();
+            let checked_region = slice::from_raw_parts(base.byte_add(offset + 4), total - 4);
             let key = slice::from_raw_parts(base.byte_add(key_offset), key_len);
             let value = slice::from_raw_parts(base.byte_add(value_offset), value_len);
-            (key, value)
+            (checked_region, key, value)
         };
+
+        let actual = crc32(checked_region);
+        if actual != header.checksum {
+            return Err(LayoutError::ChecksumMismatch {
+                expected: header.checksum,
+                actual,
+            });
+        }
 
         Ok((Record { header, key, value }, next_offset))
     }
@@ -314,5 +341,16 @@ mod tests {
         assert_eq!(decoded.key, b"key");
         assert_eq!(decoded.value, b"value");
         assert_eq!(next, rec.len());
+    }
+
+    #[test]
+    fn buffer_view_rejects_corrupted_record_checksum() {
+        let mut rec = encode_record(RecordKind::Put, 55, b"node", b"healthy").unwrap();
+        rec[25] ^= 0x80;
+        let view = BufferView::from_slice(&rec);
+        assert!(matches!(
+            view.read_record_at(0),
+            Err(LayoutError::ChecksumMismatch { .. })
+        ));
     }
 }

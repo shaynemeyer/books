@@ -10,10 +10,16 @@
 //! signal-safe cooperative shutdown (`ShutdownSignal`,
 //! `install_signal_handlers`). Chapter 17 adds the append-only data log and
 //! write-ahead log (`AppendLog`, `WriteAheadLog`) plus the zero-copy
-//! memory-mapped reader (`MappedLog`) applying `BufferView`. Later chapters
-//! in Part II add checksums, compaction and a TCP server.
+//! memory-mapped reader (`MappedLog`) applying `BufferView`. Chapter 18
+//! completes the storage engine core milestone with pure-Rust IEEE CRC32
+//! checksums (`crc32`, `Crc32`), untrusted-input field bounds, crash recovery
+//! over torn/corrupted tails and WAL replay, and atomic log compaction
+//! (`KvEngine`, `RecoveryReport`, `CompactionReport`). Chapter 19 adds a TCP
+//! server in front of `KvEngine`.
 
 pub mod buffer;
+pub mod crc;
+pub mod engine;
 pub mod guard;
 pub mod mmap;
 pub mod record;
@@ -23,10 +29,13 @@ pub mod view;
 pub mod wal;
 
 pub use buffer::ReadBuffer;
+pub use crc::{Crc32, crc32};
+pub use engine::{CompactionReport, KvEngine, RecoveryReport};
 pub use guard::{DataFileGuard, LockFile};
 pub use mmap::MappedLog;
 pub use record::{
-    HEADER_SIZE, Header, LayoutError, Record, RecordKind, decode_record, encode_record,
+    HEADER_SIZE, Header, LayoutError, MAX_KEY_LEN, MAX_VALUE_LEN, Record, RecordKind,
+    decode_record, encode_record,
 };
 pub use shutdown::{ShutdownSignal, install_signal_handlers};
 pub use sync::{SyncMode, sync_file, sync_parent_dir};

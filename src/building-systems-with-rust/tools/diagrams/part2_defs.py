@@ -2564,3 +2564,605 @@ D["8a9f5c3e-40d1"] = """<h1>Project C (diskmap): why logical, apparent physical,
 
 
 
+
+
+def cline(x, y, text, size=12, color="muted", weight=400, font="inherit"):
+    f = font or "inherit"
+    return f'<text x="{x}" y="{y}" text-anchor="middle" font-size="{size}" font-weight="{weight}" style="font-family:{f}" fill="var(--svg-{color})">{text}</text>'
+
+
+# =============================================================================
+# Chapter 18: Binary Formats and Serialization
+# =============================================================================
+
+# Chapter 18: concept map (18.0)
+D["1c7a4e92-b038"] = "<h1>Chapter 18 at a glance: byte order, manual framing, Serde, compact encodings, and safety</h1>" + DOWN.join([
+    band("Bytes on the wire and on disk (18.1 and 18.2)",
+         box("Endianness &amp; byte order", "Explicit big- vs little-endian integers and IEEE 754 float bits", "blue"),
+         box("Manual binary parsing", "Zero-copy ByteReader cursor with checked splits and explicit framing", "blue")),
+    band("Frameworks and compact encodings (18.3 and 18.4)",
+         box("Serde data model", "Decouples Rust types from JSON, postcard, CBOR, and MessagePack", "acc"),
+         box("Compact binary formats", "LEB128 varints, ZigZag signed ints, and measured size/speed trade-offs", "acc")),
+    band("Hostile input and zero-copy speed (18.5 and 18.6)",
+         box("Untrusted binary input", "Hard caps, checked bounds, depth budgets, and CRC32 integrity checks", "warm"),
+         box("Memory-efficient decoding", "Borrowed slices (#[serde(borrow)], Cow) and direct wire views", "warm")),
+    band("Part II engine-core milestone (18.7)",
+         box("Project B: kvstore core complete", "IEEE CRC32 records, torn-tail &amp; WAL crash recovery, and atomic compaction", "green")),
+])
+
+
+# Chapter 18: Big-endian vs little-endian byte order for 0x1234_5678 (18.1)
+D["2d8b5f03-c149"] = """<h1>Big-endian vs little-endian: same u32 value (0x1234_5678), reversed byte order</h1>
+<svg viewBox="0 0 628 302" width="628" height="302">""" + marker("be18") + "".join([
+    line_of(2, 14, "Value in a CPU register:  0x1234_5678   (MSB = 0x12,  LSB = 0x78)", 12.2, "ink", 650, CODE),
+
+    # Big-endian row
+    line_of(2, 46, "Big-endian (network byte order: to_be_bytes) — MSB at lowest offset", 11.8, "ink", 650),
+    '<rect x="2" y="56" width="96" height="44" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(50, 76, "0x12", 13, "ink", 700, CODE),
+    cline(50, 93, "offset +0 (MSB)", 9.8, "muted", 400, None),
+    '<rect x="102" y="56" width="96" height="44" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(150, 76, "0x34", 13, "ink", 650, CODE),
+    cline(150, 93, "offset +1", 9.8, "muted", 400, None),
+    '<rect x="202" y="56" width="96" height="44" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(250, 76, "0x56", 13, "ink", 650, CODE),
+    cline(250, 93, "offset +2", 9.8, "muted", 400, None),
+    '<rect x="302" y="56" width="96" height="44" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(350, 76, "0x78", 13, "ink", 700, CODE),
+    cline(350, 93, "offset +3 (LSB)", 9.8, "muted", 400, None),
+    word(414, 56, 212, 44, "TCP/IP, DNS, PNG, TLS", "standard network wire order", "blue"),
+
+    # Little-endian row
+    line_of(2, 132, "Little-endian (x86-64, AArch64, kvstore: to_le_bytes) — LSB at lowest offset", 11.8, "ink", 650),
+    '<rect x="2" y="142" width="96" height="44" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(50, 162, "0x78", 13, "ink", 700, CODE),
+    cline(50, 179, "offset +0 (LSB)", 9.8, "muted", 400, None),
+    '<rect x="102" y="142" width="96" height="44" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(150, 162, "0x56", 13, "ink", 650, CODE),
+    cline(150, 179, "offset +1", 9.8, "muted", 400, None),
+    '<rect x="202" y="142" width="96" height="44" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(250, 162, "0x34", 13, "ink", 650, CODE),
+    cline(250, 179, "offset +2", 9.8, "muted", 400, None),
+    '<rect x="302" y="142" width="96" height="44" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(350, 162, "0x12", 13, "ink", 700, CODE),
+    cline(350, 179, "offset +3 (MSB)", 9.8, "muted", 400, None),
+    word(414, 142, 212, 44, "x86-64, AArch64, kvstore", "zero-cost on modern CPUs", "green"),
+
+    # Warning box
+    '<rect x="2" y="206" width="624" height="86" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    line_of(14, 227, "Never persist to_ne_bytes() (native endianness) into a file or network protocol!", 11.8, "ink", 650),
+    line_of(14, 246, "Pick ONE order in your spec (little-endian for kvstore, big-endian for TCP/IP) and call", 11.2),
+    line_of(14, 264, "to_le_bytes()/from_le_bytes() or to_be_bytes()/from_be_bytes() explicitly. On matching CPUs", 11.2),
+    line_of(14, 281, "the compiler emits zero byte-swap instructions; on opposite CPUs it emits a single bswap/rev.", 10.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: ByteReader zero-copy cursor advancing with checked splits (18.2)
+D["3e9c6014-d25a"] = """<h1>Zero-copy ByteReader cursor: advancing safely with split_first_chunk and split_at_checked</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("br18") + "".join([
+    line_of(2, 14, "Input packet buffer (&amp;[u8], 30 bytes) — decoded without a single heap allocation or panic", 12, "ink", 650),
+
+    # Byte strip
+    '<rect x="2" y="30" width="84" height="42" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(44, 49, "\"METR\"", 11.5, "ink", 650, CODE),
+    cline(44, 64, "magic (4B)", 9.8, "muted", 400, None),
+
+    '<rect x="86" y="30" width="44" height="42" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(108, 49, "1", 11.5, "ink", 650, CODE),
+    cline(108, 64, "ver", 9.8, "muted", 400, None),
+
+    '<rect x="130" y="30" width="84" height="42" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(172, 49, "77_u32", 11.5, "ink", 650, CODE),
+    cline(172, 64, "seq (4B)", 9.8, "muted", 400, None),
+
+    '<rect x="214" y="30" width="58" height="42" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(243, 49, "12_u16", 11, "ink", 650, CODE),
+    cline(243, 64, "nlen", 9.8, "muted", 400, None),
+
+    '<rect x="272" y="30" width="166" height="42" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(355, 49, "\"disk.latency\"", 11.5, "ink", 650, CODE),
+    cline(355, 64, "borrowed &amp;'a str (12B)", 9.8, "muted", 400, None),
+
+    '<rect x="438" y="30" width="64" height="42" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(470, 49, "3_u32", 11, "ink", 650, CODE),
+    cline(470, 64, "plen", 9.8, "muted", 400, None),
+
+    '<rect x="502" y="30" width="124" height="42" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(564, 49, "[01, 02, 03]", 11.2, "ink", 650, CODE),
+    cline(564, 64, "borrowed &amp;'a [u8]", 9.8, "muted", 400, None),
+
+    # Step progression
+    line_of(2, 98, "Each method shrinks self.buf from the front and increments self.offset:", 11.6, "ink", 650),
+    word2(2, 110, 198, 62, "1. read_array::<4>()", "buf.split_first_chunk::<4>()", "returns (&[u8; 4], rest)", "acc"),
+    '<path d="M200 141 H212" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#br18)"/>',
+    word2(215, 110, 198, 62, "2. read_str(12)", "buf.split_at_checked(12)", "str::from_utf8(head) -> &'a str", "green"),
+    '<path d="M413 141 H425" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#br18)"/>',
+    word2(428, 110, 198, 62, "3. reader.finish()", "checks buf.is_empty()", "rejects trailing garbage", "blue"),
+
+    # Borrowed struct output
+    '<rect x="2" y="192" width="624" height="84" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 212, "MetricPacket<'a> borrows name (&'a str) and payload (&'a [u8]) directly inside input:", 11.5, "ink", 650),
+    line_of(14, 232, "No panicking buf[i..j] · No unsafe · Exact ParseError::UnexpectedEof { offset, needed }", 10.2, "muted", 400, CODE),
+    line_of(14, 252, "Lifetime 'a ties MetricPacket<'a> to the input slice at compile time (cannot outlive input).", 11.2),
+    line_of(14, 268, "If the input ends 1 byte early, split_at_checked returns None -> clean Err instead of panicking.", 10.8, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: Three binary framing patterns (18.2)
+D["4f0d7125-e36b"] = """<h1>Three binary framing patterns: fixed header, length-prefixed, and TLV</h1>
+<svg viewBox="0 0 628 290" width="628" height="290">""" + "".join([
+    line_of(2, 16, "1. Fixed-size header + variable payload (used by kvstore records, IPv4, PNG chunks)", 11.8, "ink", 650),
+    '<rect x="2" y="26" width="146" height="36" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(75, 48, "fixed header (24 B)", 11, "ink", 650, CODE),
+    '<rect x="148" y="26" width="210" height="36" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(253, 48, "key bytes (key_len)", 11, "ink", 600, CODE),
+    '<rect x="358" y="26" width="268" height="36" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(492, 48, "value bytes (value_len)", 11, "ink", 600, CODE),
+    line_of(2, 77, "Fast O(1) header decode and fixed field offsets; adding new header fields requires a version bump or reserved bytes.", 10.7, "muted"),
+
+    line_of(2, 108, "2. Length-prefixed frames (used on TCP byte streams and RPC protocols)", 11.8, "ink", 650),
+    '<rect x="2" y="118" width="90" height="36" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(47, 140, "len: u32", 11, "ink", 650, CODE),
+    '<rect x="92" y="118" width="210" height="36" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(197, 140, "frame 1 body (len bytes)", 11, "ink", 600, CODE),
+    '<rect x="308" y="118" width="90" height="36" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(353, 140, "len: u32", 11, "ink", 650, CODE),
+    '<rect x="398" y="118" width="228" height="36" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(512, 140, "frame 2 body (len bytes)", 11, "ink", 600, CODE),
+    line_of(2, 169, "Turns an unstructured byte stream (TCP) into discrete messages; always cap len before allocating!", 10.7, "muted"),
+
+    line_of(2, 200, "3. Tag-Length-Value (TLV — used by TLS extensions, ASN.1/DER, and extensible records)", 11.8, "ink", 650),
+    '<rect x="2" y="210" width="52" height="36" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(28, 232, "tag=1", 10.5, "ink", 650, CODE),
+    '<rect x="54" y="210" width="56" height="36" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(82, 232, "len=4", 10.5, "ink", 650, CODE),
+    '<rect x="110" y="210" width="136" height="36" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(178, 232, "value (4 bytes)", 10.8, "ink", 600, CODE),
+    '<rect x="256" y="210" width="60" height="36" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    cline(286, 232, "tag=99", 10.5, "muted", 650, CODE),
+    '<rect x="316" y="210" width="58" height="36" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(345, 232, "len=8", 10.5, "ink", 650, CODE),
+    '<rect x="374" y="210" width="252" height="36" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    cline(500, 232, "unknown tag: reader skips 8 bytes safely", 10.5, "muted", 400, None),
+    line_of(2, 264, "Forward-compatible: older readers can skip unknown optional tags using Length without breaking parsing.", 10.7, "muted"),
+    line_of(2, 281, "Nested TLVs require an explicit recursion depth limit to prevent stack-overflow attacks (18.5).", 10.7, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: Serde N x M -> N + M architecture (18.3)
+D["501e8236-f47c"] = """<h1>Serde decouples Rust data structures from wire formats through one shared data model</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + marker("sd18") + "".join([
+    line_of(2, 14, "N Rust types + M wire formats need only N + M implementations (instead of N × M)", 12, "ink", 650),
+
+    # Left column: Rust types
+    cline(86, 40, "Rust Types (N)", 11.8, "ink", 650, None),
+    word(2, 48, 170, 44, "EngineConfig", "#[derive(Serialize, ...)]", "blue"),
+    word(2, 102, 170, 44, "CommandFrame", "tagged enum", "blue"),
+    word(2, 156, 170, 44, "TelemetryEvent", "struct with primitives", "blue"),
+    word(2, 210, 170, 44, "Vec&lt;T&gt;, HashMap&lt;K,V&gt;", "built-in std impls", "grey"),
+
+    # Arrows left -> center
+    '<path d="M172 70 L236 128" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#sd18)"/>',
+    '<path d="M172 124 L236 142" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#sd18)"/>',
+    '<path d="M172 178 L236 156" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#sd18)"/>',
+    '<path d="M172 232 L236 172" fill="none" stroke="var(--grey-border)" stroke-width="1.5" marker-end="url(#sd18)"/>',
+
+    # Center box: Serde Data Model
+    '<rect x="242" y="66" width="144" height="162" rx="6" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="2"/>',
+    cline(314, 92, "Serde Data Model", 12.2, "ink", 700, None),
+    cline(314, 112, "29 abstract types", 10.6, "muted", 400, None),
+    cline(314, 136, "Serialize", 11.2, "ink", 650, CODE),
+    cline(314, 154, "Deserialize<'de>", 11.2, "ink", 650, CODE),
+    '<path d="M258 168 H370" stroke="var(--acc-border)" stroke-width="1" stroke-dasharray="3 3"/>',
+    cline(314, 188, "Serializer", 11.2, "ink", 650, CODE),
+    cline(314, 206, "Deserializer<'de>", 11.2, "ink", 650, CODE),
+    cline(314, 222, "monomorphized (no dyn)", 9.8, "muted", 400, None),
+
+    # Arrows center -> right
+    '<path d="M386 128 L450 70" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#sd18)"/>',
+    '<path d="M386 142 L450 124" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#sd18)"/>',
+    '<path d="M386 156 L450 178" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#sd18)"/>',
+    '<path d="M386 172 L450 232" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#sd18)"/>',
+
+    # Right column: Formats
+    cline(540, 40, "Data Formats (M)", 11.8, "ink", 650, None),
+    word(456, 48, 170, 44, "serde_json", "human-readable text", "green"),
+    word(456, 102, 170, 44, "postcard", "compact varint binary", "green"),
+    word(456, 156, 170, 44, "TOML / YAML", "configuration files", "green"),
+    word(456, 210, 170, 44, "CBOR / MessagePack", "self-describing binary", "green"),
+]) + "</svg>"
+
+
+# Chapter 18: Serde enum tagging representations (18.3)
+D["612f9347-058d"] = """<h1>Serde's four enum tagging styles in JSON for CommandFrame::Put</h1>
+<svg viewBox="0 0 628 256" width="628" height="256">""" + "".join([
+    line_of(2, 14, "Same Rust value: CommandFrame::Put { key: \"host\", value: \"alpha\" }", 11.8, "ink", 650, CODE),
+
+    '<rect x="2" y="28" width="306" height="96" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 48, "1. Externally tagged (Serde default)", 11.5, "ink", 650),
+    line_of(12, 66, "no attribute required", 10.2, "muted", 400, CODE),
+    line_of(12, 88, "{\"Put\":{\"key\":\"host\",\"value\":\"alpha\"}}", 10.5, "ink", 600, CODE),
+    line_of(12, 112, "Unambiguous; works in all formats (incl. binary)", 10.3, "muted"),
+
+    '<rect x="320" y="28" width="306" height="96" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(330, 48, "2. Internally tagged", 11.5, "ink", 650),
+    line_of(330, 66, "#[serde(tag = \"op\", rename_all = \"snake_case\")]", 10, "muted", 400, CODE),
+    line_of(330, 88, "{\"op\":\"put\",\"key\":\"host\",\"value\":\"alpha\"}", 10.4, "ink", 600, CODE),
+    line_of(330, 112, "Idiomatic JSON APIs; needs buffering when decoding", 10.3, "muted"),
+
+    '<rect x="2" y="138" width="306" height="96" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(12, 158, "3. Adjacently tagged", 11.5, "ink", 650),
+    line_of(12, 176, "#[serde(tag = \"op\", content = \"data\")]", 10.2, "muted", 400, CODE),
+    line_of(12, 198, "{\"op\":\"Put\",\"data\":{\"key\":\"host\",...}}", 10.4, "ink", 600, CODE),
+    line_of(12, 222, "Supports tuple variants too; explicit payload key", 10.3, "muted"),
+
+    '<rect x="320" y="138" width="306" height="96" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(330, 158, "4. Untagged", 11.5, "ink", 650),
+    line_of(330, 176, "#[serde(untagged)]", 10.2, "muted", 400, CODE),
+    line_of(330, 198, "{\"key\":\"host\",\"value\":\"alpha\"}", 10.5, "ink", 600, CODE),
+    line_of(330, 222, "Matches variants in order; vague error messages", 10.3, "muted"),
+
+    line_of(2, 250, "Note: compact non-self-describing binary formats like postcard work best with Serde's default external tagging.", 10.8, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: LEB128 varints and ZigZag signed encoding (18.4)
+D["7230a458-169e"] = """<h1>LEB128 varints (7 payload bits + 1 continuation bit) and ZigZag signed mapping</h1>
+<svg viewBox="0 0 628 298" width="628" height="298">""" + marker("vv18") + "".join([
+    line_of(2, 14, "Unsigned LEB128 encoding of 300 (binary 10_0101100 = 0x12C) into 2 bytes instead of 8", 11.8, "ink", 650),
+
+    # Byte 0: 0xAC = 1 0101100
+    line_of(2, 42, "Byte 0: 0xAC", 11.5, "ink", 650, CODE),
+    '<rect x="110" y="26" width="54" height="32" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(137, 46, "1", 12, "ink", 700, CODE),
+    '<rect x="164" y="26" width="182" height="32" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(255, 46, "0 1 0 1 1 0 0", 12, "ink", 650, CODE),
+    line_of(360, 40, "MSB = 1: more bytes follow", 10.6, "ink", 600),
+    line_of(360, 54, "low 7 bits = 44 (0x2C)", 10.3, "muted"),
+
+    # Byte 1: 0x02 = 0 0000010
+    line_of(2, 86, "Byte 1: 0x02", 11.5, "ink", 650, CODE),
+    '<rect x="110" y="70" width="54" height="32" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(137, 90, "0", 12, "ink", 700, CODE),
+    '<rect x="164" y="70" width="182" height="32" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(255, 90, "0 0 0 0 0 1 0", 12, "ink", 650, CODE),
+    line_of(360, 84, "MSB = 0: final byte!", 10.6, "ink", 600),
+    line_of(360, 98, "next 7 bits = 2 -> (2 << 7) | 44 = 300", 10.3, "muted"),
+
+    '<path d="M2 118 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # ZigZag section
+    line_of(2, 140, "Why signed integers need ZigZag before varint encoding:", 11.8, "ink", 650),
+    line_of(2, 158, "In two's complement, -1_i64 is 0xFFFF_FFFF_FFFF_FFFF (ten varint bytes!). ZigZag maps small negatives to small odds:", 10.8, "muted"),
+
+    # Mapping strip
+    '<rect x="2" y="172" width="118" height="54" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    cline(61, 193, "0_i64 -> 0", 11.5, "ink", 650, CODE),
+    cline(61, 214, "1 byte (0x00)", 10, "muted", 400, None),
+
+    '<rect x="128" y="172" width="118" height="54" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(187, 193, "-1_i64 -> 1", 11.5, "ink", 700, CODE),
+    cline(187, 214, "1 byte (0x01)!", 10, "ink", 600, None),
+
+    '<rect x="254" y="172" width="118" height="54" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.3"/>',
+    cline(313, 193, "1_i64 -> 2", 11.5, "ink", 650, CODE),
+    cline(313, 214, "1 byte (0x02)", 10, "muted", 400, None),
+
+    '<rect x="380" y="172" width="118" height="54" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(439, 193, "-2_i64 -> 3", 11.5, "ink", 700, CODE),
+    cline(439, 214, "1 byte (0x03)!", 10, "ink", 600, None),
+
+    '<rect x="506" y="172" width="120" height="54" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.3"/>',
+    cline(566, 193, "2_i64 -> 4", 11.5, "ink", 650, CODE),
+    cline(566, 214, "1 byte (0x04)", 10, "muted", 400, None),
+
+    '<rect x="2" y="240" width="624" height="48" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+    line_of(14, 260, "Formula (branchless, constant-time):   encode(n) = ((n << 1) ^ (n >> 63)) as u64", 11.2, "ink", 650, CODE),
+    line_of(14, 278, "Used by postcard (Rust) and Protocol Buffers (sint32/sint64) to keep small signed deltas 1 byte wide.", 10.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: Real measured benchmark chart from format_compare.csv (18.4)
+def format_compare_rows():
+    path = Path(__file__).resolve().parent / "format_compare.csv"
+    with path.open() as f:
+        return [
+            (r["format"], int(r["total_bytes"]), float(r["bytes_per_record"]), float(r["encode_us"]), float(r["decode_us"]))
+            for r in csv.DictReader(f)
+        ]
+
+
+def format_compare_bars():
+    rows = format_compare_rows()
+    max_b = max(r[2] for r in rows)
+    max_us = max(max(r[3], r[4]) for r in rows)
+    labels = {
+        "json": ("JSON (serde_json)", "warm"),
+        "postcard": ("postcard (varint)", "acc"),
+        "manual": ("Manual fixed binary", "green"),
+    }
+    parts = [
+        line_of(2, 14, "10,000 TelemetryEvents (median of 15 release runs): size per record vs encode/decode time", 11.8, "ink", 650),
+        line_of(2, 38, "A. Average encoded size (bytes / record — shorter is smaller)", 11.4, "ink", 650),
+    ]
+    for i, (fmt, _tot, bpr, _enc, _dec) in enumerate(rows):
+        name, color = labels[fmt]
+        y = 48 + i * 28
+        w = max(6.0, bpr / max_b * 340)
+        parts.append(line_of(2, y + 14, name, 11.2, "ink", 600))
+        parts.append(f'<rect x="150" y="{y}" width="{w:.1f}" height="20" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.3"/>')
+        parts.append(line_of(158 + w, y + 14, f"{bpr:.1f} B/rec", 11, "ink", 600, CODE))
+
+    parts.append('<path d="M2 142 H626" stroke="var(--divider)" stroke-width="1"/>')
+    parts.append(line_of(2, 162, "B. Encode &amp; decode time for 10,000 events (microseconds — shorter is faster)", 11.4, "ink", 650))
+    parts.append('<rect x="2" y="172" width="12" height="10" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>')
+    parts.append(line_of(20, 181, "Encode", 10.8, "ink", 600))
+    parts.append('<rect x="86" y="172" width="12" height="10" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.2"/>')
+    parts.append(line_of(104, 181, "Decode", 10.8, "ink", 600))
+
+    for i, (fmt, _tot, _bpr, enc_us, dec_us) in enumerate(rows):
+        name, _color = labels[fmt]
+        y = 194 + i * 44
+        ew = max(6.0, enc_us / max_us * 355)
+        dw = max(6.0, dec_us / max_us * 355)
+        parts.append(line_of(2, y + 20, name, 11.2, "ink", 600))
+        parts.append(f'<rect x="150" y="{y}" width="{ew:.1f}" height="15" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>')
+        parts.append(line_of(158 + ew, y + 11, f"{enc_us:,.1f} us", 10.5, "ink", 400, CODE))
+        parts.append(f'<rect x="150" y="{y + 18}" width="{dw:.1f}" height="15" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.2"/>')
+        parts.append(line_of(158 + dw, y + 29, f"{dec_us:,.1f} us", 10.5, "ink", 400, CODE))
+
+    parts.append(line_of(2, 336, "Apple M4 Pro, macOS 27.2, Rust 1.100.0 (cargo run --release --example format_compare). Bars are to scale.", 10.8, "muted"))
+    return "".join(parts)
+
+
+D["8341b569-27af"] = """<h1>Measured size and speed: JSON vs postcard (varint) vs manual fixed binary</h1>
+<svg viewBox="0 0 628 348" width="628" height="348">""" + format_compare_bars() + "</svg>"
+
+
+# Chapter 18: Untrusted length-field OOM bomb vs bounded pre-check (18.5)
+D["9452c67a-38b0"] = """<h1>Length-field OOM bomb: why you must never pre-allocate from an untrusted length</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("om18") + "".join([
+    line_of(2, 14, "Hostile 8-byte packet: [FF, FF, FF, FF, 00, 00, 00, 00] (claims 4 GiB payload!)", 11.4, "ink", 650, CODE),
+
+    # Top: Naive parser
+    line_of(2, 42, "Naive parser (vulnerable to instant DoS / OOM abort):", 11.6, "ink", 650),
+    word2(2, 52, 178, 56, "len = u32::MAX", "4,294,967,295 bytes", "from 4 wire bytes", "warm"),
+    '<path d="M180 80 H208" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#om18)"/>',
+    word2(214, 52, 200, 56, "Vec::with_capacity(len)", "asks allocator for 4 GiB", "before reading body!", "warm"),
+    '<path d="M414 80 H442" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#om18)"/>',
+    word2(448, 52, 178, 56, "OOM Abort / Crash!", "8 bytes killed server", "process terminated", "acc"),
+
+    '<path d="M2 128 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom: Defensive parser
+    line_of(2, 150, "Defensive parser (ch18/untrusted.rs &amp; kvstore::Header::decode):", 11.6, "ink", 650),
+    word2(2, 160, 144, 62, "1. Check hard cap", "len <= MAX_FRAME", "(64 KiB cap)", "green"),
+    '<path d="M146 191 H162" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#om18)"/>',
+    word2(166, 160, 148, 62, "2. Check input len", "checked_add(4)", "<= rest.len()", "green"),
+    '<path d="M314 191 H330" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#om18)"/>',
+    word2(334, 160, 142, 62, "3. Verify CRC32", "over header + body", "zero allocation!", "blue"),
+    '<path d="M476 191 H492" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#om18)"/>',
+    word2(496, 160, 130, 62, "4. Borrow or copy", "returns &amp;[u8]", "or bounded Err", "green"),
+
+    line_of(2, 248, "Same defense applies to integer overflow in bounds checks: never write offset + len <= buf.len()", 11, "ink", 600),
+    line_of(2, 266, "because release builds wrap on overflow — use offset.checked_add(len) or split_at_checked(len).", 11, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: Five-stage defensive parsing pipeline (18.5)
+D["a563d78b-49c1"] = """<h1>Five layers of defense when parsing untrusted binary files or network packets</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + "".join([
+    line_of(2, 14, "Reject malformed, oversized, or deeply nested input before allocating or recursing", 12, "ink", 650),
+
+    '<rect x="2" y="28" width="624" height="42" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    line_of(14, 46, "Layer 1 · Checked Bounds", 11.4, "ink", 650),
+    line_of(200, 46, "split_first_chunk / split_at_checked / checked_add (no panics, no wrap)", 10.8),
+    line_of(14, 62, "Stops: truncated reads &amp; integer-overflow bounds bypasses", 10.2, "muted"),
+
+    '<rect x="2" y="78" width="624" height="42" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    line_of(14, 96, "Layer 2 · Explicit Size Caps", 11.4, "ink", 650),
+    line_of(200, 96, "MAX_KEY_LEN (64 KiB), MAX_VALUE_LEN (16 MiB), MAX_FRAME_LEN", 10.8),
+    line_of(14, 112, "Stops: 8-byte OOM allocation bombs", 10.2, "muted"),
+
+    '<rect x="2" y="128" width="624" height="42" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    line_of(14, 146, "Layer 3 · Nesting Depth Budget", 11.4, "ink", 650),
+    line_of(200, 146, "Explicit depth_left counter (serde_json defaults to 128; TLV caps at 16)", 10.8),
+    line_of(14, 162, "Stops: recursive stack-overflow crashes on nested lists or JSON arrays", 10.2, "muted"),
+
+    '<rect x="2" y="178" width="624" height="42" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    line_of(14, 196, "Layer 4 · Integrity Checksum", 11.4, "ink", 650),
+    line_of(200, 196, "IEEE CRC32 catches bit rot &amp; torn writes (use HMAC/AEAD vs attackers)", 10.8),
+    line_of(14, 212, "Stops: silent disk corruption and partial crash writes", 10.2, "muted"),
+
+    '<rect x="2" y="228" width="624" height="42" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    line_of(14, 246, "Layer 5 · Strict Validation", 11.4, "ink", 650),
+    line_of(200, 246, "TryFrom&lt;u8&gt; enums, canonical varints, zero reserved bytes, no junk", 10.8),
+    line_of(14, 262, "Stops: ambiguous parsing, invalid discriminants &amp; smuggling attacks", 10.2, "muted"),
+]) + "</svg>"
+
+
+# Chapter 18: Owned vs zero-copy borrowed deserialization (18.6)
+D["b674e89c-5ad2"] = """<h1>Owned deserialization copies every string; zero-copy borrows straight from the input buffer</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("zc18") + "".join([
+    # Left panel: Owned
+    line_of(2, 16, "Owned struct (String fields)", 12, "ink", 650),
+    '<rect x="2" y="26" width="296" height="252" rx="4" fill="none" stroke="var(--warm-border)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    '<rect x="14" y="40" width="272" height="44" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(22, 58, "Input buffer (JSON / binary)", 10.8, "ink", 650),
+    line_of(22, 74, "{\"seq\":1,\"host\":\"edge-01\",\"message\":\"hit\"}", 9.6, "muted", 400, CODE),
+
+    word(14, 114, 126, 48, "host: String", "alloc #1 (heap)", "warm"),
+    word(160, 114, 126, 48, "message: String", "alloc #2 (heap)", "warm"),
+    '<path d="M95 84 L77 112" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#zc18)"/>',
+    '<path d="M210 84 L223 112" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#zc18)"/>',
+
+    word(14, 186, 126, 38, "\"edge-01\"", "copied bytes", "acc"),
+    word(160, 186, 126, 38, "\"hit\"", "copied bytes", "acc"),
+    '<path d="M77 162 V184" fill="none" stroke="var(--arrow)" stroke-width="1.4" marker-end="url(#zc18)"/>',
+    '<path d="M223 162 V184" fill="none" stroke="var(--arrow)" stroke-width="1.4" marker-end="url(#zc18)"/>',
+    line_of(14, 246, "2 heap allocs + 2 memcpy calls per log line.", 10.6, "ink", 600),
+    line_of(14, 264, "Required when input buffer is dropped/streamed.", 10.2, "muted"),
+
+    # Right panel: Zero-copy
+    line_of(330, 16, "Zero-copy struct (#[serde(borrow)] + Cow)", 12, "ink", 650),
+    '<rect x="330" y="26" width="296" height="252" rx="4" fill="none" stroke="var(--green-border)" stroke-width="1.5"/>',
+    '<rect x="342" y="40" width="272" height="44" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    line_of(350, 58, "Input buffer (lives for 'a)", 10.8, "ink", 650),
+    line_of(350, 74, "{\"seq\":1,\"host\":\"edge-01\",\"message\":\"hit\"}", 9.6, "ink", 600, CODE),
+
+    word(342, 134, 126, 52, "host: &'a str", "ptr + len (0 allocs!)", "green"),
+    word(488, 134, 126, 52, "message: Cow<'a>", "Borrowed (0 allocs!)", "green"),
+    '<path d="M405 134 L445 86" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#zc18)"/>',
+    '<path d="M551 134 L575 86" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#zc18)"/>',
+
+    '<rect x="342" y="202" width="272" height="62" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(352, 221, "Escaped JSON (\"line1\\nline2\"):", 10.8, "ink", 650),
+    line_of(352, 239, "Cow<'a, str> falls back to Cow::Owned cleanly;", 10.4),
+    line_of(352, 255, "postcard binary always stays Cow::Borrowed!", 10.4, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 18: Checksummed kvstore 24-byte record layout (18.7)
+D["c785f9ad-6be3"] = """<h1>Project B checksummed record format: IEEE CRC32 covers header bytes 4..24 plus key and value</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("rc18") + "".join([
+    line_of(2, 14, "Every kvstore record on disk (little-endian; 24-byte header + variable key &amp; value)", 12, "ink", 650),
+
+    # Bracket showing CRC32 coverage
+    '<path d="M104 44 V32 H624 V44" fill="none" stroke="var(--green-border)" stroke-width="2"/>',
+    cline(364, 28, "IEEE CRC32 (0xEDB8_8320) computed over bytes 4..total", 11.2, "ink", 650, None),
+
+    # Arrow from bracket back to checksum field
+    '<path d="M104 38 H52 V50" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#rc18)"/>',
+
+    # Byte boxes
+    '<rect x="2" y="54" width="98" height="54" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.8"/>',
+    cline(51, 76, "checksum", 11.2, "ink", 700, CODE),
+    cline(51, 94, "0..4 (u32 LE)", 9.6, "muted", 400, None),
+
+    '<rect x="100" y="54" width="116" height="54" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(158, 76, "timestamp", 11.2, "ink", 650, CODE),
+    cline(158, 94, "4..12 (u64 LE)", 9.6, "muted", 400, None),
+
+    '<rect x="216" y="54" width="76" height="54" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(254, 76, "key_len", 10.6, "ink", 650, CODE),
+    cline(254, 94, "12..16", 9.6, "muted", 400, None),
+
+    '<rect x="292" y="54" width="84" height="54" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(334, 76, "value_len", 10.6, "ink", 650, CODE),
+    cline(334, 94, "16..20", 9.6, "muted", 400, None),
+
+    '<rect x="376" y="54" width="46" height="54" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(399, 76, "kind", 10.2, "ink", 650, CODE),
+    cline(399, 94, "20", 9.6, "muted", 400, None),
+
+    '<rect x="422" y="54" width="48" height="54" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(446, 76, "0,0,0", 10, "muted", 600, CODE),
+    cline(446, 94, "21..24", 9.6, "muted", 400, None),
+
+    '<rect x="470" y="54" width="66" height="54" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(503, 76, "key", 11.2, "ink", 650, CODE),
+    cline(503, 94, "≤64 KiB", 9.4, "muted", 400, None),
+
+    '<rect x="536" y="54" width="90" height="54" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(581, 76, "value", 11.2, "ink", 650, CODE),
+    cline(581, 94, "≤16 MiB", 9.4, "muted", 400, None),
+
+    # Two verification callouts
+    '<rect x="2" y="128" width="306" height="102" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.3"/>',
+    line_of(12, 148, "Verified on BOTH decode paths:", 11.4, "ink", 650),
+    line_of(12, 168, "• Safe decode_record(&amp;[u8]) (src/record.rs)", 10.6),
+    line_of(12, 186, "• Raw-pointer BufferView::read_record_at", 10.6),
+    line_of(12, 204, "  (covers ReadBuffer scans &amp; MappedLog)", 10.4, "muted"),
+    line_of(12, 220, "1 flipped bit anywhere -> ChecksumMismatch", 10.4, "ink", 600),
+
+    '<rect x="320" y="128" width="306" height="102" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.3"/>',
+    line_of(330, 148, "Untrusted-input bounds checked first:", 11.4, "ink", 650),
+    line_of(330, 168, "• MAX_KEY_LEN = 64 KiB (KeyTooLarge)", 10.6),
+    line_of(330, 186, "• MAX_VALUE_LEN = 16 MiB (ValueTooLarge)", 10.6),
+    line_of(330, 204, "• reserved == [0,0,0], Delete -> value_len==0", 10.4),
+    line_of(330, 220, "• Zero unsafe code in crc.rs, record.rs, engine.rs", 10.4, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 18: Crash recovery and atomic log compaction sequence (18.7)
+D["d8960abe-7cf4"] = """<h1>Project B crash recovery (torn-tail truncation + WAL replay) and atomic compaction</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("cr18") + "".join([
+    # Band A: Crash recovery
+    line_of(2, 14, "A. On KvEngine::open(dir): recover data.log &amp; wal.log before serving any request", 11.8, "ink", 650),
+
+    word2(2, 28, 144, 62, "1. Scan data.log", "verify CRC32s", "truncate torn tail", "warm"),
+    '<path d="M146 59 H162" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#cr18)"/>',
+    word2(166, 28, 146, 62, "2. Scan wal.log", "verify CRC32s", "truncate torn tail", "warm"),
+    '<path d="M312 59 H328" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#cr18)"/>',
+    word2(332, 28, 148, 62, "3. Replay WAL", "ts > max_data_ts", "append + sync data", "acc"),
+    '<path d="M480 59 H496" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#cr18)"/>',
+    word2(500, 28, 126, 62, "4. Index ready", "live HashMap", "RecoveryReport", "green"),
+
+    line_of(2, 110, "Torn tail bytes are removed cleanly with File::set_len(valid_bytes) + sync_file; WAL commits survive mid-write crashes.", 10.6, "muted"),
+
+    '<path d="M2 128 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Band B: Atomic compaction
+    line_of(2, 148, "B. On KvEngine::compact(): reclaim overwritten &amp; tombstoned bytes without losing durability", 11.8, "ink", 650),
+
+    # Before strip
+    line_of(2, 174, "Before:", 11, "ink", 650),
+    '<rect x="64" y="160" width="96" height="24" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2" stroke-dasharray="3 2"/>',
+    cline(112, 176, "k1=v1 (dead)", 9.8, "muted", 400, CODE),
+    '<rect x="160" y="160" width="96" height="24" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2" stroke-dasharray="3 2"/>',
+    cline(208, 176, "k2=old (dead)", 9.8, "muted", 400, CODE),
+    '<rect x="256" y="160" width="110" height="24" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(311, 176, "k1=v20 (LIVE)", 9.8, "ink", 650, CODE),
+    '<rect x="366" y="160" width="110" height="24" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2" stroke-dasharray="3 2"/>',
+    cline(421, 176, "DEL k2 (dead)", 9.8, "muted", 400, CODE),
+    '<rect x="476" y="160" width="114" height="24" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(533, 176, "keep=alive (LIVE)", 9.8, "ink", 650, CODE),
+
+    # Compaction pipeline
+    word2(2, 200, 150, 56, "1. Write sibling tmp", "only LIVE records", "create_new + sync", "blue"),
+    '<path d="M152 228 H166" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#cr18)"/>',
+    word2(170, 200, 144, 56, "2. Close handles", "data &amp; wal guards", "(Windows-safe!)", "blue"),
+    '<path d="M314 228 H328" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#cr18)"/>',
+    word2(332, 200, 144, 56, "3. Atomic swap", "fs::rename -> data", "+ sync_parent_dir", "acc"),
+    '<path d="M476 228 H490" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#cr18)"/>',
+    word2(494, 200, 132, 56, "4. Clear WAL", "truncate wal.log", "rebuild offsets", "green"),
+
+    # After strip
+    line_of(2, 286, "After:", 11, "ink", 650),
+    '<rect x="64" y="272" width="128" height="26" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(128, 289, "k1=v20 (LIVE)", 10.2, "ink", 650, CODE),
+    '<rect x="192" y="272" width="136" height="26" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(260, 289, "keep=alive (LIVE)", 10.2, "ink", 650, CODE),
+    line_of(338, 289, "wal.log = 0 B · crash at any step leaves data.log intact!", 10.5, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 18: Project B after Chapter 18 — Engine-Core Milestone Complete! (18.7)
+D["e9a71bcf-8d05"] = (
+    "<h1>Project B milestone after Chapter 18: embedded storage engine core complete</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Ch 12–17 foundation tests", "ReadBuffer, LockFile, SyncMode, signals, WAL &amp; MappedLog", "blue"),
+        box("buffer · guard · sync · shutdown · wal · mmap", "Uninitialized I/O, RAII guards, OS sync, WAL and zero-copy mmap", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("CRC32 &amp; bounds tests (record + view)", "IEEE check vector 0xCBF4_3926, bit-flip detection &amp; field caps", "acc"),
+        box("src/crc.rs · src/record.rs · src/view.rs", "<b>Crc32</b>/<b>crc32</b>, checksummed records, <b>MAX_KEY_LEN</b>/<b>MAX_VALUE_LEN</b>", "acc"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Engine recovery &amp; compaction tests", "CRUD, torn-tail truncation, WAL replay, bit-flip error &amp; compact()", "acc"),
+        box("src/engine.rs", "<b>KvEngine</b>, <b>RecoveryReport</b> &amp; <b>CompactionReport</b> (<span class=\"mono\">#![forbid(unsafe_code)]</span>)", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> — engine core complete (10 modules; <span class=\"mono\">libc</span> on Unix only)", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come in Part II</div>'
+    + '<div class="row">'
+    + later("TCP server (blocking + mio)", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Green marks the completed engine core. Dashed boxes are planned.</div>'
+)

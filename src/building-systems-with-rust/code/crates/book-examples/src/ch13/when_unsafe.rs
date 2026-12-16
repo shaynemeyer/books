@@ -78,12 +78,12 @@ mod tests {
     fn raw_split_handles_boundary_positions() {
         let mut data = [1, 2, 3];
         let (left, right) = split_halves_raw(&mut data, 0);
-        assert_eq!(left, &[]);
+        assert!(left.is_empty());
         assert_eq!(right, &[1, 2, 3]);
 
         let (left, right) = split_halves_raw(&mut data, 3);
         assert_eq!(left, &[1, 2, 3]);
-        assert_eq!(right, &[]);
+        assert!(right.is_empty());
     }
 
     #[test]

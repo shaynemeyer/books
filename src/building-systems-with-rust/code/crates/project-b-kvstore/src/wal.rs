@@ -111,6 +111,11 @@ impl AppendLog {
         Ok(offset)
     }
 
+    /// Flushes buffered writes into the OS page cache without calling `fsync`.
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.guard.flush()
+    }
+
     /// Flushes userspace buffers and syncs the file according to `sync_mode`.
     pub fn sync(&mut self) -> io::Result<()> {
         self.guard.flush_and_sync_with(self.sync_mode)

@@ -4,7 +4,7 @@
 //! key bytes and value bytes:
 //!
 //! ```text
-//!  0..4   checksum   (u32, little-endian; 0 until Chapter 18 adds CRC32)
+//!  0..4   checksum   (u32, little-endian IEEE CRC32 over bytes 4..total)
 //!  4..12  timestamp  (u64, little-endian)
 //! 12..16  key_len    (u32, little-endian)
 //! 16..20  value_len  (u32, little-endian; must be 0 for Delete)
@@ -12,12 +12,19 @@
 //! 21..24  reserved   ([u8; 3], must be [0, 0, 0])
 //! ```
 
+use crate::crc::crc32;
 use std::error::Error;
 use std::fmt;
 use std::mem::size_of;
 
 /// Size of an encoded record header on disk, in bytes.
 pub const HEADER_SIZE: usize = 24;
+
+/// Hard upper bound on key length (64 KiB) to defend against untrusted-input OOM.
+pub const MAX_KEY_LEN: usize = 64 * 1024;
+
+/// Hard upper bound on value length (16 MiB) to defend against untrusted-input OOM.
+pub const MAX_VALUE_LEN: usize = 16 * 1024 * 1024;
 
 /// What a record in the log does.
 #[repr(u8)]
@@ -82,6 +89,20 @@ impl Header {
         if kind == RecordKind::Delete && value_len != 0 {
             return Err(LayoutError::DeleteWithValue { value_len });
         }
+        let key_len_usize = usize::try_from(key_len).map_err(|_| LayoutError::FieldTooLarge)?;
+        if key_len_usize > MAX_KEY_LEN {
+            return Err(LayoutError::KeyTooLarge {
+                len: key_len_usize,
+                max: MAX_KEY_LEN,
+            });
+        }
+        let value_len_usize = usize::try_from(value_len).map_err(|_| LayoutError::FieldTooLarge)?;
+        if value_len_usize > MAX_VALUE_LEN {
+            return Err(LayoutError::ValueTooLarge {
+                len: value_len_usize,
+                max: MAX_VALUE_LEN,
+            });
+        }
         Ok(Header {
             checksum,
             timestamp,
@@ -117,7 +138,10 @@ pub enum LayoutError {
     NonZeroReserved([u8; 3]),
     DeleteWithValue { value_len: u32 },
     FieldTooLarge,
+    KeyTooLarge { len: usize, max: usize },
+    ValueTooLarge { len: usize, max: usize },
     TruncatedPayload { expected: usize, found: usize },
+    ChecksumMismatch { expected: u32, actual: u32 },
 }
 
 impl fmt::Display for LayoutError {
@@ -134,8 +158,20 @@ impl fmt::Display for LayoutError {
                 write!(f, "delete record cannot carry a {value_len}-byte value")
             }
             LayoutError::FieldTooLarge => write!(f, "record field exceeds 4 GiB limit"),
+            LayoutError::KeyTooLarge { len, max } => {
+                write!(f, "key length {len} exceeds maximum {max} bytes")
+            }
+            LayoutError::ValueTooLarge { len, max } => {
+                write!(f, "value length {len} exceeds maximum {max} bytes")
+            }
             LayoutError::TruncatedPayload { expected, found } => {
                 write!(f, "record needs {expected} bytes, found {found}")
+            }
+            LayoutError::ChecksumMismatch { expected, actual } => {
+                write!(
+                    f,
+                    "record CRC32 mismatch: header recorded {expected:#010x}, computed {actual:#010x}"
+                )
             }
         }
     }
@@ -160,6 +196,18 @@ pub fn encode_record(
     key: &[u8],
     value: &[u8],
 ) -> Result<Vec<u8>, LayoutError> {
+    if key.len() > MAX_KEY_LEN {
+        return Err(LayoutError::KeyTooLarge {
+            len: key.len(),
+            max: MAX_KEY_LEN,
+        });
+    }
+    if value.len() > MAX_VALUE_LEN {
+        return Err(LayoutError::ValueTooLarge {
+            len: value.len(),
+            max: MAX_VALUE_LEN,
+        });
+    }
     let key_len = u32::try_from(key.len()).map_err(|_| LayoutError::FieldTooLarge)?;
     let value_len = u32::try_from(value.len()).map_err(|_| LayoutError::FieldTooLarge)?;
     if kind == RecordKind::Delete && value_len != 0 {
@@ -177,11 +225,13 @@ pub fn encode_record(
     out.extend_from_slice(&header.encode());
     out.extend_from_slice(key);
     out.extend_from_slice(value);
+    let checksum = crc32(&out[4..total]);
+    out[0..4].copy_from_slice(&checksum.to_le_bytes());
     Ok(out)
 }
 
-/// Decodes one record from the front of `bytes`, returning the record and the
-/// remaining unread bytes.
+/// Decodes one record from the front of `bytes`, verifying its IEEE CRC32
+/// checksum, and returns the record along with the remaining unread bytes.
 pub fn decode_record(bytes: &[u8]) -> Result<(Record<'_>, &[u8]), LayoutError> {
     let header = Header::decode(bytes)?;
     let total = header.record_size().ok_or(LayoutError::FieldTooLarge)?;
@@ -189,6 +239,13 @@ pub fn decode_record(bytes: &[u8]) -> Result<(Record<'_>, &[u8]), LayoutError> {
         return Err(LayoutError::TruncatedPayload {
             expected: total,
             found: bytes.len(),
+        });
+    }
+    let actual = crc32(&bytes[4..total]);
+    if actual != header.checksum {
+        return Err(LayoutError::ChecksumMismatch {
+            expected: header.checksum,
+            actual,
         });
     }
     let key_end = HEADER_SIZE + header.key_len as usize;
@@ -271,6 +328,38 @@ mod tests {
             Err(LayoutError::TruncatedPayload {
                 expected: full.len(),
                 found: full.len() - 2,
+            })
+        );
+    }
+
+    #[test]
+    fn checksum_catches_single_bit_corruption_and_caps_reject_oversized_fields() {
+        let mut raw = encode_record(RecordKind::Put, 42, b"host", b"alpha").unwrap();
+        let (decoded, _) = decode_record(&raw).unwrap();
+        assert_ne!(decoded.header.checksum, 0);
+
+        // Flip one bit in the value payload.
+        let last = raw.len() - 1;
+        raw[last] ^= 0x01;
+        assert!(matches!(
+            decode_record(&raw),
+            Err(LayoutError::ChecksumMismatch { .. })
+        ));
+
+        // Header claiming a key larger than MAX_KEY_LEN is rejected immediately.
+        let bogus = Header {
+            checksum: 0,
+            timestamp: 1,
+            key_len: (MAX_KEY_LEN as u32) + 1,
+            value_len: 0,
+            kind: RecordKind::Put,
+        }
+        .encode();
+        assert_eq!(
+            Header::decode(&bogus),
+            Err(LayoutError::KeyTooLarge {
+                len: MAX_KEY_LEN + 1,
+                max: MAX_KEY_LEN,
             })
         );
     }
