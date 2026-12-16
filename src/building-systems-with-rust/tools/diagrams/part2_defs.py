@@ -2,7 +2,7 @@
 import csv
 from pathlib import Path
 
-from part1_defs import CODE, DOWN, NO, band, box, layer, line_of, marker, question
+from part1_defs import CODE, DOWN, NO, band, box, checks, later, layer, line_of, marker, question
 
 D = {}
 
@@ -347,3 +347,47 @@ def scan_bars():
 
 D["a4caf215-19ce"] = """<h1>Halving entry size cuts scan time nearly in half</h1>
 <svg viewBox="0 0 628 338" width="628" height="338">""" + scan_bars() + "</svg>"
+
+
+# Chapter 12: Project B on-disk record layout
+D["7beda115-ee75"] = """<h1>One kvstore record on disk: 24-byte header plus key and value</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + PAD + "".join([
+    line_of(2, 14, "Fixed 24-byte header (little-endian, written field by field — no compiler padding)", 12.5, "ink", 650),
+    grid(2, 26, [("crc32", 4, "warm"), ("timestamp", 8, "blue"), ("key_len", 4, "green"), ("val_len", 4, "green"), ("k", 1, "acc"), ("0,0,0", 3, "grey")], 24),
+    ticks(2, 76, [0, 4, 12, 16, 20, 21, 24], 24),
+    line_of(2, 118, "Full record in the log file", 12.5, "ink", 650),
+    f'<rect x="2" y="130" width="240" height="40" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(122, 148, "Header (24 bytes)", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(122, 163, "bytes 0..24", 11).replace("<text ", '<text text-anchor="middle" '),
+    f'<rect x="242" y="130" width="160" height="40" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(322, 148, "key", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(322, 163, "key_len bytes", 11).replace("<text ", '<text text-anchor="middle" '),
+    f'<rect x="402" y="130" width="220" height="40" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(512, 148, "value", 12, "ink", 650, CODE).replace("<text ", '<text text-anchor="middle" '),
+    line_of(512, 163, "val_len bytes (0 for Delete)", 11).replace("<text ", '<text text-anchor="middle" '),
+    line_of(2, 202, "k is kind (1 = Put, 2 = Delete). Bytes 21..24 are reserved and checked to be zero.", 11.5),
+    line_of(2, 220, "crc32 stays 0 in Chapter 12; Chapter 18 computes and verifies the checksum.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 12: Project B after Chapter 12
+D["92c28cfa-7e8d"] = (
+    "<h1>Project B after Chapter 12: kvstore defines its record layout</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Unit tests &amp; doc test", "Check byte offsets, round-trips, back-to-back logs and malformed records", "acc"),
+        box("src/record.rs", "<b>Header</b>, <b>RecordKind</b>, <b>Record</b>, <b>LayoutError</b>, <b>encode_record</b> and <b>decode_record</b>", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> (zero dependencies)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div>'
+    + '<div class="row" style="margin-bottom:8px">'
+    + later("Header view", "Chapter 13") + later("Read buffers", "Chapter 14") + later("File guards", "Chapter 15") + later("Sync &amp; signals", "Chapter 16")
+    + '</div><div class="row">'
+    + later("Log, WAL &amp; mmap", "Chapter 17") + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Dashed boxes are planned.</div>'
+)
