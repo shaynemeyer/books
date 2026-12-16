@@ -6,10 +6,12 @@
 //! (`ApfsCloneInfo`) and the single-threaded iterative directory walker
 //! (`walk_dir`, `WalkReport`) distinguishing logical bytes, apparent physical
 //! bytes, and deduplicated physical bytes across hard links, sparse files,
-//! and APFS clones.
+//! and APFS clones. Chapter 20 adds the parallel scoped worker-pool directory
+//! walker and shared per-directory results map (`walk_dir_parallel`,
+//! `ParallelWalkReport`, `DirSummary`, `SharedDirMap`).
 //!
-//! Later chapters add parallel scanning (Ch 20), a TUI progress channel
-//! (Ch 21), and atomic cancellation, duplicate hashing and Trash moves (Ch 22).
+//! Later chapters add a TUI progress channel (Ch 21), and atomic cancellation,
+//! duplicate hashing and Trash moves (Ch 22).
 
 #![warn(clippy::undocumented_unsafe_blocks)]
 
@@ -18,6 +20,7 @@ use std::path::Path;
 
 #[cfg(target_os = "macos")]
 mod macos;
+pub mod parallel;
 #[cfg(not(target_os = "macos"))]
 mod portable;
 pub mod walk;
@@ -27,6 +30,9 @@ use macos as platform;
 #[cfg(not(target_os = "macos"))]
 use portable as platform;
 
+pub use parallel::{
+    DirSummary, ParallelWalkReport, SharedDirMap, default_workers, walk_dir_parallel,
+};
 pub use walk::{WalkReport, walk_dir};
 
 /// Decoded macOS / BSD file flags from `stat.st_flags` (`chflags(2)`).
