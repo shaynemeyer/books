@@ -391,3 +391,206 @@ D["92c28cfa-7e8d"] = (
     + later("Log, WAL &amp; mmap", "Chapter 17") + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Dashed boxes are planned.</div>'
 )
+
+
+# Chapter 13: concept map
+D["32cdba0b-60df"] = "<h1>Chapter 13 at a glance: raw pointers, unsafe Rust and safe wrappers</h1>" + DOWN.join([
+    band("Why and where (13.1)",
+         box("When unsafe is necessary", "A small list of unchecked operations; borrow checking stays on", "blue")),
+    band("The tools (13.2 and 13.3)",
+         box("Raw pointers", "*const T, *mut T, &amp;raw, NonNull, byte_add and read_unaligned", "acc"),
+         box("Functions and blocks", "unsafe fn creates an obligation; unsafe {} discharges it", "acc")),
+    band("The rules (13.4 and 13.5)",
+         box("Soundness and UB", "Aliasing, alignment, validity and what safe code must never trigger", "warm"),
+         box("Provenance", "Address plus spatial, temporal and mutability permissions", "warm")),
+    band("The architecture (13.6)",
+         box("Module invariants", "Private fields, PhantomData lifetimes and panic-safe boundaries", "grey")),
+    band("Put it together (13.7)",
+         box("Project B grows", "BufferView reads kvstore headers and records through raw pointers", "green")),
+])
+
+
+# Chapter 13: what stays checked vs what shifts to you inside unsafe
+D["8331197f-341a"] = """<h1>What stays checked inside unsafe {} vs what shifts to you</h1>
+<div class="row" style="align-items:stretch">
+  <div class="box green" style="flex:1">
+    <div class="b" style="margin-bottom:6px">Still checked by rustc (never turned off)</div>
+    <div class="s">• Type checking and trait bounds<br>• Borrow checking on every &amp;T and &amp;mut T<br>• Lifetimes, move semantics and Drop<br>• Slice bounds checks on ordinary indexing<br>• Integer overflow checks in dev builds</div>
+  </div>
+  <div class="box acc" style="flex:1">
+    <div class="b" style="margin-bottom:6px">Unlocked by unsafe (you prove safety)</div>
+    <div class="s">• Dereferencing *const T and *mut T<br>• Calling unsafe fn or target_feature fn<br>• Implementing an unsafe trait<br>• Reading a union field or mutable static<br>• Declaring unsafe extern or #[unsafe(...)]</div>
+  </div>
+</div>
+<div class="s" style="margin-top:10px">An unsafe block does not disable the compiler's safety checks — it only opens a narrow gate for operations rustc cannot verify statically.</div>"""
+
+
+# Chapter 13: typed add vs byte_add and unaligned read
+D["fa9c7479-44e8"] = """<h1>Typed add steps by size_of::&lt;T&gt;(); byte_add steps by 1 byte</h1>
+<svg viewBox="0 0 628 290" width="628" height="290">""" + marker("p13") + "".join([
+    line_of(2, 14, "Array of four u32 values (16 bytes total): base has type *const u32", 12.5, "ink", 650),
+    grid(2, 26, [("10", 4, "blue"), ("20", 4, "blue"), ("30", 4, "green"), ("40", 4, "blue")], 36),
+    ticks(2, 76, [0, 4, 8, 12, 16], 36),
+    '<path d="M2 94 H284" fill="none" stroke="var(--acc-border)" stroke-width="2" marker-end="url(#p13)"/>',
+    line_of(8, 110, "base.add(2)  →  +2 × 4 = +8 bytes (aligned u32)", 12, "ink", 650, CODE),
+    '<path d="M2 126 H284" fill="none" stroke="var(--blue-border)" stroke-width="2" marker-end="url(#p13)"/>',
+    line_of(8, 142, "base.byte_add(8)  →  +8 bytes (same address)", 12, "muted", 400, CODE),
+    '<path d="M0 158 H628" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 180, "Reading a little-endian u64 at offset 3: crosses the 8-byte boundary (red)", 12.5, "ink", 650),
+    grid(2, 192, [("pad", 3, "grey"), ("u64 bytes (0..8)", 8, "acc"), ("rest", 5, "grey")], 36),
+    boundaries(2, 192, 8, 2, 36),
+    ticks(2, 242, [0, 3, 8, 11, 16], 36),
+    line_of(2, 268, "ptr::read_unaligned(buf.as_ptr().byte_add(3).cast::&lt;u64&gt;()) reads all 8 bytes safely.", 11.5),
+    line_of(2, 284, "ptr::read or &amp;*ptr at offset 3 would be immediate undefined behavior (misaligned).", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: two sides of unsafe (obligation vs discharge)
+D["63f3e526-fd81"] = """<h1>The two sides of unsafe: creating an obligation vs discharging it</h1>
+<div class="row" style="align-items:stretch">
+  <div class="box warm" style="flex:1">
+    <div class="b">Creates a proof obligation</div>
+    <div class="s" style="margin-top:4px"><span class="mono">unsafe fn</span> — callers must uphold preconditions<br><span class="mono">unsafe trait</span> — implementers must uphold invariants<br><span class="mono">unsafe static</span> — callers must prevent races</div>
+    <div class="box grey" style="margin-top:8px"><div class="b mono">/// # Safety</div><div class="s">Documents what callers or implementers must guarantee (checked by Clippy's missing_safety_doc)</div></div>
+  </div>
+  <div class="arrow" style="align-self:center">→</div>
+  <div class="box green" style="flex:1">
+    <div class="b">Discharges a proof obligation</div>
+    <div class="s" style="margin-top:4px"><span class="mono">unsafe { ... }</span> — asserts block preconditions hold<br><span class="mono">unsafe impl</span> — asserts type satisfies trait contract<br><span class="mono">unsafe extern</span> / <span class="mono">#[unsafe(...)]</span> — asserts ABI/symbol rules</div>
+    <div class="box grey" style="margin-top:8px"><div class="b mono">// SAFETY: ...</div><div class="s">Explains why every precondition holds right here (checked by Clippy's undocumented_unsafe_blocks)</div></div>
+  </div>
+</div>
+<div class="s" style="margin-top:10px">In Rust 2024, an <span class="mono">unsafe fn</span> body is safe by default (<span class="mono">unsafe_op_in_unsafe_fn</span>): unsafe operations inside it still need their own <span class="mono">unsafe {}</span> block and <span class="mono">// SAFETY:</span> comment.</div>"""
+
+
+# Chapter 13: allowed vs undefined behavior pairs
+def ub_row(ok_code, ok_why, bad_code, bad_why):
+    return (
+        '<div class="row" style="margin-bottom:6px;align-items:stretch">'
+        f'<div class="box green" style="flex:1"><div class="b mono">{ok_code}</div><div class="s">{ok_why}</div></div>'
+        f'<div class="box acc" style="flex:1"><div class="b mono">{bad_code}</div><div class="s">{bad_why}</div></div>'
+        '</div>'
+    )
+
+
+D["40f8f1d8-7484"] = (
+    "<h1>Allowed vs undefined behavior: five pairs to keep apart</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Allowed (defined behavior)</div>'
+    '<div class="lbl" style="flex:1">Undefined behavior (immediate UB)</div></div>'
+    + ub_row("let p = ptr::null::&lt;u32&gt;();", "Creating or comparing a null raw pointer is safe",
+             "unsafe { *ptr::null::&lt;u32&gt;() }", "Dereferencing null or any dangling pointer")
+    + ub_row("&amp;raw const packed.timestamp", "Raw borrow never creates an intermediate reference",
+             "&amp;packed.timestamp as *const u64", "Creates a misaligned reference before the cast")
+    + ub_row("let a: *mut u32 = ...; let b = a;", "Multiple raw pointers may alias the same address",
+             "let r1 = &amp;mut *a; let r2 = &amp;mut *b;", "Two live &amp;mut references to overlapping bytes")
+    + ub_row("RecordKind::try_from(byte)", "Rejects unknown bytes with Err(InvalidKind)",
+             "transmute::&lt;u8, RecordKind&gt;(9)", "Produces an invalid enum discriminant")
+    + ub_row("ptr.wrapping_add(1000)", "Pure address arithmetic; safe until dereferenced",
+             "unsafe { ptr.add(1000) }", "In-bounds offset leaves the live allocation")
+    + '<div class="s" style="margin-top:6px">Undefined behavior has no fallback: the compiler assumes it never happens and optimizes the whole program accordingly.</div>'
+)
+
+
+# Chapter 13: pointer = address + provenance
+D["c83eada4-48b4"] = """<h1>A pointer is an address plus provenance</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("prov13") + "".join([
+    line_of(2, 14, "Semantically, every pointer carries two things: where it points, and what it may touch.", 12),
+    word(2, 28, 174, 48, "address: usize", "e.g. 0x16d2a4008", "blue"),
+    word(186, 28, 440, 48, "provenance (compile-time permission, 0 runtime bytes)", "Spatial: allocation range · Temporal: lifetime · Mutability: R or R/W", "acc"),
+    '<path d="M0 94 H628" stroke="var(--divider)" stroke-width="1"/>',
+    # Strict provenance path
+    line_of(2, 118, "Strict Provenance (preferred): keep a live pointer and update its address", 12.5, "ink", 650),
+    word(2, 130, 142, 42, "base: *const u32", "address + prov A", "green"),
+    '<path d="M144 151 H196" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#prov13)"/>',
+    word(204, 130, 206, 42, "base.map_addr(|a| a | tag)", "sets low 2 tag bits", "blue"),
+    '<path d="M410 151 H462" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#prov13)"/>',
+    word(470, 130, 156, 42, "tagged: *const u32", "new addr + prov A", "green"),
+    line_of(2, 190, "Masking the tag back off with map_addr(|a| a &amp; !0b11) restores a valid pointer with prov A intact.", 11.5),
+    '<path d="M0 208 H628" stroke="var(--divider)" stroke-width="1"/>',
+    # Exposed provenance path
+    line_of(2, 232, "Exposed Provenance (escape hatch when an integer round-trip is unavoidable)", 12.5, "ink", 650),
+    word(2, 244, 178, 42, "expose_provenance()", "exposes prov A", "warm"),
+    '<path d="M180 265 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#prov13)"/>',
+    word(222, 244, 146, 42, "addr: usize", "bare integer (no prov)", "grey"),
+    '<path d="M368 265 H402" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#prov13)"/>',
+    word(410, 244, 216, 42, "with_exposed_provenance", "recovers exposed prov", "warm"),
+    line_of(2, 308, "ptr::without_provenance(addr) makes a sentinel pointer with no provenance — never dereferenceable.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: module boundary as the safety fortress
+D["10e9e841-3f52"] = """<h1>The module boundary is what keeps unsafe code sound</h1>
+<div class="row" style="align-items:stretch">
+  <div class="box blue" style="width:180px">
+    <div class="b">Safe callers</div>
+    <div class="s" style="margin-top:6px">Call only public methods:<br><span class="mono">from_slice</span><br><span class="mono">remaining</span><br><span class="mono">read_u32_le</span><br><span class="mono">read_bytes</span><br><br>Cannot touch private fields or outlive the borrow.</div>
+  </div>
+  <div class="arrow" style="align-self:center">→</div>
+  <div class="box green" style="flex:1">
+    <div class="b">Private module boundary (ByteCursor&lt;'a&gt;)</div>
+    <div class="box grey" style="margin-top:8px">
+      <div class="b">Private fields + type invariants</div>
+      <div class="s"><span class="mono">ptr: NonNull&lt;u8&gt;</span> · <span class="mono">len: usize</span> (≤ isize::MAX)<br><span class="mono">_marker: PhantomData&lt;&amp;'a [u8]&gt;</span> ties lifetime to the buffer</div>
+    </div>
+    <div class="box acc" style="margin-top:8px">
+      <div class="b">Audited unsafe blocks</div>
+      <div class="s">Bounds-checked before every <span class="mono">read_unaligned</span> and <span class="mono">from_raw_parts</span>; invariants hold on every return and panic path.</div>
+    </div>
+  </div>
+</div>
+<div class="s" style="margin-top:10px">Making even one invariant field <span class="mono">pub</span> lets safe code break the invariant and turns the module unsound.</div>"""
+
+
+# Chapter 13: kvstore BufferView architecture
+D["22120318-d4f9"] = """<h1>BufferView&lt;'a&gt;: safe raw-pointer reads over a slice or memory map</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("kv13") + "".join([
+    line_of(2, 14, "BufferView&lt;'a&gt; (16 bytes + 0-byte PhantomData) wraps a contiguous byte region", 12.5, "ink", 650),
+    word(2, 28, 134, 42, "base: NonNull&lt;u8&gt;", "8 bytes (non-null)", "acc"),
+    word(144, 28, 152, 42, "len: usize", "8 bytes (≤ isize::MAX)", "blue"),
+    word(304, 28, 188, 42, "PhantomData&lt;&amp;'a [u8]&gt;", "0 bytes (ties lifetime 'a)", "green"),
+    '<path d="M66 70 V106" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#kv13)"/>',
+    line_of(76, 94, "read provenance over [base, base + len)", 11.5),
+    # Backing buffer strip
+    line_of(2, 126, "Backing bytes: &amp;'a [u8] via from_slice (Ch 13)  or  mmap via from_raw_parts (Ch 17)", 12, "ink", 650),
+    grid(2, 138, [("Header 0 (24 B)", 7, "acc"), ("key", 3, "blue"), ("val", 4, "green"), ("Header 1 (24 B)", 7, "acc"), ("key", 3, "blue"), ("…", 2, "grey")], 24),
+    line_of(2, 188, "offset 0", 11, "muted", 400, CODE),
+    line_of(334, 188, "next_offset (may be unaligned)", 11, "muted", 400, CODE),
+    # Operations
+    '<rect x="2" y="206" width="302" height="68" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(12, 224, "read_header_at(offset)", 12, "ink", 650, CODE),
+    line_of(12, 241, "Checks offset + 24 ≤ len, then byte_add +", 11.5),
+    line_of(12, 257, "read_unaligned for each little-endian field.", 11.5),
+    '<rect x="316" y="206" width="310" height="68" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(326, 224, "read_record_at(offset)  &amp;  scan()", 12, "ink", 650, CODE),
+    line_of(326, 241, "Checks offset + total ≤ len, then borrows key", 11.5),
+    line_of(326, 257, "and value via slice::from_raw_parts for 'a.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 13: Project B after Chapter 13
+D["61358387-2833"] = (
+    "<h1>Project B after Chapter 13: kvstore adds a raw-pointer buffer view</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Record tests", "Byte offsets, round-trips and malformed records", "blue"),
+        box("src/record.rs", "<b>Header</b>, <b>RecordKind</b>, <b>Record</b>, <b>LayoutError</b>, <b>encode_record</b> and <b>decode_record</b>", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("View tests &amp; compile-fail doctest", "Aligned &amp; unaligned offsets, scan(), null/overflow rejection and lifetime safety", "acc"),
+        box("src/view.rs", "<b>BufferView&lt;'a&gt;</b> and <b>RecordIter&lt;'a&gt;</b>: documented raw-pointer header &amp; record reader", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> (re-exports <b>record</b> and <b>view</b>; zero dependencies)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div>'
+    + '<div class="row" style="margin-bottom:8px">'
+    + later("Read buffers", "Chapter 14") + later("File guards", "Chapter 15") + later("Sync &amp; signals", "Chapter 16")
+    + '</div><div class="row">'
+    + later("Log, WAL &amp; mmap", "Chapter 17") + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
+)
+
