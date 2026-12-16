@@ -1,6 +1,6 @@
 //! Section 17.4: Directory operations, iterative traversal, and atomic replace.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -61,7 +61,7 @@ pub fn atomic_write_file(target: &Path, contents: &[u8]) -> io::Result<()> {
     fs::rename(&tmp, target)?;
     #[cfg(unix)]
     {
-        File::open(parent)?.sync_all()?;
+        fs::File::open(parent)?.sync_all()?;
     }
     Ok(())
 }

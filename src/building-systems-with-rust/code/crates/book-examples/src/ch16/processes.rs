@@ -20,7 +20,9 @@
 //! ```
 
 use std::io;
-use std::process::{Command, Output, Stdio};
+#[cfg(unix)]
+use std::process::Output;
+use std::process::{Command, Stdio};
 
 /// Runs `rustc --version` with captured output and returns its trimmed line.
 pub fn rustc_version_line() -> io::Result<String> {

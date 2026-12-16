@@ -100,6 +100,7 @@ mod tests {
         let mut head = [0_u8; 2];
         independent.read_exact(&mut head).unwrap();
         assert_eq!(&head, b"AA");
+        drop(independent);
 
         fs::remove_file(&path).unwrap();
     }
@@ -118,6 +119,7 @@ mod tests {
         if cfg!(unix) {
             assert_eq!(file.stream_position().unwrap(), 0);
         }
+        drop(file);
 
         fs::remove_file(&path).unwrap();
     }
