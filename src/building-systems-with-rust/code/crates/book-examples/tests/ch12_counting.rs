@@ -2,6 +2,7 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::rc::Rc;
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -70,5 +71,23 @@ fn a_number_does_not_allocate() {
             std::hint::black_box(4096_u64);
         }),
         (0, 0)
+    );
+}
+
+#[test]
+fn rc_str_uses_one_allocation_while_rc_string_uses_two() {
+    assert_eq!(
+        count(|| {
+            let shared: Rc<String> = Rc::new(String::from("hello"));
+            std::hint::black_box(&shared);
+        }),
+        (2, 0)
+    );
+    assert_eq!(
+        count(|| {
+            let shared: Rc<str> = Rc::from("hello");
+            std::hint::black_box(&shared);
+        }),
+        (1, 0)
     );
 }

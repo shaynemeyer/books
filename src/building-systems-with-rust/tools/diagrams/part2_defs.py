@@ -203,3 +203,94 @@ D["03b36c10-1077"] = "<h1>Which repr? Four questions</h1>" + NO.join([
     question("Is it a wrapper that must pass as the value inside?", "Including across a call into C", "#[repr(transparent)]", "acc"),
     question("Should each value have a block of memory to itself?", "Such as counters used by different threads", "#[repr(align(64))]", "acc"),
 ]) + NO + box("Leave it alone", "The Rust representation, which can choose a smaller order. Reach for packed almost never: write the bytes yourself (12.7)", "green")
+
+
+# Chapter 12: thin pointers vs wide pointers
+def word(x, y, w, h, top, sub, color):
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            + f'<text x="{x + w / 2}" y="{y + 18}" text-anchor="middle" font-size="12" font-weight="650" font-family="{CODE}" fill="var(--svg-ink)">{top}</text>'
+            + f'<text x="{x + w / 2}" y="{y + 33}" text-anchor="middle" font-size="11" fill="var(--svg-muted)">{sub}</text>')
+
+
+D["c679997d-e70a"] = """<h1>Thin pointers carry an address; wide pointers carry metadata too</h1>
+<svg viewBox="0 0 628 372" width="628" height="372">""" + marker("ptr12") + "".join([
+    line_of(2, 14, "On a 64-bit computer: thin pointers take 8 bytes; wide pointers take 16.", 12),
+    # Row 1: thin pointer
+    line_of(2, 46, "Thin pointer: &amp;[u8; 4] or Box&lt;u64&gt; (8 bytes)", 12.5, "ink", 650),
+    word(2, 56, 112, 42, "ptr", "8 bytes", "blue"),
+    '<path d="M114 77 H296" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ptr12)"/>',
+    f'<rect x="304" y="56" width="212" height="42" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(316, 74, "[114, 117, 115, 116]", 12, "ink", 650, CODE),
+    line_of(316, 90, "length 4 is part of the type", 11),
+    # Divider
+    '<path d="M0 116 H628" stroke="var(--divider)" stroke-width="1"/>',
+    # Row 2: slice wide pointer
+    line_of(2, 140, "Slice wide pointer: &amp;[u8], &amp;str or Box&lt;[u8]&gt; (16 bytes)", 12.5, "ink", 650),
+    word(2, 150, 112, 42, "ptr", "8 bytes", "blue"),
+    word(118, 150, 112, 42, "len: 4", "8 bytes", "acc"),
+    '<path d="M58 192 V204 H270 V171 H296" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ptr12)"/>',
+    f'<rect x="304" y="150" width="256" height="42" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(316, 168, "[114, 117, 115, 116]", 12, "ink", 650, CODE),
+    line_of(316, 184, "length 4 is carried in the pointer", 11),
+    # Divider
+    '<path d="M0 220 H628" stroke="var(--divider)" stroke-width="1"/>',
+    # Row 3: trait-object wide pointer
+    line_of(2, 244, "Trait-object wide pointer: &amp;dyn Display or Box&lt;dyn Display&gt; (16 bytes)", 12.5, "ink", 650),
+    word(2, 256, 112, 42, "data ptr", "8 bytes", "blue"),
+    word(118, 256, 112, 42, "vtable ptr", "8 bytes", "warm"),
+    '<path d="M58 298 V312 H270 V274 H296" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ptr12)"/>',
+    '<path d="M230 277 H252 V318 H296" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ptr12)"/>',
+    f'<rect x="304" y="256" width="176" height="36" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(316, 278, "42_u16  (2 bytes)", 12, "ink", 650, CODE),
+    f'<rect x="304" y="300" width="320" height="36" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(316, 322, "vtable: size 2 · align 2 · drop · fmt", 11.5, "ink", 650, CODE),
+    # Footer
+    line_of(2, 362, "Pointers to a custom DST such as &amp;Record&lt;[u8]&gt; carry the metadata of its last field.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 12: Vec vs Box<[u8]> and Rc<String> vs Rc<str>
+D["00927ab7-a796"] = """<h1>Fixed-length heap values drop spare capacity or an extra hop</h1>
+<svg viewBox="0 0 628 364" width="628" height="364">""" + PAD + marker("own12") + "".join([
+    line_of(2, 14, "Owned bytes: Vec&lt;u8&gt; (24 bytes on stack) vs Box&lt;[u8]&gt; (16 bytes on stack)", 12.5, "ink", 650),
+    # Vec<u8>
+    line_of(2, 40, "Vec&lt;u8&gt;", 12, "muted", 650, CODE),
+    word(78, 24, 70, 38, "ptr", "8 B", "blue"),
+    word(150, 24, 70, 38, "len: 4", "8 B", "acc"),
+    word(222, 24, 70, 38, "cap: 8", "8 B", "warm"),
+    '<path d="M113 62 V72 H334 V43 H356" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own12)"/>',
+    grid(364, 26, [("4 bytes", 4, "blue"), ("", 4, None)], 26),
+    line_of(364, 76, "heap: 4 used, 4 spare", 11),
+    # Box<[u8]>
+    line_of(2, 114, "Box&lt;[u8]&gt;", 12, "muted", 650, CODE),
+    word(78, 98, 70, 38, "ptr", "8 B", "blue"),
+    word(150, 98, 70, 38, "len: 4", "8 B", "acc"),
+    '<path d="M113 136 V146 H334 V117 H356" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own12)"/>',
+    grid(364, 100, [("4 bytes", 4, "green")], 26),
+    line_of(364, 150, "heap: 4 bytes, exact fit", 11),
+    # Divider
+    '<path d="M0 172 H628" stroke="var(--divider)" stroke-width="1"/>',
+    # Rc<String> vs Rc<str>
+    line_of(2, 196, "Shared text: Rc&lt;String&gt; (2 heap allocations) vs Rc&lt;str&gt; (1 heap allocation)", 12.5, "ink", 650),
+    # Rc<String>
+    line_of(2, 224, "Rc&lt;String&gt;", 11.5, "muted", 650, CODE),
+    word(86, 208, 70, 38, "ptr", "8 B", "blue"),
+    '<path d="M156 227 H184" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own12)"/>',
+    f'<rect x="192" y="208" width="234" height="38" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(202, 224, "counts (16 B) + String (24 B)", 11.5, "ink", 650, CODE),
+    line_of(202, 239, "heap allocation 1 (40 bytes)", 10.5),
+    '<path d="M426 227 H454" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own12)"/>',
+    f'<rect x="462" y="208" width="154" height="38" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(474, 224, "\"hello\" (5 B)", 11.5, "ink", 650, CODE),
+    line_of(474, 239, "heap allocation 2", 10.5),
+    # Rc<str>
+    line_of(2, 292, "Rc&lt;str&gt;", 11.5, "muted", 650, CODE),
+    word(86, 276, 70, 38, "ptr", "8 B", "blue"),
+    word(158, 276, 70, 38, "len: 5", "8 B", "acc"),
+    '<path d="M121 314 V324 H254 V295 H276" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#own12)"/>',
+    f'<rect x="284" y="276" width="268" height="38" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(296, 292, "counts (16 B) + \"hello\" (5 B)", 11.5, "ink", 650, CODE),
+    line_of(296, 307, "one heap allocation (24 bytes with padding)", 10.5),
+    # Footer
+    line_of(2, 352, "String (24 B) and Box&lt;str&gt; (16 B) follow the same split as Vec&lt;u8&gt; and Box&lt;[u8]&gt;.", 11.5),
+]) + "</svg>"
