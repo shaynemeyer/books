@@ -1552,3 +1552,1015 @@ D["2e5e2605-53d5"] = (
     + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
 )
 
+
+# ---------------------------------------------------------------------------
+# Chapter 16: System Calls and OS Interfaces
+# ---------------------------------------------------------------------------
+
+def word2(x, y, w, h, top, sub1, sub2, color):
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+            + f'<text x="{x + w / 2}" y="{y + 18}" text-anchor="middle" font-size="11.5" font-weight="650" font-family="{CODE}" fill="var(--svg-ink)">{top}</text>'
+            + f'<text x="{x + w / 2}" y="{y + 34}" text-anchor="middle" font-size="10.5" fill="var(--svg-muted)">{sub1}</text>'
+            + f'<text x="{x + w / 2}" y="{y + 49}" text-anchor="middle" font-size="10.5" fill="var(--svg-muted)">{sub2}</text>')
+
+# Chapter 16: concept map (16.1–16.7)
+D["a1c4e9b2-3d70"] = "<h1>Chapter 16 at a glance: crossing from Rust into the operating system</h1>" + DOWN.join([
+    band("Talking to the kernel (16.1 and 16.2)",
+         box("libc and syscalls", "Trap into the kernel, check -1 + errno, retry EINTR, and uphold I/O safety", "blue"),
+         box("Platform abstractions", "Isolate #[cfg] behind a private mod imp backend with a portable facade", "blue")),
+    band("Processes and their environment (16.3 and 16.4)",
+         box("Subprocesses", "Command, pipes, avoiding pipe deadlocks, reaping zombies, and unsafe pre_exec", "acc"),
+         box("Env &amp; arguments", "OsStr / OsString boundaries and why env::set_var is unsafe in Rust 2024", "acc")),
+    band("Interrupts and portability (16.5 and 16.6)",
+         box("Signals &amp; interrupts", "Async-signal-safety, AtomicBool flags via sigaction, and waking syscalls", "warm"),
+         box("Cross-platform design", "Target consts, path lists, and macOS / Linux / Windows differences", "warm")),
+    band("Put it together (16.7)",
+         box("Project B: sync &amp; shutdown", "F_FULLFSYNC / F_BARRIERFSYNC, parent-dir sync, and signal-safe close()", "green"),
+         box("Project C starts: diskmap", "macOS MetadataExt + libc::statfs isolated from a portable fallback", "green")),
+])
+
+
+# Chapter 16: User space <-> kernel boundary (16.1)
+D["b7e2f4a8-19c3"] = """<h1>Crossing the user-space / kernel boundary on Unix and Windows</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("sc16") + "".join([
+    line_of(2, 14, "Safe Rust calls std; std calls libc (or Win32); the CPU traps into kernel privilege ring", 12.2, "ink", 650),
+    # User space box
+    '<rect x="2" y="28" width="624" height="94" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 46, "USER SPACE (unprivileged)", 11, "muted", 650),
+    word(14, 56, 174, 52, "Your Rust code", "File::open / sync_all()", "blue"),
+    '<path d="M188 82 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sc16)"/>',
+    word(222, 56, 184, 52, "std::sys (PAL)", "converts paths, checks -1", "grey"),
+    '<path d="M406 82 H432" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sc16)"/>',
+    word(440, 56, 174, 52, "libc / libSystem", "open(), fcntl(), errno", "acc"),
+
+    # Privilege boundary line
+    '<path d="M2 146 H626" stroke="var(--svg-red)" stroke-width="2" stroke-dasharray="6 4"/>',
+    line_of(152, 141, "CPU trap: svc #0 (AArch64) / syscall (x86-64)", 11.5, "ink", 650, CODE),
+
+    # Arrow down & up across boundary (clean, zero box overlap)
+    '<path d="M527 108 V164" fill="none" stroke="var(--arrow)" stroke-width="1.8" marker-end="url(#sc16)"/>',
+    '<path d="M101 170 V114" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#sc16)"/>',
+
+    # Kernel space box
+    '<rect x="2" y="170" width="624" height="74" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(12, 188, "KERNEL SPACE (privileged)", 11, "muted", 650),
+    word(14, 196, 174, 38, "Return fd or -1", "sets thread-local errno", "green"),
+    '<path d="M222 215 H194" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#sc16)"/>',
+    word(222, 196, 184, 38, "VFS / APFS / ext4", "permissions, page cache", "grey"),
+    '<path d="M440 215 H412" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sc16)"/>',
+    word(440, 196, 174, 38, "Syscall dispatch", "validates args &amp; fd table", "acc"),
+
+    # Explanatory callout cleanly at the bottom
+    '<rect x="2" y="256" width="624" height="56" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(12, 275, "Why Rust calls libc instead of raw syscall instructions on macOS &amp; Windows:", 11.4, "ink", 650),
+    line_of(12, 293, "macOS (libSystem) and Windows (ntdll/kernel32) do not stabilize raw syscall numbers;", 11.2),
+    line_of(12, 307, "only Linux stabilizes its syscall ABI — and libc still manages thread-local errno.", 11.2),
+]) + "</svg>"
+
+
+# Chapter 16: cvt / cvt_r error pipeline and I/O safety (16.1)
+D["c3d8a1e6-50b4"] = """<h1>From raw -1 / errno to io::Result and I/O-safe descriptors</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("io16") + "".join([
+    line_of(2, 14, "1. Wrapping a C syscall: read last_os_error() immediately and retry EINTR", 12.2, "ink", 650),
+    word(2, 28, 142, 48, "unsafe { libc::op() }", "returns i32 or -1", "acc"),
+    '<path d="M144 52 H166" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#io16)"/>',
+    word(174, 28, 146, 48, "check_syscall(ret)", "ret &lt; 0 → last_os_error()", "blue"),
+    '<path d="M320 52 H342" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#io16)"/>',
+    word(350, 28, 134, 48, "kind == Interrupted?", "EINTR: loop &amp; retry", "warm"),
+    '<path d="M484 52 H506" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#io16)"/>',
+    word(514, 28, 112, 48, "io::Result&lt;T&gt;", "Ok(fd) or Err(e)", "green"),
+    '<path d="M417 76 V96 H73 V82" fill="none" stroke="var(--warm-border)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#io16)"/>',
+    line_of(148, 91, "yes (EINTR) — retry via retry_eintr()", 11, "muted", 600),
+
+    '<path d="M0 112 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 134, "2. I/O safety (std::os::fd): ownership for file descriptors, just like references for memory", 12.2, "ink", 650),
+    word2(2, 148, 186, 62, "RawFd (i32)", "Copy, unchecked integer", "may be closed or -1!", "warm"),
+    word2(208, 148, 200, 62, "BorrowedFd&lt;'a&gt;", "Copy, lifetime-bound borrow", "cannot outlive owner or close", "blue"),
+    word2(428, 148, 198, 62, "OwnedFd (4 B)", "Exclusive owner, closes on Drop", "never -1 → Option is 4 B!", "green"),
+
+    '<rect x="2" y="226" width="624" height="54" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 246, "Never let another OS call run between a failing libc call and io::Error::last_os_error() —", 11.5, "ink", 650),
+    line_of(12, 264, "even formatting or logging can overwrite thread-local errno before you read it.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 16: Platform abstraction strategies (16.2)
+D["d9f0c5b7-82a1"] = """<h1>Platform abstraction: one portable facade over per-OS backends</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("pa16") + "".join([
+    line_of(2, 14, "The mod imp pattern keeps #[cfg(...)] out of callers and makes every OS compile cleanly", 12.2, "ink", 650),
+    '<rect x="74" y="28" width="480" height="50" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(92, 48, "Public portable API (src/lib.rs)", 12, "ink", 650),
+    line_of(92, 66, "disk_block_info(path: &amp;Path) -&gt; io::Result&lt;DiskBlockInfo&gt;", 11.3, "ink", 400, CODE),
+
+    '<path d="M314 78 V106" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    '<path d="M104 106 H524" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    '<path d="M104 106 V126" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pa16)"/>',
+    '<path d="M314 106 V126" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pa16)"/>',
+    '<path d="M524 106 V126" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pa16)"/>',
+
+    # Three backend boxes
+    '<rect x="2" y="132" width="200" height="92" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(12, 150, "#[cfg(target_os = \"macos\")]", 10.5, "ink", 650, CODE),
+    line_of(12, 168, "mod macos", 11.5, "ink", 650, CODE),
+    line_of(12, 186, "std::os::macos::fs", 11, "muted", 400, CODE),
+    line_of(12, 202, "st_blocks*512, st_flags,", 11),
+    line_of(12, 216, "libc::statfs, F_FULLFSYNC", 11),
+
+    '<rect x="214" y="132" width="200" height="92" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(224, 150, "#[cfg(all(unix, not(macos)))]", 10.2, "ink", 650, CODE),
+    line_of(224, 168, "mod unix", 11.5, "ink", 650, CODE),
+    line_of(224, 186, "std::os::unix::fs", 11, "muted", 400, CODE),
+    line_of(224, 202, "blocks()*512, ino(), dev(),", 11),
+    line_of(224, 216, "fsync(2) / fdatasync(2)", 11),
+
+    '<rect x="426" y="132" width="200" height="92" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(436, 150, "#[cfg(not(unix))]", 10.5, "ink", 650, CODE),
+    line_of(436, 168, "mod windows / portable", 11.5, "ink", 650, CODE),
+    line_of(436, 186, "std::fs::Metadata", 11, "muted", 400, CODE),
+    line_of(436, 202, "meta.len() fallback,", 11),
+    line_of(436, 216, "FlushFileBuffers", 11),
+
+    line_of(2, 248, "Every backend exposes the exact same internal function signatures, so adding a new caller", 11.5),
+    line_of(2, 266, "never duplicates #[cfg] blocks — the exact strategy used by Rust's std::sys and Project C.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 16: Unix fork + exec + wait lifecycle (16.3)
+D["e4a7b2d9-61f8"] = """<h1>Unix subprocess lifecycle: spawn, pre_exec hazard, execve, and wait</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("pr16") + "".join([
+    line_of(2, 14, "Child has no Drop impl — you must call wait() or wait_with_output() to reap zombies", 12.2, "ink", 650),
+
+    # Three lanes
+    line_of(2, 58, "Parent", 11.5, "ink", 650),
+    '<path d="M62 54 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(68, 34, 134, 40, "Command::spawn()", "creates pipes + forks", "blue"),
+    word(236, 34, 162, 40, "writes stdin &amp; drops it", "sends EOF to child", "blue"),
+    word(434, 34, 188, 40, "child.wait() / output()", "reaps exit code or signal", "green"),
+
+    line_of(2, 134, "Child", 11.5, "ink", 650),
+    '<path d="M62 130 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(132, 110, 140, 40, "unsafe pre_exec", "async-signal-safe ONLY!", "warm"),
+    '<path d="M272 130 H294" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pr16)"/>',
+    word(302, 110, 118, 40, "execve(prog)", "replaces image", "acc"),
+    '<path d="M420 130 H442" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pr16)"/>',
+    word(450, 110, 140, 40, "exits → ZOMBIE", "until parent calls wait()", "grey"),
+
+    # Arrows between parent and child
+    '<path d="M135 74 V104" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pr16)"/>',
+    '<path d="M520 110 V80" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#pr16)"/>',
+
+    '<path d="M0 170 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 194, "ExitStatus on Unix: two mutually exclusive ways a child ends", 12, "ink", 650),
+    '<rect x="2" y="206" width="302" height="58" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 226, "Normal exit (e.g. exit(0) or exit(2))", 11.5, "ink", 650),
+    line_of(12, 246, "status.code() == Some(n),  signal() == None", 11, "ink", 400, CODE),
+
+    '<rect x="320" y="206" width="306" height="58" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(330, 226, "Killed by signal (e.g. SIGTERM = 15)", 11.5, "ink", 650),
+    line_of(330, 246, "status.code() == None,  signal() == Some(15)", 11, "ink", 400, CODE),
+
+    line_of(2, 286, "Without pre_exec, std uses posix_spawn on macOS &amp; Linux to avoid fork's multithreaded hazards.", 11.3),
+]) + "</svg>"
+
+
+# Chapter 16: Subprocess pipe deadlock vs wait_with_output (16.3)
+D["f0c9d3e1-47b6"] = """<h1>Pipe deadlock when parent waits before draining child stdout</h1>
+<svg viewBox="0 0 628 264" width="628" height="264">""" + marker("pp16") + "".join([
+    line_of(2, 14, "Broken: calling child.wait() while stdout is piped and unread", 12.2, "ink", 650),
+    word(2, 28, 174, 48, "Parent", "blocked inside child.wait()", "warm"),
+    '<path d="M176 44 H222" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#pp16)"/>',
+    word(230, 28, 168, 48, "OS pipe buffer (FULL)", "64 KiB full — write blocks!", "acc"),
+    '<path d="M444 60 H404" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#pp16)"/>',
+    word(452, 28, 174, 48, "Child", "blocked writing to stdout", "warm"),
+    line_of(198, 94, "DEADLOCK: neither process can ever make progress", 11.5, "ink", 650),
+
+    '<path d="M0 112 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 134, "Safe: close stdin for EOF, then drain stdout &amp; stderr with wait_with_output()", 12.2, "ink", 650),
+    word(2, 148, 186, 52, "1. drop(child.stdin.take())", "closes write end → child sees EOF", "blue"),
+    '<path d="M188 174 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pp16)"/>',
+    word(222, 148, 194, 52, "2. child.wait_with_output()", "drains stdout &amp; stderr concurrently", "green"),
+    '<path d="M416 174 H442" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pp16)"/>',
+    word(450, 148, 176, 52, "3. waitpid() reaps child", "returns Output { status, .. }", "green"),
+
+    line_of(2, 224, "For large stdin payloads (> pipe buffer), write stdin on a scoped thread while draining stdout", 11.5),
+    line_of(2, 242, "so parent writing stdin and child writing stdout cannot fill both pipes at the same time.", 11.5),
+]) + "</svg>"
+
+
+# Chapter 16: Why std::env::set_var became unsafe in Rust 2024 (16.4)
+D["18b6e4a9-7c25"] = """<h1>Why Rust 2024 made std::env::set_var and remove_var unsafe</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("ev16") + "".join([
+    line_of(2, 14, "POSIX has no lock around global char **environ — concurrent setenv + getenv is UB!", 12.2, "ink", 650),
+
+    line_of(2, 54, "Thread 1", 11.5, "ink", 650),
+    '<path d="M72 50 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(82, 30, 172, 40, "env::set_var(\"K\", \"V\")", "calls libc::setenv()", "warm"),
+    '<path d="M254 50 H282" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ev16)"/>',
+    word(290, 30, 210, 40, "realloc(environ) moves array", "old environ pointer is FREED!", "acc"),
+
+    line_of(2, 118, "Thread 2", 11.5, "ink", 650),
+    '<path d="M72 114 H624" stroke="var(--svg-stroke)" stroke-width="1.2"/>',
+    word(138, 94, 176, 40, "C lib / localtime_r / getenv", "reads global environ", "blue"),
+    '<path d="M314 114 H342" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#ev16)"/>',
+    word(350, 94, 244, 40, "reads freed/torn pointer → UB!", "C code ignores any Rust Mutex", "acc"),
+    '<path d="M395 70 V90" fill="none" stroke="var(--svg-red)" stroke-width="2" stroke-dasharray="3 2"/>',
+
+    '<path d="M0 154 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 178, "Safe alternatives that never mutate the parent's global environ:", 12.2, "ink", 650),
+    '<rect x="2" y="192" width="304" height="84" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(12, 212, "1. Pass env to child via Command::env", 11.5, "ink", 650),
+    line_of(12, 232, "Command::new(prog).env(\"K\", \"V\")", 11, "ink", 400, CODE),
+    line_of(12, 252, "Mutates only the child's envp array;", 11.3),
+    line_of(12, 268, "100% safe, zero effect on other threads.", 11.3),
+
+    '<rect x="320" y="192" width="306" height="84" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(330, 212, "2. Inject lookup closure in library code", 11.5, "ink", 650),
+    line_of(330, 232, "parse(args, |k| env::var_os(k))", 11, "ink", 400, CODE),
+    line_of(330, 252, "Tests pass a HashMap closure in parallel", 11.3),
+    line_of(330, 268, "without ever calling unsafe set_var().", 11.3),
+]) + "</svg>"
+
+
+# Chapter 16: OsStr / OsString encoding boundaries (16.4)
+D["2d5f8c1b-93e4"] = """<h1>OS strings vs UTF-8: why args_os and var_os never panic</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("os16") + "".join([
+    line_of(2, 14, "Operating systems do not guarantee UTF-8 in filenames, arguments, or environment values", 12.2, "ink", 650),
+
+    # Unix row
+    word2(2, 30, 174, 58, "Unix (macOS / Linux)", "arbitrary non-NUL bytes", "e.g. [0x66, 0xFF, 0x6F]", "blue"),
+    '<path d="M176 59 H204" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#os16)"/>',
+    word2(212, 30, 186, 58, "OsStr / OsString", "opaque platform encoding", "OsStrExt::as_bytes() on Unix", "acc"),
+    '<path d="M398 59 H426" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#os16)"/>',
+    word2(434, 30, 192, 58, "Safe conversion", "to_str() → Option&lt;&amp;str&gt;", "to_string_lossy() → Cow", "green"),
+
+    # Windows row
+    word2(2, 102, 174, 58, "Windows (Win32)", "arbitrary 16-bit code units", "may hold unpaired surrogates", "grey"),
+    '<path d="M176 131 H204" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#os16)"/>',
+    word2(212, 102, 186, 58, "OsStr / OsString", "WTF-8 superset of UTF-8", "OsStrExt::encode_wide()", "acc"),
+    '<path d="M398 131 H426" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#os16)"/>',
+    word2(434, 102, 192, 58, "Path / PathBuf", "wraps OsStr / OsString", "round-trips any OS path!", "green"),
+
+    '<path d="M0 174 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 198, "Compare panicking vs non-panicking std::env APIs:", 12, "ink", 650),
+    '<rect x="2" y="210" width="302" height="72" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(12, 230, "env::args() / env::var(\"K\")", 11.5, "ink", 650, CODE),
+    line_of(12, 250, "args() PANICS on non-UTF-8;", 11),
+    line_of(12, 266, "var() returns Err(VarError::NotUnicode)", 11),
+
+    '<rect x="320" y="210" width="306" height="72" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(330, 230, "env::args_os() / env::var_os(\"K\")", 11.5, "ink", 650, CODE),
+    line_of(330, 250, "Never panics on raw OS bytes;", 11),
+    line_of(330, 266, "feeds directly into PathBuf &amp; CString", 11),
+]) + "</svg>"
+
+
+# Chapter 16: Asynchronous signal delivery & deadlock hazard (16.5)
+D["3e9a1d7f-b408"] = """<h1>Why signal handlers must only call async-signal-safe operations</h1>
+<svg viewBox="0 0 628 300" width="628" height="300">""" + marker("sg16") + "".join([
+    line_of(2, 14, "A Unix signal hijacks an arbitrary thread mid-instruction — on the SAME thread's stack!", 12.2, "ink", 650),
+
+    # Left column: broken handler
+    line_of(2, 42, "BROKEN: println! or malloc inside handler", 12, "ink", 650),
+    '<rect x="2" y="52" width="300" height="206" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    word(14, 64, 276, 40, "1. Thread holds stdout / malloc lock", "inside println! or Vec::push", "blue"),
+    '<path d="M152 104 V120" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#sg16)"/>',
+    line_of(162, 116, "SIGINT interrupts thread!", 11, "ink", 650),
+    word(14, 126, 276, 44, "2. Signal handler runs on same stack", "calls println!(\"shutting down\")", "acc"),
+    '<path d="M152 170 V188" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#sg16)"/>',
+    word(14, 194, 276, 52, "3. Tries to lock SAME stdout mutex", "DEADLOCK FOREVER (self-lock!)", "warm"),
+
+    # Right column: safe handler
+    line_of(326, 42, "SAFE: AtomicBool store inside handler", 12, "ink", 650),
+    '<rect x="326" y="52" width="300" height="206" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    word(338, 64, 276, 40, "1. Thread holds stdout / malloc lock", "running normal Rust code", "blue"),
+    '<path d="M476 104 V120" fill="none" stroke="var(--arrow)" stroke-width="1.8" marker-end="url(#sg16)"/>',
+    line_of(486, 116, "SIGINT interrupts thread", 11, "ink", 650),
+    word(338, 126, 276, 44, "2. extern \"C\" fn handler", "FLAG.store(true, Relaxed)", "green"),
+    '<path d="M476 170 V188" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#sg16)"/>',
+    word(338, 194, 276, 52, "3. Handler returns immediately", "thread resumes, unlocks, sees flag", "green"),
+
+    line_of(2, 282, "Also forbidden in handlers: panicking (unwinding across C FFI is UB), allocating, or locking any Mutex.", 11.3),
+]) + "</svg>"
+
+
+# Chapter 16: Signal-safe shutdown loop (16.5)
+D["4f2c6b8e-05d9"] = """<h1>Cooperative signal-safe shutdown: sigaction flag + EINTR wakeup</h1>
+<svg viewBox="0 0 628 248" width="628" height="248">""" + marker("sd16") + "".join([
+    line_of(2, 14, "Keep signal handlers trivial and move all real cleanup back to the normal Rust event loop", 12.2, "ink", 650),
+
+    word2(2, 32, 132, 58, "SIGINT / SIGTERM", "OS delivers signal", "async interrupt", "acc"),
+    '<path d="M134 61 H156" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sd16)"/>',
+    word2(164, 32, 144, 58, "sigaction handler", "SHUTDOWN.store(true)", "no SA_RESTART", "warm"),
+    '<path d="M308 61 H330" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sd16)"/>',
+    word2(338, 32, 134, 58, "Main loop wakes", "sees EINTR or flag", "finishes batch", "blue"),
+    '<path d="M472 61 H494" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sd16)"/>',
+    word2(502, 32, 124, 58, "guard.close()", "flushes &amp; fsyncs,", "releases LockFile", "green"),
+
+    '<rect x="2" y="108" width="624" height="126" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 128, "Scaling up for blocking event loops &amp; production services:", 12, "ink", 650),
+    line_of(12, 150, "• Leaving SA_RESTART clear makes blocking read()/accept() return EINTR so the loop re-checks the flag.", 11.4),
+    line_of(12, 170, "• The self-pipe trick writes 1 byte to a nonblocking pipe (write(2) is async-signal-safe) to wake poll/kqueue/epoll.", 11.4),
+    line_of(12, 190, "• Production crates (signal-hook, ctrlc, tokio::signal) wrap these patterns and add Windows Ctrl+C support.", 11.4),
+    line_of(12, 212, "• Never rely on signals for SIGKILL — only WAL + fsync (Ch 16–18) survives SIGKILL or power loss.", 11.1, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 16: Cross-platform OS divergence visual stack (16.6)
+D["5a8d3e2c-f16b"] = """<h1>Where macOS, Linux, and Windows diverge at the OS boundary</h1>
+<svg viewBox="0 0 628 294" width="628" height="294">""" + "".join([
+    line_of(2, 14, "Four OS behaviors that break Unix-only assumptions if you do not plan for them early", 12.2, "ink", 650),
+
+    # Header row
+    '<rect x="2" y="28" width="136" height="28" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 46, "OS mechanism", 11.5, "ink", 650),
+    '<rect x="144" y="28" width="156" height="28" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.2"/>',
+    line_of(154, 46, "macOS (Darwin)", 11.5, "ink", 650),
+    '<rect x="306" y="28" width="156" height="28" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(316, 46, "Linux", 11.5, "ink", 650),
+    '<rect x="468" y="28" width="158" height="28" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+    line_of(478, 46, "Windows", 11.5, "ink", 650),
+
+    # Row 1: Durable sync
+    '<rect x="2" y="62" width="136" height="48" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1"/>',
+    line_of(10, 82, "Durable sync", 11.3, "ink", 650),
+    line_of(10, 98, "File::sync_all()", 10.5, "muted", 400, CODE),
+    '<rect x="144" y="62" width="156" height="48" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1"/>',
+    line_of(152, 82, "fcntl(F_FULLFSYNC)", 10.8, "ink", 600, CODE),
+    line_of(152, 98, "fsync() leaves drive cache", 10.5),
+    '<rect x="306" y="62" width="156" height="48" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1"/>',
+    line_of(314, 82, "fsync / fdatasync", 10.8, "ink", 600, CODE),
+    line_of(314, 98, "plus dir fsync on create", 10.5),
+    '<rect x="468" y="62" width="158" height="48" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1"/>',
+    line_of(476, 82, "FlushFileBuffers", 10.8, "ink", 600, CODE),
+    line_of(476, 98, "no File::open on dirs", 10.5),
+
+    # Row 2: Unlink while open
+    '<rect x="2" y="116" width="136" height="48" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1"/>',
+    line_of(10, 136, "Delete open file", 11.3, "ink", 650),
+    line_of(10, 152, "fs::remove_file", 10.5, "muted", 400, CODE),
+    '<rect x="144" y="116" width="156" height="48" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1"/>',
+    line_of(152, 136, "Allowed (POSIX unlink)", 10.8, "ink", 600),
+    line_of(152, 152, "freed on last fd close", 10.5),
+    '<rect x="306" y="116" width="156" height="48" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1"/>',
+    line_of(314, 136, "Allowed (POSIX unlink)", 10.8, "ink", 600),
+    line_of(314, 152, "freed on last fd close", 10.5),
+    '<rect x="468" y="116" width="158" height="48" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(476, 136, "Sharing violation!", 10.8, "ink", 650),
+    line_of(476, 152, "close handle FIRST", 10.5),
+
+    # Row 3: Paths & env
+    '<rect x="2" y="170" width="136" height="48" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1"/>',
+    line_of(10, 190, "Paths &amp; PATH", 11.3, "ink", 650),
+    line_of(10, 206, "sep / encoding", 10.5, "muted", 400),
+    '<rect x="144" y="170" width="156" height="48" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1"/>',
+    line_of(152, 190, "/ and :  (UTF-8 APFS)", 10.8, "ink", 600),
+    line_of(152, 206, "case-insensitive default", 10.5),
+    '<rect x="306" y="170" width="156" height="48" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1"/>',
+    line_of(314, 190, "/ and :  (raw bytes)", 10.8, "ink", 600),
+    line_of(314, 206, "case-sensitive ext4", 10.5),
+    '<rect x="468" y="170" width="158" height="48" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1"/>',
+    line_of(476, 190, "\\ and ;  (UTF-16/WTF-8)", 10.8, "ink", 600),
+    line_of(476, 206, "drive letters &amp; .exe", 10.5),
+
+    # Row 4: Shutdown / signals
+    '<rect x="2" y="224" width="136" height="48" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1"/>',
+    line_of(10, 244, "Interrupts", 11.3, "ink", 650),
+    line_of(10, 260, "Ctrl+C / stop", 10.5, "muted", 400),
+    '<rect x="144" y="224" width="156" height="48" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1"/>',
+    line_of(152, 244, "POSIX sigaction()", 10.8, "ink", 600, CODE),
+    line_of(152, 260, "SIGINT, SIGTERM, SIGPIPE", 10.5),
+    '<rect x="306" y="224" width="156" height="48" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1"/>',
+    line_of(314, 244, "POSIX sigaction()", 10.8, "ink", 600, CODE),
+    line_of(314, 260, "SIGINT, SIGTERM, signalfd", 10.5),
+    '<rect x="468" y="224" width="158" height="48" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1"/>',
+    line_of(476, 244, "Console Ctrl handler", 10.8, "ink", 600),
+    line_of(476, 260, "SetConsoleCtrlHandler", 10.5),
+]) + "</svg>"
+
+
+# Chapter 16: fsync vs F_BARRIERFSYNC vs F_FULLFSYNC + parent directory sync (16.7)
+D["6b1e9f4a-c27d"] = """<h1>How far each sync call pushes bytes — and why parent directories need syncing too</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("fs16") + "".join([
+    line_of(2, 14, "Four storage layers between BufWriter::write_all and permanent non-volatile flash/platters", 12.2, "ink", 650),
+
+    # Four storage columns
+    '<rect x="2" y="28" width="142" height="162" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(12, 46, "1. App buffer", 11.5, "ink", 650),
+    line_of(12, 62, "BufWriter&lt;File&gt;", 10.8, "muted", 400, CODE),
+
+    '<rect x="162" y="28" width="142" height="162" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(172, 46, "2. OS page cache", 11.5, "ink", 650),
+    line_of(172, 62, "kernel RAM", 10.8, "muted", 400),
+
+    '<rect x="322" y="28" width="142" height="162" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(332, 46, "3. Drive cache", 11.5, "ink", 650),
+    line_of(332, 62, "volatile SSD RAM!", 10.8, "muted", 400),
+
+    '<rect x="482" y="28" width="144" height="162" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(492, 46, "4. Stable media", 11.5, "ink", 650),
+    line_of(492, 62, "survives power loss", 10.8, "ink", 600),
+
+    # Horizontal arrows showing reach of each call
+    line_of(12, 86, "writer.flush()", 10.5, "ink", 650, CODE),
+    '<path d="M12 94 H228" fill="none" stroke="var(--blue-border)" stroke-width="2.5" marker-end="url(#fs16)"/>',
+
+    line_of(12, 118, "macOS fsync(2) / F_BARRIERFSYNC (ordered barrier)", 10.5, "ink", 650, CODE),
+    '<path d="M12 126 H392" fill="none" stroke="var(--warm-border)" stroke-width="2.5" marker-end="url(#fs16)"/>',
+
+    line_of(12, 152, "File::sync_all() → macOS F_FULLFSYNC / Linux fsync / Win FlushFileBuffers", 10.5, "ink", 650, CODE),
+    '<path d="M12 162 H568" fill="none" stroke="var(--green-border)" stroke-width="2.8" marker-end="url(#fs16)"/>',
+
+    '<path d="M0 206 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 228, "Don't forget the parent directory on Unix (kvstore::sync_parent_dir):", 12, "ink", 650),
+    word(2, 240, 196, 52, "1. Create &amp; write data.log", "sync_file(&amp;file, Full)", "blue"),
+    '<path d="M198 266 H224" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#fs16)"/>',
+    word(232, 240, 192, 52, "2. Open parent directory", "File::open(parent)?.sync_all()", "acc"),
+    '<path d="M424 266 H450" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#fs16)"/>',
+    word(458, 240, 168, 52, "3. Name is durable too", "file exists after power cut", "green"),
+]) + "</svg>"
+
+
+# Chapter 16: Project B after Chapter 16 (16.7)
+D["7c4f2a6d-e83b"] = (
+    "<h1>Project B after Chapter 16: kvstore adds durable sync modes and signal-safe shutdown</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Record, view &amp; buffer tests", "Ch 12–14 layout, raw-pointer scan and uninitialized read buffers", "blue"),
+        box("src/record.rs · view.rs · buffer.rs", "<b>Header</b>, <b>Record</b>, <b>BufferView</b> and <b>ReadBuffer</b>", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Guard tests &amp; doctests", "LockFile exclusion, close_with_sync(), E0382 and unused_must_use", "acc"),
+        box("src/guard.rs", "<b>LockFile</b> and <b>DataFileGuard</b> (now wired to <b>SyncMode</b> + parent-dir sync)", "acc"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Sync tests", "Full, Data and Barrier modes (F_BARRIERFSYNC on macOS) + parent-dir sync", "acc"),
+        box("src/sync.rs", "<b>SyncMode</b>, <b>sync_file</b> and <b>sync_parent_dir</b>", "acc"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Shutdown tests", "Cooperative loop flush + Unix SIGUSR2 sigaction flag delivery", "acc"),
+        box("src/shutdown.rs", "<b>ShutdownSignal</b> and <b>install_signal_handlers</b> (libc on Unix)", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> (adds <span class=\"mono\">libc</span> on Unix targets only)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div>'
+    + '<div class="row">'
+    + later("Log, WAL &amp; mmap", "Chapter 17") + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added or updated. Blue is existing. Dashed boxes are planned.</div>'
+)
+
+
+# Chapter 16: Project C (diskmap) starts: macOS metadata & statfs architecture (16.7)
+D["8d7a5b9e-14f2"] = """<h1>Project C starts: diskmap isolates macOS calls behind one platform boundary</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + marker("dm16") + "".join([
+    line_of(2, 14, "crates/project-c-diskmap (lib diskmap): macOS power with full Linux &amp; Windows CI coverage", 12.2, "ink", 650),
+
+    # Top portable facade
+    '<rect x="2" y="28" width="624" height="58" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(12, 48, "src/lib.rs — Portable public API (zero #[cfg] required in callers)", 12, "ink", 650),
+    line_of(12, 68, "FileMetadata · BsdFlags · VolumeInfo · inspect_file(path) · inspect_volume(path)", 11.2, "ink", 400, CODE),
+
+    # Arrows down to two backends
+    '<path d="M168 86 V112" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#dm16)"/>',
+    '<path d="M466 86 V112" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#dm16)"/>',
+
+    # macOS backend
+    '<rect x="2" y="118" width="346" height="122" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(12, 138, "src/macos.rs  #[cfg(target_os = \"macos\")]", 11.0, "ink", 650, CODE),
+    line_of(12, 160, "• std::os::macos::fs::MetadataExt (lstat):", 11.2, "ink", 600),
+    line_of(20, 176, "st_size, st_blocks*512, st_ino, st_dev, st_nlink", 9.9, "muted", 400, CODE),
+    line_of(20, 192, "st_flags → UF_COMPRESSED, UF_HIDDEN, SF_DATALESS", 9.9, "muted", 400, CODE),
+    line_of(12, 212, "• libc::statfs via MaybeUninit&lt;libc::statfs&gt;:", 11.2, "ink", 600),
+    line_of(20, 228, "f_fstypename (\"apfs\"), f_bsize, total &amp; avail", 9.9, "muted", 400, CODE),
+
+    # Portable backend
+    '<rect x="360" y="118" width="266" height="122" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(370, 138, "src/portable.rs  #[cfg(not(macos))]", 10.6, "ink", 650, CODE),
+    line_of(370, 160, "• Linux / other Unix:", 11.2, "ink", 600),
+    line_of(378, 176, "std::os::unix::fs::MetadataExt", 10.2, "muted", 400, CODE),
+    line_of(370, 196, "• Windows:", 11.2, "ink", 600),
+    line_of(378, 212, "fs::symlink_metadata().len()", 10.2, "muted", 400, CODE),
+    line_of(370, 228, "• inspect_volume → ErrorKind::Unsupported", 10.4, "muted", 400),
+
+    # Roadmap strip
+    line_of(2, 264, "Still to come in Project C:", 11.5, "ink", 650),
+    '<rect x="2" y="274" width="146" height="40" rx="4" fill="none" stroke="var(--svg-stroke)" stroke-width="1.2" stroke-dasharray="4 3"/>',
+    line_of(12, 291, "Dir walk &amp; APFS clones", 10.8, "ink", 600),
+    line_of(12, 305, "Chapter 17", 10.3, "muted"),
+
+    '<rect x="162" y="274" width="146" height="40" rx="4" fill="none" stroke="var(--svg-stroke)" stroke-width="1.2" stroke-dasharray="4 3"/>',
+    line_of(172, 291, "Parallel worker pool", 10.8, "ink", 600),
+    line_of(172, 305, "Chapter 20", 10.3, "muted"),
+
+    '<rect x="322" y="274" width="146" height="40" rx="4" fill="none" stroke="var(--svg-stroke)" stroke-width="1.2" stroke-dasharray="4 3"/>',
+    line_of(332, 291, "Scanner → TUI channel", 10.8, "ink", 600),
+    line_of(332, 305, "Chapter 21", 10.3, "muted"),
+
+    '<rect x="482" y="274" width="144" height="40" rx="4" fill="none" stroke="var(--svg-stroke)" stroke-width="1.2" stroke-dasharray="4 3"/>',
+    line_of(492, 291, "Atomics, dedup &amp; Trash", 10.8, "ink", 600),
+    line_of(492, 305, "Chapter 22", 10.3, "muted"),
+]) + "</svg>"
+
+
+# ---------------------------------------------------------------------------
+# Chapter 17: Filesystem and File I/O
+# ---------------------------------------------------------------------------
+
+# Chapter 17: concept map (17.1–17.7)
+D["9e2b4c7a-1d83"] = "<h1>Chapter 17 at a glance: paths, descriptors, buffering, mmap, and trees</h1>" + DOWN.join([
+    band("Paths and file handles (17.1 and 17.2)",
+         box("Paths &amp; components", "Path/PathBuf over OsStr, Path::join traps, and absolute vs canonicalize", "blue"),
+         box("Descriptors &amp; locks", "Kernel open file descriptions, shared cursors, pread/pwrite, and File::try_lock", "blue")),
+    band("Throughput and directory trees (17.3 and 17.4)",
+         box("Buffered vs raw I/O", "Collapsing thousands of syscalls with BufWriter/BufReader and line reuse", "acc"),
+         box("Directories &amp; rename", "Iterative walks, symlink-cycle defense, and atomic temp-sync-rename", "acc")),
+    band("Virtual memory and metadata (17.5 and 17.6)",
+         box("Memory-mapped files", "Zero-copy mmap into page cache, and why concurrent mutation/truncation is unsafe", "warm"),
+         box("Permissions &amp; metadata", "Unix mode bits, atomic 0o600 creation, and symlink_metadata vs metadata", "warm")),
+    band("Put it together (17.7)",
+         box("Project B: WAL &amp; mmap", "AppendLog, WriteAheadLog replay, and MappedLog feeding BufferView", "green"),
+         box("Project C: walk &amp; clones", "Iterative walk_dir, logical vs physical bytes, and APFS ATTR_CMNEXT_CLONEID", "green")),
+])
+
+
+# Chapter 17: Path::join trap and absolute vs canonicalize (17.1)
+D["b4f1d8c2-6e90"] = """<h1>Path::join replaces the base on absolute inputs; absolute vs canonicalize</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("pt17") + "".join([
+    line_of(2, 14, "1. Joining untrusted input with Path::join can escape the base directory completely", 12.2, "ink", 650),
+    word2(2, 28, 196, 56, "Path::new(\"/var/lib/kv\")", "base directory", "trusted prefix", "blue"),
+    '<path d="M198 56 H226" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pt17)"/>',
+    word2(234, 28, 168, 56, ".join(\"/etc/passwd\")", "starts with RootDir!", "replaces base!", "warm"),
+    '<path d="M402 56 H430" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#pt17)"/>',
+    word2(438, 28, 188, 56, "\"/etc/passwd\"", "base discarded silently!", "use join_confined()", "acc"),
+
+    '<path d="M0 102 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 124, "2. Inspecting components() rejects RootDir, Prefix, and ParentDir (..)", 12.2, "ink", 650),
+    word(2, 138, 134, 42, "Prefix(\"C:\")", "Windows drive/UNC", "warm"),
+    word(148, 138, 114, 42, "RootDir (/)", "replaces base", "warm"),
+    word(274, 138, 118, 42, "ParentDir (..)", "escapes upward", "warm"),
+    word(404, 138, 96, 42, "CurDir (.)", "skip safely", "grey"),
+    word(512, 138, 114, 42, "Normal(seg)", "safe to push", "green"),
+
+    '<path d="M0 198 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    '<rect x="2" y="212" width="304" height="68" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 232, "std::path::absolute(p)  (Rust 1.79)", 11.4, "ink", 650, CODE),
+    line_of(12, 250, "No filesystem syscalls; works on missing paths;", 11),
+    line_of(12, 266, "preserves symlinks and does not add \\\\?\\ on Win.", 11),
+
+    '<rect x="320" y="212" width="306" height="68" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(330, 232, "std::fs::canonicalize(p)", 11.4, "ink", 650, CODE),
+    line_of(330, 250, "Resolves every symlink (realpath); fails if missing;", 11),
+    line_of(330, 266, "returns extended \\\\?\\ UNC paths on Windows.", 11),
+]) + "</svg>"
+
+
+# Chapter 17: Kernel three-level file descriptor table (17.2)
+D["c8a3e5f1-20b7"] = """<h1>Kernel file tables: why try_clone shares a cursor while File::open does not</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("fd17") + "".join([
+    line_of(2, 14, "Three kernel structures sit behind every open Unix file handle", 12.2, "ink", 650),
+
+    # Column headers
+    line_of(14, 38, "1. Process fd table", 11.5, "ink", 650),
+    line_of(204, 38, "2. Open file descriptions", 11.5, "ink", 650),
+    line_of(454, 38, "3. Inode / vnode table", 11.5, "ink", 650),
+
+    # Process fd boxes
+    word(2, 48, 162, 44, "fd 3  (f1)", "File::open(p)", "blue"),
+    word(2, 104, 162, 44, "fd 4  (f2)", "f1.try_clone()", "blue"),
+    word(2, 174, 162, 44, "fd 5  (independent)", "second File::open(p)", "green"),
+
+    # Open file descriptions
+    '<rect x="198" y="54" width="214" height="86" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(208, 74, "Open File Description A", 11.5, "ink", 650),
+    line_of(208, 94, "offset = 2  (SHARED!)", 11.2, "ink", 600, CODE),
+    line_of(208, 112, "flags: O_RDWR | O_CLOEXEC", 10.5, "muted", 400, CODE),
+    line_of(208, 128, "refcount = 2 (f1 + f2)", 10.5, "muted"),
+
+    '<rect x="198" y="164" width="214" height="72" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(208, 184, "Open File Description B", 11.5, "ink", 650),
+    line_of(208, 204, "offset = 0  (INDEPENDENT)", 11.2, "ink", 600, CODE),
+    line_of(208, 222, "flags: O_RDONLY | O_CLOEXEC", 10.5, "muted", 400, CODE),
+
+    # Single inode box
+    '<rect x="448" y="88" width="178" height="114" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(458, 110, "Inode #65090192", 11.5, "ink", 650),
+    line_of(458, 130, "size, mode, owner,", 11),
+    line_of(458, 146, "nlink, block extents,", 11),
+    line_of(458, 162, "page cache pages,", 11),
+    line_of(458, 182, "advisory locks", 11, "ink", 600),
+
+    # Connecting arrows
+    '<path d="M164 70 L194 82" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#fd17)"/>',
+    '<path d="M164 126 L194 114" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#fd17)"/>',
+    '<path d="M164 196 H194" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#fd17)"/>',
+    '<path d="M412 96 L444 124" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#fd17)"/>',
+    '<path d="M412 200 L444 168" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#fd17)"/>',
+
+    # Bottom note on positional I/O
+    '<rect x="2" y="250" width="624" height="48" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(12, 270, "Positional I/O (FileExt::read_at / pread on Unix): takes &amp;self (shared!) and an explicit offset,", 11.3, "ink", 650),
+    line_of(12, 286, "bypassing the shared seek cursor so multiple threads can read one File concurrently without seeking.", 11.2),
+]) + "</svg>"
+
+
+# Chapter 17: Advisory locks (File::try_lock) vs LockFile (17.2)
+D["d2e9b6a4-73c1"] = """<h1>Kernel advisory locks (File::try_lock, Rust 1.89) vs create_new LockFile</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("lk17") + "".join([
+    line_of(2, 14, "File::try_lock() acquires a kernel-managed lock that auto-releases even after SIGKILL", 12.2, "ink", 650),
+
+    word2(2, 30, 186, 58, "Handle 1: f1.try_lock()", "exclusive lock granted", "Ok(())", "green"),
+    '<path d="M188 59 H222" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#lk17)"/>',
+    word2(230, 30, 168, 58, "Kernel inode lock", "held while fd is open", "freed on crash/SIGKILL", "blue"),
+    '<path d="M438 59 H404" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#lk17)"/>',
+    word2(446, 30, 180, 58, "Handle 2: f2.try_lock()", "blocked immediately!", "Err(WouldBlock)", "warm"),
+
+    '<path d="M0 106 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    '<rect x="2" y="120" width="304" height="108" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 140, "File::try_lock / try_lock_shared (1.89)", 11.4, "ink", 650),
+    line_of(12, 160, "• Kernel releases lock on close or crash/SIGKILL.", 11),
+    line_of(12, 178, "• Supports shared readers + exclusive writer.", 11),
+    line_of(12, 196, "• Advisory on Unix (cooperating processes only);", 11),
+    line_of(12, 212, "  mandatory on Windows (blocks other reads/writes).", 11),
+
+    '<rect x="320" y="120" width="306" height="108" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(330, 140, "LockFile via OpenOptions::create_new (15.7)", 11.4, "ink", 650),
+    line_of(330, 160, "• Visible on disk (can store owning PID inside).", 11),
+    line_of(330, 178, "• Works uniformly on network filesystems where", 11),
+    line_of(330, 194, "  kernel flock(2) may be unreliable.", 11),
+    line_of(330, 212, "• Leaves a stale lock file after SIGKILL / power cut.", 11),
+]) + "</svg>"
+
+
+# Chapter 17: Buffered vs raw I/O syscall count (17.3)
+D["e6c0a2d8-45f9"] = """<h1>Buffering collapses thousands of user/kernel traps into a handful of syscalls</h1>
+<svg viewBox="0 0 628 264" width="628" height="264">""" + marker("bf17") + "".join([
+    line_of(2, 14, "Writing 4,096 records of 16 bytes each (64 KiB total) — verified in ch17/buffered.rs", 12.2, "ink", 650),
+
+    # Top row: Unbuffered
+    line_of(2, 54, "Unbuffered", 11.5, "ink", 650),
+    word2(96, 30, 152, 52, "4,096 × write_all()", "16 bytes per call", "no userspace buffer", "warm"),
+    '<path d="M248 56 H286" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#bf17)"/>',
+    word2(294, 30, 176, 52, "4,096 write(2) syscalls", "4,096 user↔kernel traps!", "dominates runtime", "acc"),
+    '<path d="M470 56 H498" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#bf17)"/>',
+    word2(506, 30, 120, 52, "65,536 bytes", "in kernel cache", "slow!", "grey"),
+
+    '<path d="M0 100 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom row: Buffered
+    line_of(2, 144, "BufWriter", 11.5, "ink", 650),
+    word2(96, 118, 152, 52, "4,096 × write_all()", "copies into 8 KiB RAM", "pure userspace", "blue"),
+    '<path d="M248 144 H286" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#bf17)"/>',
+    word2(294, 118, 176, 52, "8 write(2) syscalls", "512× fewer kernel traps!", "8 × 8,192 bytes", "green"),
+    '<path d="M470 144 H498" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#bf17)"/>',
+    word2(506, 118, 120, 52, "65,536 bytes", "in kernel cache", "fast!", "green"),
+
+    '<rect x="2" y="190" width="624" height="62" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(12, 210, "Same rule for reading (BufReader, default 8 KiB): reading 4,096 lines takes only 9 read(2) calls.", 11.3, "ink", 650),
+    line_of(12, 228, "Reuse one String buffer with line.clear() + reader.read_line(&amp;mut line) instead of reader.lines()", 11.2),
+    line_of(12, 244, "to avoid 4,096 per-line heap allocations (keeping Chapter 7.4's promise).", 11.2),
+]) + "</svg>"
+
+
+# Chapter 17: Real benchmark chart from buffered_io.csv (17.3)
+def buffered_io_rows():
+    path = Path(__file__).resolve().parent / "buffered_io.csv"
+    with path.open() as f:
+        return [
+            (int(r["records"]), int(r["raw_syscalls"]), int(r["buf_syscalls"]), float(r["raw_us"]), float(r["buf_us"]), float(r["speedup"]))
+            for r in csv.DictReader(f)
+        ]
+
+
+def buffered_io_bars():
+    rows = buffered_io_rows()
+    max_us = max(r[3] for r in rows)
+    parts = [
+        line_of(2, 14, "Median of 11 release runs writing 16-byte records to disk (microseconds; shorter is faster)", 11.8),
+        '<rect x="2" y="28" width="12" height="12" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+        line_of(20, 38, "Unbuffered File::write_all", 11.5, "ink", 650),
+        '<rect x="220" y="28" width="12" height="12" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+        line_of(238, 38, "BufWriter (8 KiB buffer)", 11.5, "ink", 650),
+    ]
+    for i, (recs, raw_sys, buf_sys, raw_us, buf_us, speedup) in enumerate(rows):
+        y = 62 + i * 62
+        rw = max(4.0, raw_us / max_us * 330)
+        bw = max(4.0, buf_us / max_us * 330)
+        parts.append(line_of(2, y + 15, f"{recs:,} recs", 11.8, "ink", 650, CODE))
+        parts.append(line_of(2, y + 31, f"{speedup:.1f}x faster", 11, "muted", 400))
+        parts.append(f'<rect x="116" y="{y}" width="{rw:.1f}" height="18" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>')
+        parts.append(line_of(124 + rw, y + 13, f"{raw_us:,.1f} us ({raw_sys:,} calls)", 11))
+        parts.append(f'<rect x="116" y="{y + 22}" width="{bw:.1f}" height="18" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>')
+        parts.append(line_of(124 + bw, y + 35, f"{buf_us:,.1f} us ({buf_sys} calls)", 11))
+    parts.append(line_of(2, 326, "Apple M4 Pro, macOS 27.2, Rust 1.100.0 (cargo run --release --example buffered_io). Bars are to scale.", 11.2))
+    return "".join(parts)
+
+
+D["f1d7b3e5-89a2"] = """<h1>BufWriter cuts 25,000 small file writes from 36.0 ms down to 0.32 ms</h1>
+<svg viewBox="0 0 628 338" width="628" height="338">""" + buffered_io_bars() + "</svg>"
+
+
+# Chapter 17: Iterative directory walk & symlink-cycle defense (17.4)
+D["14a8c9e2-3b60"] = """<h1>Iterative directory traversal with an explicit stack and symlink-cycle defense</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("dw17") + "".join([
+    line_of(2, 14, "An explicit Vec&lt;PathBuf&gt; stack avoids call-stack overflow; file_type() skips symlink cycles", 12.2, "ink", 650),
+
+    # Left: Directory tree
+    line_of(2, 42, "Directory tree on disk", 11.8, "ink", 650),
+    word(2, 54, 134, 38, "root/", "popped first", "blue"),
+    '<path d="M69 92 V114 H104" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    '<path d="M69 114 V166 H104" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    word(106, 98, 128, 36, "a.txt", "is_file() → count", "green"),
+    word(106, 148, 128, 36, "sub/", "is_dir() → push", "blue"),
+
+    '<path d="M170 184 V206 H204" fill="none" stroke="var(--arrow)" stroke-width="1.5"/>',
+    '<path d="M170 206 V252 H204" fill="none" stroke="var(--svg-red)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+    word(206, 190, 148, 36, "deep/b.txt", "is_file() → count", "green"),
+    word(206, 236, 148, 36, "loop → root/", "is_symlink() → SKIP!", "warm"),
+
+    # Cycle arrow curving cleanly around the right edge of deep/b.txt back to root
+    '<path d="M354 254 C396 248 394 70 142 70" fill="none" stroke="var(--svg-red)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#dw17)"/>',
+    line_of(264, 140, "cycle avoided!", 11, "ink", 650),
+
+    # Right: Explicit heap stack
+    '<rect x="406" y="42" width="220" height="232" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(418, 62, "Heap stack: Vec&lt;PathBuf&gt;", 11.5, "ink", 650),
+    word(418, 74, 196, 38, "1. pop root/", "read_dir() + sort children", "blue"),
+    word(418, 120, 196, 38, "2. pop sub/", "push sub/deep, skip loop", "blue"),
+    word(418, 166, 196, 38, "3. pop sub/deep/", "count b.txt, stack empty", "green"),
+    line_of(418, 226, "• Never overflows thread stack", 11),
+    line_of(418, 244, "• file_type() does not follow", 11),
+    line_of(418, 260, "  symlinks (free on most OSes)", 11),
+]) + "</svg>"
+
+
+# Chapter 17: Atomic file replacement (17.4)
+D["27b5e1d4-9c08"] = """<h1>Atomic file replacement: temp file, sync, rename, and parent-dir sync</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("at17") + "".join([
+    line_of(2, 14, "Overwriting a file in place can leave half-written data on crash; rename(2) swaps atomically", 12, "ink", 650),
+
+    word2(2, 32, 140, 58, "1. .file.tmp", "same directory!", "create_new(true)", "blue"),
+    '<path d="M142 61 H162" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#at17)"/>',
+    word2(170, 32, 136, 58, "2. write + sync", "write_all() +", "file.sync_all()", "acc"),
+    '<path d="M306 61 H326" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#at17)"/>',
+    word2(334, 32, 136, 58, "3. fs::rename()", "atomic directory", "entry swap", "green"),
+    '<path d="M470 61 H490" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#at17)"/>',
+    word2(498, 32, 128, 58, "4. sync parent", "dir.sync_all()", "persists rename", "green"),
+
+    '<rect x="2" y="114" width="624" height="114" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(12, 134, "Three subtle rules for atomic replacement:", 11.8, "ink", 650),
+    line_of(12, 156, "1. Put the temp file in the SAME directory as the target — rename(2) fails with EXDEV across mounts.", 11.2),
+    line_of(12, 176, "2. Always sync the temp file BEFORE calling rename(2), or a crash can leave a 0-byte renamed file.", 11.2),
+    line_of(12, 196, "3. Close the temp file handle before fs::rename() so Windows does not reject it with a sharing error.", 11.2),
+    line_of(12, 214, "   (On Unix, readers holding the old file open keep seeing the old inode until they close it.)", 11),
+]) + "</svg>"
+
+
+# Chapter 17: mmap virtual memory to page cache mapping (17.5)
+D["3a9c6f0e-5d12"] = """<h1>Memory-mapped files: virtual pages point straight into the kernel page cache</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("mm17") + "".join([
+    line_of(2, 14, "mmap eliminates the read(2) copy into userspace — BufferView reads directly from page cache", 12, "ink", 650),
+
+    # Process virtual address space
+    '<rect x="2" y="30" width="184" height="176" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 50, "Process virtual memory", 11.5, "ink", 650),
+    word(14, 62, 160, 38, "Page 0  (0..4K)", "BufferView base ptr", "acc"),
+    word(14, 108, 160, 38, "Page 1  (4K..8K)", "faulted on first read", "blue"),
+    word(14, 154, 160, 38, "Page 2  (8K..12K)", "not yet resident", "grey"),
+
+    # Page table
+    '<rect x="224" y="54" width="144" height="128" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(236, 76, "CPU page table", 11.5, "ink", 650),
+    line_of(236, 98, "PTE 0 → Frame A (R)", 10.6, "ink", 600, CODE),
+    line_of(236, 122, "PTE 1 → Frame B (R)", 10.6, "ink", 600, CODE),
+    line_of(236, 146, "PTE 2 → not present", 10.6, "muted", 400, CODE),
+    line_of(236, 168, "(page fault loads it)", 10.3, "muted"),
+
+    # Kernel page cache + disk
+    '<rect x="406" y="30" width="220" height="176" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(416, 50, "Kernel page cache (RAM)", 11.5, "ink", 650),
+    word(418, 62, 196, 38, "Physical Frame A", "data.log bytes 0..4096", "green"),
+    word(418, 108, 196, 38, "Physical Frame B", "data.log bytes 4096..8192", "green"),
+    word(418, 156, 196, 38, "SSD / APFS blocks", "loaded lazily on fault", "warm"),
+
+    # Arrows
+    '<path d="M186 81 H220" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#mm17)"/>',
+    '<path d="M186 127 H220" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#mm17)"/>',
+    '<path d="M368 95 H402" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#mm17)"/>',
+    '<path d="M368 122 H402" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#mm17)"/>',
+
+    '<rect x="2" y="220" width="624" height="56" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 240, "Edge case: POSIX mmap(2) rejects len == 0 with EINVAL, so always handle empty files before mmap().", 11.3, "ink", 650),
+    line_of(12, 258, "On Drop, MappedLog calls libc::munmap(ptr, len) to release the virtual address range cleanly.", 11.3),
+]) + "</svg>"
+
+
+# Chapter 17: Why mmap is unsafe in Rust: UB & SIGBUS (17.5)
+D["4d2e8a1b-7f34"] = """<h1>Why mapping a file is always unsafe in Rust: data-race UB and SIGBUS</h1>
+<svg viewBox="0 0 628 278" width="628" height="278">""" + marker("ub17") + "".join([
+    line_of(2, 14, "The OS cannot enforce Rust's borrowing rules across external processes touching the same file", 12, "ink", 650),
+
+    # Hazard 1: concurrent write
+    line_of(2, 42, "Hazard 1: another process writes to the mapped file while Rust holds &amp;[u8]", 11.8, "ink", 650),
+    word2(2, 54, 190, 52, "Your Rust thread", "holds &amp;[u8] (immutable!)", "reads record header", "blue"),
+    '<path d="M192 80 H226" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#ub17)"/>',
+    word2(234, 54, 164, 52, "Shared page cache", "bytes change mid-read!", "breaks &amp;[u8] promise", "acc"),
+    '<path d="M438 80 H404" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#ub17)"/>',
+    word2(446, 54, 180, 52, "External writer", "writes to data.log", "Instant UB in Rust!", "warm"),
+
+    '<path d="M0 124 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Hazard 2: truncation SIGBUS
+    line_of(2, 148, "Hazard 2: another process truncates the file beneath a live mapping", 11.8, "ink", 650),
+    word2(2, 160, 190, 52, "External ftruncate(0)", "file shrinks to 0 bytes", "backing pages vanish", "warm"),
+    '<path d="M192 186 H226" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#ub17)"/>',
+    word2(234, 160, 164, 52, "Rust reads map[4096]", "CPU triggers page fault", "no backing disk block", "acc"),
+    '<path d="M398 186 H432" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#ub17)"/>',
+    word2(440, 160, 186, 52, "Kernel sends SIGBUS", "process aborts immediately", "cannot be caught safely!", "warm"),
+
+    line_of(2, 238, "This is why both our MappedLog::open() and the popular memmap2::Mmap::map() are unsafe fn:", 11.5, "ink", 650),
+    line_of(2, 256, "the caller must guarantee immutable/untruncated files (e.g., sealed segments or exclusive locks).", 11.5),
+]) + "</svg>"
+
+
+# Chapter 17: Unix permissions & avoiding the TOCTOU creation window (17.6)
+D["5f6b3c9d-0e48"] = """<h1>Unix permission bits and avoiding the TOCTOU window when creating private files</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("pm17") + "".join([
+    line_of(2, 14, "1. Octal mode bits (std::os::unix::fs::PermissionsExt): 0o600 = owner rw-, group ---, other ---", 12, "ink", 650),
+
+    # Bit grid for 0o600
+    word(2, 28, 198, 44, "Owner: 6  (1 1 0)", "read + write, no exec", "green"),
+    word(214, 28, 198, 44, "Group: 0  (0 0 0)", "no access", "grey"),
+    word(426, 28, 200, 44, "Other: 0  (0 0 0)", "no access", "grey"),
+
+    '<path d="M0 90 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 114, "2. Two-step create + chmod has a security race (TOCTOU); OpenOptionsExt::mode(0o600) is atomic", 11.8, "ink", 650),
+
+    # Broken timeline
+    line_of(2, 152, "Racy:", 11.5, "ink", 650),
+    word(64, 130, 162, 44, "File::create(p)", "mode 0o644 (world-read!)", "warm"),
+    '<path d="M226 152 H254" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#pm17)"/>',
+    word(262, 130, 164, 44, "WINDOW OF EXPOSURE", "local user opens p!", "acc"),
+    '<path d="M426 152 H454" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#pm17)"/>',
+    word(462, 130, 164, 44, "set_permissions(0o600)", "too late — fd already open!", "warm"),
+
+    # Atomic timeline
+    line_of(2, 214, "Atomic:", 11.5, "ink", 650),
+    word(64, 192, 250, 44, "create_new(true) + mode(0o600)", "single open(2) syscall", "green"),
+    '<path d="M314 214 H346" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#pm17)"/>',
+    word(354, 192, 272, 44, "Born private at 0o600 (zero exposure!)", "fails if path/symlink already exists", "green"),
+
+    line_of(2, 260, "On Windows, std::fs::Permissions exposes only the readonly bit; full ACLs use OS-specific APIs.", 11.3),
+]) + "</svg>"
+
+
+# Chapter 17: Project B WAL + MappedLog + BufferView architecture (17.7)
+D["6c1a7e4f-82b5"] = """<h1>Project B storage flow: WAL durability on writes, zero-copy MappedLog on reads</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("wl17") + "".join([
+    line_of(2, 14, "Write path (src/wal.rs, #![forbid(unsafe_code)]): WAL first, then data.log + index", 12, "ink", 650),
+    word2(2, 28, 136, 56, "put(ts, k, v)", "encode_record()", "Ch 12 layout", "blue"),
+    '<path d="M138 56 H158" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word2(166, 28, 142, 56, "1. wal.log", "append + sync()", "SyncMode (Ch 16)", "acc"),
+    '<path d="M308 56 H328" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word2(336, 28, 138, 56, "2. data.log", "AppendLog offset", "DataFileGuard", "acc"),
+    '<path d="M474 56 H494" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word2(502, 28, 124, 56, "3. HashMap", "key → u64 offset", "live index", "green"),
+
+    '<path d="M0 104 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 126, "Restart replay path: rebuilds HashMap index from data.log using Ch 13 + Ch 14", 12, "ink", 650),
+    word(2, 140, 178, 44, "File::open(data.log)", "reads chunks", "blue"),
+    '<path d="M180 162 H208" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word(216, 140, 186, 44, "ReadBuffer (Ch 14)", "uninit heap chunks", "blue"),
+    '<path d="M402 162 H430" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word(438, 140, 188, 44, "BufferView::scan() (Ch 13)", "applies Put &amp; Delete", "green"),
+
+    '<path d="M0 202 H628" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 224, "Zero-copy read path (src/mmap.rs): applies Ch 13's BufferView::from_raw_parts directly to mmap", 11.8, "ink", 650),
+    word2(2, 238, 188, 56, "unsafe MappedLog::open()", "libc::mmap(PROT_READ)", "unmaps in Drop", "warm"),
+    '<path d="M190 266 H216" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word2(224, 238, 190, 56, "mapped.as_view()", "BufferView::from_raw_parts", "lifetime tied to &amp;self", "acc"),
+    '<path d="M414 266 H440" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#wl17)"/>',
+    word2(448, 238, 178, 56, "read_record_at(off)", "zero-copy Record&lt;'_&gt;", "straight from page cache", "green"),
+]) + "</svg>"
+
+
+# Chapter 17: Project B after Chapter 17 (17.7)
+D["7e4d2b8a-91c6"] = (
+    "<h1>Project B after Chapter 17: kvstore adds append-only logs, WAL replay, and mmap reads</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Tests</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">The code they check</div></div>'
+    + checks(
+        box("Ch 12–16 foundation tests", "Record layout, BufferView, ReadBuffer, LockFile, SyncMode &amp; signals", "blue"),
+        box("record · view · buffer · guard · sync · shutdown", "Core layout, safe pointer view, I/O buffers, RAII guards and OS sync", "blue"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("WAL &amp; replay tests", "Append offsets, Put/Delete tombstones and reopen index replay", "acc"),
+        box("src/wal.rs", "<b>AppendLog</b>, <b>WriteAheadLog</b> and <b>LogError</b> (<span class=\"mono\">#![forbid(unsafe_code)]</span>)", "acc"),
+    )
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("MappedLog tests &amp; E0133 doctest", "Empty-file handling, WAL indexed point reads, scan() and unsafe gate", "acc"),
+        box("src/mmap.rs", "<b>MappedLog</b>: <span class=\"mono\">libc::mmap</span> / <span class=\"mono\">munmap</span> feeding <b>BufferView</b> zero-copy", "acc"),
+    )
+    + '<div class="row" style="margin:5px 0"><div style="flex:1"></div><div class="arrow" style="visibility:hidden">→</div><div class="c arrow" style="flex:1">↑ re-exports</div></div>'
+    + checks(
+        '<div class="box" style="flex:1;visibility:hidden"></div>',
+        box("src/lib.rs", "Crate root for <b>kvstore</b> (re-exports all 8 modules; <span class=\"mono\">libc</span> on Unix only)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="lbl" style="margin:16px 0 5px">Still to come</div>'
+    + '<div class="row">'
+    + later("Checksums &amp; compaction", "Chapter 18") + later("TCP server", "Chapter 19")
+    + '</div><div class="s" style="margin-top:10px">Orange marks what this chapter added. Blue is existing. Dashed boxes are planned.</div>'
+)
+
+
+# Chapter 17: Project C directory walk: logical vs physical vs APFS clones (17.7)
+D["8a9f5c3e-40d1"] = """<h1>Project C (diskmap): why logical, apparent physical, and true disk usage differ on APFS</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("ap17") + "".join([
+    line_of(2, 14, "Four 64 KiB files in one directory — and how diskmap::walk_dir accounts for each", 12.2, "ink", 650),
+
+    # Four file cards across the top
+    '<rect x="2" y="28" width="146" height="106" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(10, 46, "1. orig.bin", 11.4, "ink", 650, CODE),
+    line_of(10, 64, "ino: 65090192", 10.3, "muted", 400, CODE),
+    line_of(10, 80, "clone_id: 9001", 10.3, "muted", 400, CODE),
+    line_of(10, 96, "logical:  64 KiB", 10.5),
+    line_of(10, 112, "physical: 64 KiB", 10.5, "ink", 600),
+    line_of(10, 126, "counted once", 10.2, "muted"),
+
+    '<rect x="162" y="28" width="146" height="106" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(170, 46, "2. hardlink.bin", 11.2, "ink", 650, CODE),
+    line_of(170, 64, "ino: 65090192", 10.3, "ink", 650, CODE),
+    line_of(170, 80, "nlink: 2 (SAME!)", 10.3, "ink", 600, CODE),
+    line_of(170, 96, "logical:  64 KiB", 10.5),
+    line_of(170, 112, "physical: 64 KiB", 10.5),
+    line_of(170, 126, "dedup by (dev,ino)", 10.2, "ink", 600),
+
+    '<rect x="322" y="28" width="146" height="106" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(330, 46, "3. cloned.bin", 11.2, "ink", 650, CODE),
+    line_of(330, 64, "ino: 65090193", 10.3, "muted", 400, CODE),
+    line_of(330, 80, "clone_id: 9001!", 10.3, "ink", 650, CODE),
+    line_of(330, 96, "logical:  64 KiB", 10.5),
+    line_of(330, 112, "physical: 64 KiB", 10.5),
+    line_of(330, 126, "dedup by clone_id", 10.2, "ink", 600),
+
+    '<rect x="482" y="28" width="144" height="106" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(490, 46, "4. sparse.bin", 11.2, "ink", 650, CODE),
+    line_of(490, 64, "ino: 65090194", 10.3, "muted", 400, CODE),
+    line_of(490, 80, "EF_IS_SPARSE", 10.3, "ink", 600, CODE),
+    line_of(490, 96, "logical:  64 KiB", 10.5),
+    line_of(490, 112, "physical:  4 KiB", 10.5, "ink", 650),
+    line_of(490, 126, "holes cost 0 disk", 10.2, "muted"),
+
+    # Arrows down to shared physical extents
+    '<path d="M75 134 V168" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#ap17)"/>',
+    '<path d="M235 134 L125 168" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#ap17)"/>',
+    '<path d="M395 134 L195 168" fill="none" stroke="var(--warm-border)" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ap17)"/>',
+    '<path d="M554 134 V168" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#ap17)"/>',
+
+    # Physical storage strip
+    '<rect x="2" y="174" width="388" height="44" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(12, 194, "Shared APFS Physical Extent: 64 KiB (stored ONCE on SSD)", 11.3, "ink", 650),
+    line_of(12, 210, "shared by orig.bin, hardlink.bin (inode) and cloned.bin (clone_id)", 10.4, "muted"),
+
+    '<rect x="404" y="174" width="222" height="44" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(414, 194, "Sparse Extent: 4 KiB on SSD", 11.3, "ink", 650),
+    line_of(414, 210, "60 KiB of unallocated zero holes", 10.4, "muted"),
+
+    # Three totals summary strip
+    '<rect x="2" y="234" width="200" height="72" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 254, "logical_bytes", 11.5, "ink", 650, CODE),
+    line_of(12, 274, "256 KiB (4 × 64 KiB)", 11.5, "ink", 600),
+    line_of(12, 294, "sum of st_size", 10.5, "muted"),
+
+    '<rect x="214" y="234" width="200" height="72" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    line_of(224, 254, "apparent_physical_bytes", 11.2, "ink", 650, CODE),
+    line_of(224, 274, "196 KiB (3×64 + 4 KiB)", 11.5, "ink", 600),
+    line_of(224, 294, "naive sum of st_blocks*512", 10.5, "muted"),
+
+    '<rect x="426" y="234" width="200" height="72" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(436, 254, "deduplicated_physical", 11.2, "ink", 650, CODE),
+    line_of(436, 274, "68 KiB (64 + 4 KiB!)", 11.5, "ink", 650),
+    line_of(436, 294, "true unique SSD space", 10.5, "muted"),
+]) + "</svg>"
+
+
+

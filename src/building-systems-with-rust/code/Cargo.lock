@@ -40,6 +40,7 @@ name = "book-examples"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "libc",
  "thiserror",
 ]
 
@@ -465,6 +466,16 @@ dependencies = [
 [[package]]
 name = "project-b-kvstore"
 version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "project-c-diskmap"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "quote"

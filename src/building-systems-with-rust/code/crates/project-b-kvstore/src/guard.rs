@@ -33,6 +33,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::sync::{SyncMode, sync_file, sync_parent_dir};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -126,20 +127,34 @@ impl DataFileGuard {
             .write_all(bytes)
     }
 
-    /// Flushes buffered bytes and calls `sync_all` on the underlying file
-    /// without closing the guard.
+    /// Flushes buffered bytes and syncs the underlying file using
+    /// [`SyncMode::Full`] without closing the guard.
     pub fn flush_and_sync(&mut self) -> io::Result<()> {
+        self.flush_and_sync_with(SyncMode::Full)
+    }
+
+    /// Flushes buffered bytes and syncs the underlying file with `mode`
+    /// without closing the guard.
+    pub fn flush_and_sync_with(&mut self, mode: SyncMode) -> io::Result<()> {
         let writer = self
             .writer
             .as_mut()
             .expect("DataFileGuard is open until close()");
         writer.flush()?;
-        writer.get_ref().sync_all()
+        sync_file(writer.get_ref(), mode)
     }
 
     /// Consumes the guard, flushes buffered writes, syncs data and metadata to
-    /// disk via `sync_all`, and returns any error encountered.
-    pub fn close(mut self) -> io::Result<()> {
+    /// disk using [`SyncMode::Full`], syncs the parent directory on Unix, and
+    /// returns any error encountered.
+    pub fn close(self) -> io::Result<()> {
+        self.close_with_sync(SyncMode::Full)
+    }
+
+    /// Consumes the guard, flushes buffered writes, syncs the file with `mode`,
+    /// syncs the parent directory on Unix (when `mode` is `SyncMode::Full`),
+    /// and returns any error encountered.
+    pub fn close_with_sync(mut self, mode: SyncMode) -> io::Result<()> {
         let writer = self
             .writer
             .take()
@@ -147,7 +162,12 @@ impl DataFileGuard {
         let file = writer
             .into_inner()
             .map_err(io::IntoInnerError::into_error)?;
-        file.sync_all()
+        sync_file(&file, mode)?;
+        drop(file);
+        if mode == SyncMode::Full {
+            sync_parent_dir(&self.path)?;
+        }
+        Ok(())
     }
 }
 

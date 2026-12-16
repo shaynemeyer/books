@@ -5,17 +5,30 @@
 //! from a byte region. Chapter 14 adds `ReadBuffer`, a reusable uninitialized
 //! heap buffer for the I/O path. Chapter 15 adds RAII file-handle and
 //! lock-file guards (`DataFileGuard` and `LockFile`) with explicit
-//! error-returning `close()` / `release()`. Later chapters in Part II add
-//! disk I/O, checksums, compaction and a TCP server.
+//! error-returning `close()` / `release()`. Chapter 16 adds platform-aware
+//! `fsync` semantics (`SyncMode`, `sync_file`, `sync_parent_dir`) and
+//! signal-safe cooperative shutdown (`ShutdownSignal`,
+//! `install_signal_handlers`). Chapter 17 adds the append-only data log and
+//! write-ahead log (`AppendLog`, `WriteAheadLog`) plus the zero-copy
+//! memory-mapped reader (`MappedLog`) applying `BufferView`. Later chapters
+//! in Part II add checksums, compaction and a TCP server.
 
 pub mod buffer;
 pub mod guard;
+pub mod mmap;
 pub mod record;
+pub mod shutdown;
+pub mod sync;
 pub mod view;
+pub mod wal;
 
 pub use buffer::ReadBuffer;
 pub use guard::{DataFileGuard, LockFile};
+pub use mmap::MappedLog;
 pub use record::{
     HEADER_SIZE, Header, LayoutError, Record, RecordKind, decode_record, encode_record,
 };
+pub use shutdown::{ShutdownSignal, install_signal_handlers};
+pub use sync::{SyncMode, sync_file, sync_parent_dir};
 pub use view::{BufferView, RecordIter};
+pub use wal::{AppendLog, LogError, WriteAheadLog};

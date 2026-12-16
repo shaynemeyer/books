@@ -9,3 +9,6 @@ publish.workspace = true
 
 [lib]
 name = "kvstore"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"

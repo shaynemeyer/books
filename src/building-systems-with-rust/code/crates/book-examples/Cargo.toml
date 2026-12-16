@@ -10,3 +10,6 @@ publish.workspace = true
 [dependencies]
 anyhow = "1.0.105"
 thiserror = "2.0.21"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.191"
