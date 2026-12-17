@@ -41,6 +41,20 @@ pub struct CompactionReport {
     pub bytes_after: u64,
 }
 
+/// Stack buffer size for zero-allocation record reads in [`KvEngine::get`] and
+/// [`KvEngine::get_into`]. Records up to 512 bytes skip heap allocation for the
+/// raw decode buffer entirely.
+const INLINE_READ_BUF: usize = 512;
+
+/// Compact in-memory index entry storing both the byte offset and exact encoded
+/// byte length of a live record so point reads complete in a single positional
+/// `pread` syscall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct IndexEntry {
+    offset: u64,
+    total_len: u32,
+}
+
 /// Complete embedded log-structured key-value engine.
 #[must_use = "call close() to flush, sync and release the database lock cleanly"]
 pub struct KvEngine {
@@ -51,7 +65,8 @@ pub struct KvEngine {
     sync_mode: SyncMode,
     wal: Option<AppendLog>,
     data: Option<AppendLog>,
-    index: HashMap<Vec<u8>, u64>,
+    reader: Option<File>,
+    index: HashMap<Vec<u8>, IndexEntry>,
     next_timestamp: u64,
     recovery: RecoveryReport,
 }
@@ -59,6 +74,7 @@ pub struct KvEngine {
 struct OwnedRecord {
     kind: RecordKind,
     timestamp: u64,
+    total_len: u32,
     key: Vec<u8>,
     value: Vec<u8>,
 }
@@ -94,11 +110,17 @@ impl KvEngine {
         // 1. Recover `data.log` by verifying every record's CRC32 and enforcing
         //    file-size, symlink, and record-count bounds before allocating.
         let data_scan = scan_and_truncate_tail(&data_path, sync_mode, limits)?;
-        let mut index = HashMap::new();
+        let mut index = HashMap::with_capacity(data_scan.records.len());
         for (offset, rec) in &data_scan.records {
             match rec.kind {
                 RecordKind::Put => {
-                    index.insert(rec.key.clone(), *offset);
+                    index.insert(
+                        rec.key.clone(),
+                        IndexEntry {
+                            offset: *offset,
+                            total_len: rec.total_len,
+                        },
+                    );
                 }
                 RecordKind::Delete => {
                     index.remove(&rec.key);
@@ -118,7 +140,13 @@ impl KvEngine {
                 let offset = match rec.kind {
                     RecordKind::Put => {
                         let off = data.append_put(rec.timestamp, &rec.key, &rec.value)?;
-                        index.insert(rec.key, off);
+                        index.insert(
+                            rec.key,
+                            IndexEntry {
+                                offset: off,
+                                total_len: rec.total_len,
+                            },
+                        );
                         off
                     }
                     RecordKind::Delete => {
@@ -136,6 +164,7 @@ impl KvEngine {
             data.sync()?;
         }
 
+        let reader = File::open(&data_path)?;
         let wal = AppendLog::open(&wal_path, sync_mode)?;
         let recovery = RecoveryReport {
             valid_data_records: data_scan.records.len(),
@@ -152,6 +181,7 @@ impl KvEngine {
             sync_mode,
             wal: Some(wal),
             data: Some(data),
+            reader: Some(reader),
             index,
             next_timestamp: max_ts.saturating_add(1).max(1),
             recovery,
@@ -196,38 +226,67 @@ impl KvEngine {
         let data = self.data.as_mut().expect("engine open");
         let offset = data.append_put(ts, key, value)?;
         data.flush()?;
-        self.index.insert(key.to_vec(), offset);
+        let total_len = u32::try_from(HEADER_SIZE + key.len() + value.len())
+            .map_err(|_| crate::record::LayoutError::FieldTooLarge)?;
+        self.index
+            .insert(key.to_vec(), IndexEntry { offset, total_len });
         Ok(offset)
     }
 
-    /// Reads the live value for `key` directly from its indexed byte offset in
-    /// `data.log`, verifying the record's CRC32 checksum before returning it.
-    pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, LogError> {
-        let Some(&offset) = self.index.get(key) else {
-            return Ok(None);
+    /// Reads the live value for `key` directly into the caller's reusable `out`
+    /// buffer using a single positional read (`pread` on Unix, `seek_read` on
+    /// Windows) over the persistent read handle and a 512-byte stack fast path.
+    ///
+    /// Returns `Ok(true)` if `key` was found (`out` holds its CRC32-verified
+    /// value) or `Ok(false)` if absent (`out` is cleared). Reusing `out` across
+    /// calls achieves zero heap allocations per read for records up to 512 bytes.
+    pub fn get_into(&self, key: &[u8], out: &mut Vec<u8>) -> Result<bool, LogError> {
+        out.clear();
+        let Some(&entry) = self.index.get(key) else {
+            return Ok(false);
         };
-        let mut file = File::open(&self.data_path)?;
-        file.seek(SeekFrom::Start(offset))?;
-        let mut hdr_buf = [0_u8; HEADER_SIZE];
-        file.read_exact(&mut hdr_buf)?;
-        let header = Header::decode(&hdr_buf)?;
-        let total = header
-            .record_size()
-            .ok_or(crate::record::LayoutError::FieldTooLarge)?;
+        let reader = self.reader.as_ref().expect("engine open");
+        let total = entry.total_len as usize;
 
-        let mut raw = vec![0_u8; total];
-        raw[..HEADER_SIZE].copy_from_slice(&hdr_buf);
-        file.read_exact(&mut raw[HEADER_SIZE..])?;
-
-        let (record, _) = decode_record(&raw)?;
-        if record.header.kind != RecordKind::Put || record.key != key {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "on-disk record at indexed offset does not match requested key",
-            )
-            .into());
+        if total <= INLINE_READ_BUF {
+            let mut stack_buf = [0_u8; INLINE_READ_BUF];
+            let slice = &mut stack_buf[..total];
+            read_exact_at(reader, entry.offset, slice)?;
+            let (record, rem) = decode_record(slice)?;
+            if !rem.is_empty() || record.header.kind != RecordKind::Put || record.key != key {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "on-disk record at indexed offset does not match requested key",
+                )
+                .into());
+            }
+            out.extend_from_slice(record.value);
+        } else {
+            let mut raw = vec![0_u8; total];
+            read_exact_at(reader, entry.offset, &mut raw)?;
+            let (record, rem) = decode_record(&raw)?;
+            if !rem.is_empty() || record.header.kind != RecordKind::Put || record.key != key {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "on-disk record at indexed offset does not match requested key",
+                )
+                .into());
+            }
+            out.extend_from_slice(record.value);
         }
-        Ok(Some(record.value.to_vec()))
+        Ok(true)
+    }
+
+    /// Reads the live value for `key` directly from its indexed byte offset in
+    /// `data.log`, verifying the record's CRC32 checksum and key match before
+    /// returning it.
+    pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, LogError> {
+        let mut out = Vec::new();
+        if self.get_into(key, &mut out)? {
+            Ok(Some(out))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Appends a `Delete` tombstone for `key`, returning `true` if the key
@@ -253,18 +312,18 @@ impl KvEngine {
         let bytes_before = fs::metadata(&self.data_path).map(|m| m.len()).unwrap_or(0);
 
         // Sort live entries by key so compacted files are deterministic.
-        let mut live_entries: Vec<(Vec<u8>, u64)> = self
+        let mut live_entries: Vec<(Vec<u8>, IndexEntry)> = self
             .index
             .iter()
-            .map(|(k, &off)| (k.clone(), off))
+            .map(|(k, &entry)| (k.clone(), entry))
             .collect();
         live_entries.sort_by(|a, b| a.0.cmp(&b.0));
 
         // Read every live record cleanly before closing the active logs.
         let mut compacted_records = Vec::with_capacity(live_entries.len());
         let mut reader = File::open(&self.data_path)?;
-        for (key, offset) in live_entries {
-            reader.seek(SeekFrom::Start(offset))?;
+        for (key, entry) in live_entries {
+            reader.seek(SeekFrom::Start(entry.offset))?;
             let mut hdr_buf = [0_u8; HEADER_SIZE];
             reader.read_exact(&mut hdr_buf)?;
             let header = Header::decode(&hdr_buf)?;
@@ -292,7 +351,15 @@ impl KvEngine {
                 .create_new(true)
                 .open(&tmp_path)?;
             for (key, encoded) in &compacted_records {
-                new_index.insert(key.clone(), bytes_after);
+                let total_len = u32::try_from(encoded.len())
+                    .map_err(|_| crate::record::LayoutError::FieldTooLarge)?;
+                new_index.insert(
+                    key.clone(),
+                    IndexEntry {
+                        offset: bytes_after,
+                        total_len,
+                    },
+                );
                 tmp.write_all(encoded)?;
                 bytes_after += encoded.len() as u64;
             }
@@ -301,6 +368,7 @@ impl KvEngine {
         }
 
         // Close active handles before renaming/truncating (required on Windows).
+        self.reader.take();
         if let Some(data) = self.data.take() {
             data.close()?;
         }
@@ -323,6 +391,7 @@ impl KvEngine {
         }
 
         self.data = Some(AppendLog::open(&self.data_path, self.sync_mode)?);
+        self.reader = Some(File::open(&self.data_path)?);
         self.wal = Some(AppendLog::open(&self.wal_path, self.sync_mode)?);
         self.index = new_index;
 
@@ -335,6 +404,7 @@ impl KvEngine {
 
     /// Explicitly flushes and syncs both logs and releases `kvstore.lock`.
     pub fn close(mut self) -> Result<(), LogError> {
+        self.reader.take();
         if let Some(data) = self.data.take() {
             data.close()?;
         }
@@ -345,6 +415,38 @@ impl KvEngine {
             lock.release()?;
         }
         Ok(())
+    }
+}
+
+/// Reads exactly `buf.len()` bytes starting at `offset` without reopening the
+/// file descriptor (1 `pread` syscall on Unix, `seek_read` loop on Windows).
+fn read_exact_at(file: &File, offset: u64, buf: &mut [u8]) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::FileExt;
+        file.read_exact_at(buf, offset)
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileExt;
+        let mut done = 0_usize;
+        while done < buf.len() {
+            let n = file.seek_read(&mut buf[done..], offset + done as u64)?;
+            if n == 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "failed to fill whole buffer",
+                ));
+            }
+            done += n;
+        }
+        Ok(())
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let mut clone = file.try_clone()?;
+        clone.seek(SeekFrom::Start(offset))?;
+        clone.read_exact(buf)
     }
 }
 
@@ -403,11 +505,14 @@ fn scan_and_truncate_tail(
                     .ok_or(crate::record::LayoutError::FieldTooLarge)?;
                 valid_bytes = (offset + rec_len) as u64;
                 max_timestamp = max_timestamp.max(rec.header.timestamp);
+                let total_len = u32::try_from(rec_len)
+                    .map_err(|_| crate::record::LayoutError::FieldTooLarge)?;
                 records.push((
                     offset as u64,
                     OwnedRecord {
                         kind: rec.header.kind,
                         timestamp: rec.header.timestamp,
+                        total_len,
                         key: rec.key.to_vec(),
                         value: rec.value.to_vec(),
                     },
@@ -562,6 +667,44 @@ mod tests {
         ));
         engine.close().unwrap();
 
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn get_into_reuses_caller_buffer_for_inline_and_heap_records() {
+        let dir = temp_dir("get-into");
+        let _ = fs::remove_dir_all(&dir);
+
+        let mut engine = KvEngine::open(&dir, SyncMode::Full).unwrap();
+        let small_val = b"inline-fast-path-value";
+        let large_val = vec![b'Z'; INLINE_READ_BUF * 3];
+        engine.put(b"small", small_val).unwrap();
+        engine.put(b"large", &large_val).unwrap();
+
+        let mut scratch = Vec::with_capacity(INLINE_READ_BUF * 4);
+        let initial_ptr = scratch.as_ptr();
+        let initial_cap = scratch.capacity();
+
+        assert!(engine.get_into(b"small", &mut scratch).unwrap());
+        assert_eq!(scratch.as_slice(), small_val);
+        assert_eq!(scratch.as_ptr(), initial_ptr);
+        assert_eq!(scratch.capacity(), initial_cap);
+
+        assert!(engine.get_into(b"large", &mut scratch).unwrap());
+        assert_eq!(scratch.as_slice(), large_val.as_slice());
+        assert_eq!(scratch.as_ptr(), initial_ptr);
+
+        assert!(!engine.get_into(b"missing", &mut scratch).unwrap());
+        assert!(scratch.is_empty());
+
+        // Compaction reopens the persistent reader cleanly.
+        engine.compact().unwrap();
+        assert!(engine.get_into(b"small", &mut scratch).unwrap());
+        assert_eq!(scratch.as_slice(), small_val);
+        assert!(engine.get_into(b"large", &mut scratch).unwrap());
+        assert_eq!(scratch.as_slice(), large_val.as_slice());
+
+        engine.close().unwrap();
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -1,0 +1,12 @@
+group,label,median_ms
+cache,AoS (128 B/row),2.622
+cache,SoA (12 B hot),0.144
+alloc,format! per line,11.562
+alloc,Reused String buf,6.221
+branch,Branchy (unsorted),4.780
+branch,Branchless (unsorted),0.420
+branch,Branchy (sorted),0.891
+simd_f32,f32 dot (scalar),0.965
+simd_f32,f32 dot (4-lane vec),0.415
+simd_u32,u32 sum (auto-vec),0.140
+simd_u32,u32 sum (std::arch),0.168

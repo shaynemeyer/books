@@ -63,17 +63,17 @@ impl<R: BufRead + Send> CsvLinesSource<R> {
         }
     }
 
-    fn read_next_non_empty_line(&mut self) -> Result<Option<String>, EtlError> {
+    fn fill_next_non_empty_line(&mut self) -> Result<bool, EtlError> {
         loop {
             self.line_buf.clear();
             let n = self.reader.read_line(&mut self.line_buf)?;
             if n == 0 {
-                return Ok(None);
+                return Ok(false);
             }
             self.row_num += 1;
             let trimmed = self.line_buf.trim_end_matches(['\r', '\n']);
             if !trimmed.is_empty() {
-                return Ok(Some(trimmed.to_owned()));
+                return Ok(true);
             }
         }
     }
@@ -82,44 +82,50 @@ impl<R: BufRead + Send> CsvLinesSource<R> {
 impl<R: BufRead + Send> Source for CsvLinesSource<R> {
     fn next_record(&mut self) -> Option<Result<Record, EtlError>> {
         if self.headers.is_none() {
-            match self.read_next_non_empty_line() {
-                Ok(Some(header_line)) => {
+            match self.fill_next_non_empty_line() {
+                Ok(true) => {
+                    let header_line = self.line_buf.trim_end_matches(['\r', '\n']);
                     let cols: Vec<String> = header_line
                         .split(',')
                         .map(|s| s.trim().to_owned())
                         .collect();
                     self.headers = Some(cols);
                 }
-                Ok(None) => return None,
+                Ok(false) => return None,
                 Err(err) => return Some(Err(err)),
             }
         }
 
-        let line = match self.read_next_non_empty_line() {
-            Ok(Some(l)) => l,
-            Ok(None) => return None,
+        match self.fill_next_non_empty_line() {
+            Ok(true) => {}
+            Ok(false) => return None,
             Err(err) => return Some(Err(err)),
-        };
-
-        let headers = self.headers.as_ref().expect("headers initialized above");
-        let cols: Vec<&str> = line.split(',').map(str::trim).collect();
-        if cols.len() != headers.len() {
-            return Some(Err(EtlError::Parse {
-                row: self.row_num,
-                message: format!("expected {} columns, found {}", headers.len(), cols.len()),
-            }));
         }
 
+        let headers = self.headers.as_ref().expect("headers initialized above");
+        let line = self.line_buf.trim_end_matches(['\r', '\n']);
         let mut rec = Record::new();
-        for (name, raw) in headers.iter().zip(cols) {
-            let val = if raw.is_empty() {
-                Value::Null
-            } else if let Ok(n) = raw.parse::<i64>() {
-                Value::Int(n)
-            } else {
-                Value::Text(raw.to_owned())
-            };
-            rec.insert(name.clone(), val);
+        let mut col_count = 0_usize;
+
+        for raw in line.split(',').map(str::trim) {
+            if let Some(name) = headers.get(col_count) {
+                let val = if raw.is_empty() {
+                    Value::Null
+                } else if let Ok(n) = raw.parse::<i64>() {
+                    Value::Int(n)
+                } else {
+                    Value::Text(raw.to_owned())
+                };
+                rec.insert(name.clone(), val);
+            }
+            col_count += 1;
+        }
+
+        if col_count != headers.len() {
+            return Some(Err(EtlError::Parse {
+                row: self.row_num,
+                message: format!("expected {} columns, found {col_count}", headers.len()),
+            }));
         }
         Some(Ok(rec))
     }

@@ -1,0 +1,4 @@
+variant,median_ms,kops_per_sec,speedup
+Ch 18/28 naive get,643.277,77.7,1.00
+Ch 29 get (pread+stack),25.178,1985.9,25.55
+Ch 29 get_into (0 alloc),23.914,2090.8,26.90

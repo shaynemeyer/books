@@ -145,6 +145,120 @@ where
     })
 }
 
+/// High-throughput batched variant of [`run_pipeline`] that moves `Vec<Record>`
+/// chunks of up to `batch_size` records per bounded-channel message.
+///
+/// Batching amortizes cross-thread atomic operations and cache-line transfers
+/// by `batch_size` while preserving strict O(`channel_capacity * batch_size`)
+/// backpressure and zero-deadlock error teardown.
+pub fn run_pipeline_batched<S, K>(
+    mut source: S,
+    mut transforms: Vec<Box<dyn Transform>>,
+    mut sink: K,
+    config: PipelineConfig,
+    batch_size: usize,
+) -> Result<(PipelineStats, K), EtlError>
+where
+    S: Source,
+    K: Sink,
+{
+    let batch_size = batch_size.max(1);
+    let cap = config.channel_capacity;
+    let (extract_tx, extract_rx) = bounded::<Vec<Record>>(cap);
+    let (load_tx, load_rx) = bounded::<Vec<Record>>(cap);
+
+    thread::scope(|scope| {
+        // Stage 1: Extract into fixed-size batches
+        let extract_handle = scope.spawn(move || -> Result<(u64, usize), EtlError> {
+            let mut extracted = 0_u64;
+            let mut peak = 0_usize;
+            let mut batch = Vec::with_capacity(batch_size);
+
+            while let Some(item) = source.next_record() {
+                let record = item?;
+                extracted += 1;
+                batch.push(record);
+                if batch.len() >= batch_size {
+                    let to_send = std::mem::replace(&mut batch, Vec::with_capacity(batch_size));
+                    if extract_tx.send(to_send).is_err() {
+                        return Ok((extracted, peak));
+                    }
+                    peak = peak.max(extract_tx.len());
+                }
+            }
+            if !batch.is_empty() && extract_tx.send(batch).is_ok() {
+                peak = peak.max(extract_tx.len());
+            }
+            Ok((extracted, peak))
+        });
+
+        // Stage 2: Transform whole batches in tight cache-local loops
+        let transform_handle = scope.spawn(move || -> Result<(u64, u64, usize), EtlError> {
+            let mut transformed = 0_u64;
+            let mut filtered_out = 0_u64;
+            let mut peak = 0_usize;
+
+            for in_batch in extract_rx {
+                let mut out_batch = Vec::with_capacity(in_batch.len());
+                for record in in_batch {
+                    let mut current = Some(record);
+                    for stage in &mut transforms {
+                        let Some(rec) = current else {
+                            break;
+                        };
+                        current = stage.apply(rec)?;
+                    }
+                    if let Some(record) = current {
+                        transformed += 1;
+                        out_batch.push(record);
+                    } else {
+                        filtered_out += 1;
+                    }
+                }
+                if !out_batch.is_empty() {
+                    if load_tx.send(out_batch).is_err() {
+                        break;
+                    }
+                    peak = peak.max(load_tx.len());
+                }
+            }
+            Ok((transformed, filtered_out, peak))
+        });
+
+        // Stage 3: Load batches sequentially on the calling thread
+        let load_res: Result<(u64, K), EtlError> = (|| {
+            let mut loaded = 0_u64;
+            for batch in load_rx {
+                for record in batch {
+                    sink.write(record)?;
+                    loaded += 1;
+                }
+            }
+            sink.flush()?;
+            Ok((loaded, sink))
+        })();
+
+        let extract_res = extract_handle.join().expect("extract stage panicked");
+        let transform_res = transform_handle.join().expect("transform stage panicked");
+
+        let (loaded, sink) = load_res?;
+        let (transformed, filtered_out, peak_load_queue) = transform_res?;
+        let (extracted, peak_extract_queue) = extract_res?;
+
+        Ok((
+            PipelineStats {
+                extracted,
+                transformed,
+                filtered_out,
+                loaded,
+                peak_extract_queue,
+                peak_load_queue,
+            },
+            sink,
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

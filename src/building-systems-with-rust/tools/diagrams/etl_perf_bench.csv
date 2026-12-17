@@ -1,0 +1,5 @@
+group,variant,median_ms,speedup
+pipeline,Unbatched (1/send),12.510,1.00
+pipeline,Batched (64/send),10.457,1.20
+columnar,AoS MetricRow (128 B),1.208,1.00
+columnar,SoA ColumnarBatch,0.091,13.22

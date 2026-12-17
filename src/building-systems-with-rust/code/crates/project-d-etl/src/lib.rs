@@ -12,6 +12,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod columnar;
 pub mod error;
 pub mod jsonl;
 pub mod kv_sink;
@@ -22,11 +23,12 @@ pub mod sqlite_sink;
 pub mod stage;
 pub mod zstd_source;
 
+pub use columnar::{ColumnarBatch, MetricRow, sum_latency_aos};
 pub use error::EtlError;
 pub use jsonl::JsonlSource;
 pub use kv_sink::KvStoreSink;
 pub use parquet_source::ParquetSource;
-pub use pipeline::{PipelineConfig, PipelineStats, run_pipeline};
+pub use pipeline::{PipelineConfig, PipelineStats, run_pipeline, run_pipeline_batched};
 pub use record::{Record, Value};
 pub use sqlite_sink::{SqliteSink, SqliteSinkConfig, validate_identifier};
 pub use stage::{
