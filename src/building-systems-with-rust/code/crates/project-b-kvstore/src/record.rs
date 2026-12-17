@@ -12,10 +12,13 @@
 //! 21..24  reserved   ([u8; 3], must be [0, 0, 0])
 //! ```
 
+#[cfg(feature = "alloc")]
+use alloc::vec::Vec;
+use core::error::Error;
+use core::fmt;
+use core::mem::size_of;
+
 use crate::crc::crc32;
-use std::error::Error;
-use std::fmt;
-use std::mem::size_of;
 
 /// Size of an encoded record header on disk, in bytes.
 pub const HEADER_SIZE: usize = 24;
@@ -142,6 +145,7 @@ pub enum LayoutError {
     ValueTooLarge { len: usize, max: usize },
     TruncatedPayload { expected: usize, found: usize },
     ChecksumMismatch { expected: u32, actual: u32 },
+    BufferTooSmall { needed: usize, available: usize },
 }
 
 impl fmt::Display for LayoutError {
@@ -173,29 +177,21 @@ impl fmt::Display for LayoutError {
                     "record CRC32 mismatch: header recorded {expected:#010x}, computed {actual:#010x}"
                 )
             }
+            LayoutError::BufferTooSmall { needed, available } => {
+                write!(f, "output buffer needs {needed} bytes, found {available}")
+            }
         }
     }
 }
 
 impl Error for LayoutError {}
 
-/// Encodes one record into a newly allocated buffer with exact capacity.
-///
-/// ```
-/// use kvstore::{RecordKind, decode_record, encode_record};
-///
-/// let bytes = encode_record(RecordKind::Put, 1_700_000_000, b"host", b"alpha").unwrap();
-/// let (record, rest) = decode_record(&bytes).unwrap();
-/// assert_eq!(record.key, b"host");
-/// assert_eq!(record.value, b"alpha");
-/// assert!(rest.is_empty());
-/// ```
-pub fn encode_record(
+fn validate_and_build_header(
     kind: RecordKind,
     timestamp: u64,
     key: &[u8],
     value: &[u8],
-) -> Result<Vec<u8>, LayoutError> {
+) -> Result<(Header, usize), LayoutError> {
     if key.len() > MAX_KEY_LEN {
         return Err(LayoutError::KeyTooLarge {
             len: key.len(),
@@ -221,6 +217,66 @@ pub fn encode_record(
         kind,
     };
     let total = header.record_size().ok_or(LayoutError::FieldTooLarge)?;
+    Ok((header, total))
+}
+
+/// Encodes one record directly into a caller-provided byte slice with zero heap
+/// allocation, returning the total encoded byte count.
+///
+/// Works in pure `#![no_std]` builds without `alloc`.
+///
+/// ```
+/// use kvstore::{RecordKind, decode_record, encode_record_into};
+///
+/// let mut buf = [0_u8; 64];
+/// let len = encode_record_into(RecordKind::Put, 1_700_000_000, b"host", b"alpha", &mut buf).unwrap();
+/// let (record, rest) = decode_record(&buf[..len]).unwrap();
+/// assert_eq!(record.key, b"host");
+/// assert_eq!(record.value, b"alpha");
+/// assert!(rest.is_empty());
+/// ```
+pub fn encode_record_into(
+    kind: RecordKind,
+    timestamp: u64,
+    key: &[u8],
+    value: &[u8],
+    dst: &mut [u8],
+) -> Result<usize, LayoutError> {
+    let (header, total) = validate_and_build_header(kind, timestamp, key, value)?;
+    if dst.len() < total {
+        return Err(LayoutError::BufferTooSmall {
+            needed: total,
+            available: dst.len(),
+        });
+    }
+    let key_end = HEADER_SIZE + key.len();
+    dst[0..HEADER_SIZE].copy_from_slice(&header.encode());
+    dst[HEADER_SIZE..key_end].copy_from_slice(key);
+    dst[key_end..total].copy_from_slice(value);
+    let checksum = crc32(&dst[4..total]);
+    dst[0..4].copy_from_slice(&checksum.to_le_bytes());
+    Ok(total)
+}
+
+/// Encodes one record into a newly allocated buffer with exact capacity.
+///
+/// ```
+/// use kvstore::{RecordKind, decode_record, encode_record};
+///
+/// let bytes = encode_record(RecordKind::Put, 1_700_000_000, b"host", b"alpha").unwrap();
+/// let (record, rest) = decode_record(&bytes).unwrap();
+/// assert_eq!(record.key, b"host");
+/// assert_eq!(record.value, b"alpha");
+/// assert!(rest.is_empty());
+/// ```
+#[cfg(feature = "alloc")]
+pub fn encode_record(
+    kind: RecordKind,
+    timestamp: u64,
+    key: &[u8],
+    value: &[u8],
+) -> Result<Vec<u8>, LayoutError> {
+    let (header, total) = validate_and_build_header(kind, timestamp, key, value)?;
     let mut out = Vec::with_capacity(total);
     out.extend_from_slice(&header.encode());
     out.extend_from_slice(key);
@@ -281,6 +337,42 @@ mod tests {
     }
 
     #[test]
+    fn encode_record_into_round_trips_without_allocating() {
+        let mut buf = [0_u8; 128];
+        let first_len =
+            encode_record_into(RecordKind::Put, 10, b"user:1", b"alice", &mut buf).unwrap();
+        let second_len = encode_record_into(
+            RecordKind::Delete,
+            20,
+            b"user:1",
+            b"",
+            &mut buf[first_len..],
+        )
+        .unwrap();
+
+        let (first, rest) = decode_record(&buf[..first_len + second_len]).unwrap();
+        assert_eq!(first.header.kind, RecordKind::Put);
+        assert_eq!(first.key, b"user:1");
+        assert_eq!(first.value, b"alice");
+
+        let (second, rest) = decode_record(rest).unwrap();
+        assert_eq!(second.header.kind, RecordKind::Delete);
+        assert_eq!(second.key, b"user:1");
+        assert!(second.value.is_empty());
+        assert!(rest.is_empty());
+
+        let mut tiny = [0_u8; 12];
+        assert_eq!(
+            encode_record_into(RecordKind::Put, 1, b"k", b"v", &mut tiny),
+            Err(LayoutError::BufferTooSmall {
+                needed: HEADER_SIZE + 2,
+                available: 12,
+            })
+        );
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
     fn back_to_back_records_round_trip() {
         let mut log = encode_record(RecordKind::Put, 10, b"user:1", b"alice").unwrap();
         log.extend_from_slice(&encode_record(RecordKind::Delete, 20, b"user:1", b"").unwrap());
@@ -299,6 +391,7 @@ mod tests {
         assert!(rest.is_empty());
     }
 
+    #[cfg(feature = "alloc")]
     #[test]
     fn malformed_headers_and_payloads_are_rejected() {
         assert_eq!(
@@ -332,6 +425,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "alloc")]
     #[test]
     fn checksum_catches_single_bit_corruption_and_caps_reject_oversized_fields() {
         let mut raw = encode_record(RecordKind::Put, 42, b"host", b"alpha").unwrap();

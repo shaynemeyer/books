@@ -18,9 +18,9 @@
 
 #![warn(clippy::undocumented_unsafe_blocks)]
 
-use std::marker::PhantomData;
-use std::ptr::{self, NonNull};
-use std::slice;
+use core::marker::PhantomData;
+use core::ptr::{self, NonNull};
+use core::slice;
 
 use crate::crc::crc32;
 use crate::record::{
@@ -238,52 +238,86 @@ impl<'a> Iterator for RecordIter<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::record::{decode_record, encode_record};
+    use crate::record::{decode_record, encode_record_into};
+
+    fn encode_stack(
+        kind: RecordKind,
+        timestamp: u64,
+        key: &[u8],
+        value: &[u8],
+    ) -> ([u8; 128], usize) {
+        let mut buf = [0_u8; 128];
+        let len = encode_record_into(kind, timestamp, key, value, &mut buf).unwrap();
+        (buf, len)
+    }
 
     #[test]
     fn buffer_view_matches_safe_decoder_at_aligned_and_unaligned_offsets() {
-        let mut raw = vec![0xFF_u8; 3]; // force unaligned offset 3
-        let first = encode_record(RecordKind::Put, 1_700_000_001, b"host", b"alpha").unwrap();
-        let second = encode_record(RecordKind::Delete, 1_700_000_002, b"host", b"").unwrap();
-        raw.extend_from_slice(&first);
-        raw.extend_from_slice(&second);
+        let mut raw = [0xFF_u8; 128]; // leave 3 prefix bytes to force unaligned offset 3
+        let n1 = encode_record_into(
+            RecordKind::Put,
+            1_700_000_001,
+            b"host",
+            b"alpha",
+            &mut raw[3..],
+        )
+        .unwrap();
+        let n2 = encode_record_into(
+            RecordKind::Delete,
+            1_700_000_002,
+            b"host",
+            b"",
+            &mut raw[3 + n1..],
+        )
+        .unwrap();
+        let total = 3 + n1 + n2;
 
-        let view = BufferView::from_slice(&raw);
-        assert_eq!(view.len(), raw.len());
+        let view = BufferView::from_slice(&raw[..total]);
+        assert_eq!(view.len(), total);
         assert!(!view.is_empty());
 
         let (rec1, next1) = view.read_record_at(3).unwrap();
-        let (safe1, rest1) = decode_record(&raw[3..]).unwrap();
+        let (safe1, rest1) = decode_record(&raw[3..total]).unwrap();
         assert_eq!(rec1, safe1);
-        assert_eq!(next1, 3 + first.len());
+        assert_eq!(next1, 3 + n1);
 
         let (rec2, next2) = view.read_record_at(next1).unwrap();
         let (safe2, rest2) = decode_record(rest1).unwrap();
         assert_eq!(rec2, safe2);
-        assert_eq!(next2, raw.len());
+        assert_eq!(next2, total);
         assert!(rest2.is_empty());
     }
 
     #[test]
     fn scan_walks_all_records_with_their_offsets() {
-        let mut log = encode_record(RecordKind::Put, 10, b"a", b"one").unwrap();
-        let second_offset = log.len();
-        log.extend_from_slice(&encode_record(RecordKind::Put, 20, b"bb", b"two").unwrap());
-        let third_offset = log.len();
-        log.extend_from_slice(&encode_record(RecordKind::Delete, 30, b"a", b"").unwrap());
+        let mut log = [0_u8; 256];
+        let n1 = encode_record_into(RecordKind::Put, 10, b"a", b"one", &mut log).unwrap();
+        let second_offset = n1;
+        let n2 = encode_record_into(RecordKind::Put, 20, b"bb", b"two", &mut log[n1..]).unwrap();
+        let third_offset = n1 + n2;
+        let n3 = encode_record_into(RecordKind::Delete, 30, b"a", b"", &mut log[third_offset..])
+            .unwrap();
+        let total = third_offset + n3;
 
-        let view = BufferView::from_slice(&log);
-        let items: Vec<_> = view.scan().collect::<Result<Vec<_>, _>>().unwrap();
-        assert_eq!(items.len(), 3);
-        assert_eq!(items[0].0, 0);
-        assert_eq!(items[0].1.key, b"a");
-        assert_eq!(items[0].1.value, b"one");
-        assert_eq!(items[1].0, second_offset);
-        assert_eq!(items[1].1.key, b"bb");
-        assert_eq!(items[1].1.value, b"two");
-        assert_eq!(items[2].0, third_offset);
-        assert_eq!(items[2].1.header.kind, RecordKind::Delete);
-        assert!(items[2].1.value.is_empty());
+        let view = BufferView::from_slice(&log[..total]);
+        let mut iter = view.scan();
+
+        let (off0, rec0) = iter.next().unwrap().unwrap();
+        assert_eq!(off0, 0);
+        assert_eq!(rec0.key, b"a");
+        assert_eq!(rec0.value, b"one");
+
+        let (off1, rec1) = iter.next().unwrap().unwrap();
+        assert_eq!(off1, second_offset);
+        assert_eq!(rec1.key, b"bb");
+        assert_eq!(rec1.value, b"two");
+
+        let (off2, rec2) = iter.next().unwrap().unwrap();
+        assert_eq!(off2, third_offset);
+        assert_eq!(rec2.header.kind, RecordKind::Delete);
+        assert!(rec2.value.is_empty());
+
+        assert!(iter.next().is_none());
     }
 
     #[test]
@@ -299,27 +333,27 @@ mod tests {
             Err(LayoutError::TruncatedHeader { found: 0 })
         );
 
-        let full = encode_record(RecordKind::Put, 1, b"k", b"val").unwrap();
-        let truncated = BufferView::from_slice(&full[..full.len() - 1]);
+        let (full_buf, full_len) = encode_stack(RecordKind::Put, 1, b"k", b"val");
+        let truncated = BufferView::from_slice(&full_buf[..full_len - 1]);
         assert_eq!(
             truncated.read_record_at(0),
             Err(LayoutError::TruncatedPayload {
-                expected: full.len(),
-                found: full.len() - 1,
+                expected: full_len,
+                found: full_len - 1,
             })
         );
 
-        let mut bad_kind = full.clone();
+        let mut bad_kind = full_buf;
         bad_kind[20] = 7;
         assert_eq!(
-            BufferView::from_slice(&bad_kind).read_header_at(0),
+            BufferView::from_slice(&bad_kind[..full_len]).read_header_at(0),
             Err(LayoutError::InvalidKind(7))
         );
 
-        let mut bad_reserved = full;
+        let mut bad_reserved = full_buf;
         bad_reserved[23] = 4;
         assert_eq!(
-            BufferView::from_slice(&bad_reserved).read_header_at(0),
+            BufferView::from_slice(&bad_reserved[..full_len]).read_header_at(0),
             Err(LayoutError::NonZeroReserved([0, 0, 4]))
         );
     }
@@ -329,7 +363,8 @@ mod tests {
         // SAFETY: Passing null tests the constructor's runtime rejection.
         assert!(unsafe { BufferView::from_raw_parts(ptr::null(), 0) }.is_none());
 
-        let rec = encode_record(RecordKind::Put, 99, b"key", b"value").unwrap();
+        let (rec_buf, rec_len) = encode_stack(RecordKind::Put, 99, b"key", b"value");
+        let rec = &rec_buf[..rec_len];
         // SAFETY: Passing a length larger than `isize::MAX` is rejected before
         // any pointer use.
         assert!(unsafe { BufferView::from_raw_parts(rec.as_ptr(), usize::MAX) }.is_none());
@@ -345,9 +380,9 @@ mod tests {
 
     #[test]
     fn buffer_view_rejects_corrupted_record_checksum() {
-        let mut rec = encode_record(RecordKind::Put, 55, b"node", b"healthy").unwrap();
-        rec[25] ^= 0x80;
-        let view = BufferView::from_slice(&rec);
+        let (mut rec_buf, rec_len) = encode_stack(RecordKind::Put, 55, b"node", b"healthy");
+        rec_buf[25] ^= 0x80;
+        let view = BufferView::from_slice(&rec_buf[..rec_len]);
         assert!(matches!(
             view.read_record_at(0),
             Err(LayoutError::ChecksumMismatch { .. })

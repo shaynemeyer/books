@@ -857,3 +857,476 @@ D["726e3162-ed73"] = (
     + "</div>"
     + '<div class="s" style="margin-top:10px">Orange marks Chapter 26 additions; blue marks existing Chapter 25 code. Part IV concludes next in Chapter 27 (no_std).</div>'
 )
+
+
+# ==============================================================================
+# Chapter 27: no_std and Embedded Rust
+# ==============================================================================
+
+# Chapter 27: Concept map (27.0)
+D["a271c4e6-10f7"] = "<h1>Chapter 27 at a glance: no_std, bare-metal runtimes, and embedded Rust</h1>" + DOWN.join([
+    band("Peeling away the OS (27.1 and 27.2)",
+         box("core, alloc, and std", "Zero-OS core (including core::error::Error), heap-only alloc, and OS-backed std", "blue"),
+         box("Dual-mode #![no_std] setup", "cfg_attr(not(feature = \"std\"), no_std), default-features = false, host tests", "blue")),
+    band("Memory and failure without an OS (27.3 and 27.4)",
+         box("Custom GlobalAlloc", "Lock-free BumpArena over static SRAM, alignment math, OOM, and pool trade-offs", "acc"),
+         box("#[panic_handler] strategies", "Diverging -> ! handlers, halt/abort/RTT/persist, and flash cost of core::fmt", "acc")),
+    band("Hardware and bare-metal targets (27.5 and 27.6)",
+         box("MMIO &amp; typestate pins", "read_volatile/write_volatile, W1C flags, DMA barriers, zero-cost typestates", "warm"),
+         box("Cross-compilation &amp; memory.x", "thumbv7em / riscv32 / wasm32 triples, vector table, .data/.bss boot sequence", "warm")),
+    band("Put it together (27.7 — End of Part IV)",
+         box("Project B #![no_std] core", "kvstore --no-default-features: pure core CRC32, encode_record_into, BufferView", "green"),
+         box("Part IV complete", "FFI (Ch 25), linking &amp; proc-macros (Ch 26), and no_std/embedded (Ch 27)", "grey")),
+])
+
+
+# Chapter 27: core / alloc / std layered architecture (27.1)
+D["b272d5f7-21a8"] = """<h1>Rust's three standard-library layers: what each layer adds and what it requires</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + "".join([
+    # Top layer: std
+    '<rect x="2" y="8" width="624" height="88" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    line_of(14, 28, "std — Full Operating System Abstraction (hosted targets: Linux, macOS, Windows)", 10.6, "ink", 700),
+    word(14, 38, 194, 46, "OS I/O &amp; Concurrency", "fs, net, io, thread, process, time", "box"),
+    word(216, 38, 196, 46, "OS-Seeded Hash &amp; Sync", "HashMap (CSPRNG), Mutex, println!", "box"),
+    word(420, 38, 194, 46, "Runtime &amp; Requirements", "Unwinding, backtraces, OS syscalls", "warm"),
+
+    # Middle layer: alloc
+    '<rect x="2" y="108" width="624" height="88" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    line_of(14, 128, "alloc — Heap Collections &amp; Smart Pointers (opt-in via extern crate alloc)", 10.6, "ink", 700),
+    word(14, 138, 194, 46, "Owned Heap Types", "Box, Vec, String, format!, Cow", "box"),
+    word(216, 138, 196, 46, "No-RNG Collections", "BTreeMap, VecDeque, Rc, Arc", "box"),
+    word(420, 138, 194, 46, "Single Requirement", "One #[global_allocator]", "warm"),
+
+    # Bottom layer: core
+    '<rect x="2" y="208" width="624" height="88" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(14, 228, "core — Dependency-Free Foundation (always available in #![no_std] on every target)", 10.6, "ink", 700),
+    word(14, 238, 194, 46, "Language &amp; Traits", "Option, Result, Iterator, Copy, Pin", "box"),
+    word(216, 238, 196, 46, "Formatting, Errors, Ptr", "core::fmt::Write, core::error::Error", "box"),
+    word(420, 238, 194, 46, "Low-Level Primitives", "read_volatile, atomics, MaybeUninit", "green"),
+
+    # Footer
+    '<rect x="2" y="304" width="624" height="18" rx="3" fill="var(--grey-bg)"/>',
+    cline(314, 316, "std re-exports core and alloc: importing core::fmt and core::error::Error works identically in std and no_std!", 9.3, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: Dual-mode no_std feature gating (27.2)
+D["c273e6a8-32b9"] = """<h1>Dual-mode crate setup: #![cfg_attr(not(feature = &quot;std&quot;), no_std)] across build modes</h1>
+<svg viewBox="0 0 628 334" width="628" height="334">""" + marker("d27") + "".join([
+    # Top source crate box
+    '<rect x="2" y="6" width="624" height="62" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(314, 25, "Single Library Crate (src/lib.rs + Cargo.toml)", 10.8, "ink", 700),
+    cline(314, 43, "#![cfg_attr(not(feature = &quot;std&quot;), no_std)]   ·   #[cfg(feature = &quot;alloc&quot;)] extern crate alloc;", 9.8, "ink", 600, CODE),
+    cline(314, 59, "Deps set default-features = false; features: default = [&quot;std&quot;], alloc = [], std = [&quot;alloc&quot;, &quot;dep/std&quot;]", 9.3, "muted"),
+
+    # Three branch arrows
+    '<path d="M106 68 V96" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#d27)"/>',
+    '<path d="M314 68 V96" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#d27)"/>',
+    '<path d="M522 68 V96" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#d27)"/>',
+
+    # Column 1: core-only
+    '<rect x="2" y="100" width="198" height="168" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(101, 120, "1. Pure core (no_std)", 10.4, "ink", 700),
+    cline(101, 136, "--no-default-features", 9.4, "muted", 600, CODE),
+    word2(12, 146, 178, 54, "Available", "Fixed slices &amp; arrays", "core::error::Error", "box"),
+    word2(12, 206, 178, 54, "Targets", "Cortex-M, RISC-V, wasm32", "0 heap, 0 OS deps", "box"),
+
+    # Column 2: no_std + alloc
+    '<rect x="214" y="100" width="200" height="168" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(314, 120, "2. no_std + alloc", 10.4, "ink", 700),
+    cline(314, 136, "--no-default-features -F alloc", 9.0, "muted", 600, CODE),
+    word2(224, 146, 180, 54, "Available", "Vec, String, BTreeMap", "Owned encode helpers", "box"),
+    word2(224, 206, 180, 54, "Targets", "OS kernels, firmware +", "#[global_allocator]", "box"),
+
+    # Column 3: default std
+    '<rect x="428" y="100" width="198" height="168" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(527, 120, "3. Hosted std (default)", 10.4, "ink", 700),
+    cline(527, 136, "cargo build / cargo test", 9.4, "muted", 600, CODE),
+    word2(438, 146, 178, 54, "Available", "std::io::Read/Write", "Files, sockets, threads", "box"),
+    word2(438, 206, 178, 54, "Targets", "macOS, Linux, Windows", "Full workspace apps", "box"),
+
+    # Bottom CI / host-test callout
+    '<rect x="2" y="280" width="624" height="46" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    line_of(14, 299, "Host test trap:", 10.2, "ink", 700),
+    line_of(96, 299, "cargo test links std for the test harness! Always verify --no-default-features with", 9.8, "ink"),
+    line_of(14, 316, "cargo check --no-default-features --target &lt;bare-target&gt; so accidental std imports or Cargo feature leaks fail fast.", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 27: no_std library vs #![no_std] #![no_main] binary (27.2)
+D["d274f7b9-43ca"] = """<h1>Library vs. bare-metal binary: who supplies the runtime hooks when std is gone?</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    # Left panel: no_std library
+    '<rect x="2" y="8" width="296" height="236" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(150, 28, "#![no_std] Library Crate", 11, "ink", 700),
+    word2(14, 38, 272, 54, "Attributes needed", "#![no_std] (or cfg_attr)", "NO #![no_main]!", "box"),
+    word2(14, 100, 272, 56, "Runtime hooks: NEVER define!", "Do NOT add #[panic_handler]", "Do NOT add #[global_allocator]", "warm"),
+    word3(14, 164, 272, 70, "Why?", "Downstream binaries own exactly ONE", "panic handler &amp; allocator per link graph.", "Libraries stay composable everywhere.", "box"),
+
+    # Right panel: no_std + no_main binary
+    '<rect x="314" y="8" width="312" height="236" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(470, 28, "#![no_std] #![no_main] Binary", 11, "ink", 700),
+    word(326, 38, 288, 42, "1. Entry point (replaces crt0 + main)", "#[entry] fn main() -&gt; !  or  _start() -&gt; !", "box"),
+    word(326, 88, 288, 42, "2. Exactly one #[panic_handler]", "fn panic(info: &amp;PanicInfo) -&gt; !", "box"),
+    word(326, 138, 288, 42, "3. Cargo profile: panic = &quot;abort&quot;", "No libunwind stack-unwinding tables", "box"),
+    word(326, 188, 288, 46, "4. Linker script + optional allocator", "-Tlink.x (memory.x) &amp; optional #[global_allocator]", "box"),
+
+    # Footer
+    '<rect x="2" y="254" width="624" height="34" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 275, "Missing #[panic_handler] in a bare binary fails: error: `#[panic_handler]` function required, but not found", 9.6, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: BumpArena static SRAM layout (27.3)
+D["e275a8ca-54db"] = """<h1>Lock-free BumpArena&lt;N&gt;: O(1) atomic cursor allocation inside static SRAM</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("ba27") + "".join([
+    line_of(2, 18, "#[repr(C, align(16))] storage: UnsafeCell&lt;[MaybeUninit&lt;u8&gt;; 64]&gt;   +   next: AtomicUsize", 10.2, "ink", 700, CODE),
+
+    # Byte strip container
+    '<rect x="2" y="34" width="624" height="62" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    # Alloc 1: 1 byte at offset 0
+    '<rect x="2" y="34" width="28" height="62" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(16, 62, "p1", 9.6, "ink", 700, CODE),
+    cline(16, 77, "1 B", 8.6, "muted"),
+
+    # Alignment padding 1..16
+    '<rect x="30" y="34" width="126" height="62" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2" stroke-dasharray="4 3"/>',
+    cline(93, 62, "align_up pad", 9.8, "muted", 650),
+    cline(93, 77, "15 B (offsets 1..16)", 8.8, "muted"),
+
+    # Alloc 2: 16-byte aligned allocation at 16..32
+    '<rect x="156" y="34" width="156" height="62" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(234, 62, "p2 (align 16, 16 B)", 10.2, "ink", 700, CODE),
+    cline(234, 77, "offsets 16..32", 9.0, "muted"),
+
+    # Remaining free arena 32..64
+    '<rect x="312" y="34" width="314" height="62" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(469, 62, "Remaining uninitialized SRAM (32 B free)", 10.2, "ink", 650),
+    cline(469, 77, "offsets 32..64 (end_offset &gt; N -&gt; return null_mut())", 9.0, "muted"),
+
+    # Atomic cursor arrow pointing to offset 32
+    '<path d="M312 134 V100" fill="none" stroke="var(--acc-border)" stroke-width="2" marker-end="url(#ba27)"/>',
+    '<rect x="208" y="136" width="208" height="32" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(312, 156, "next.compare_exchange_weak = 32", 9.6, "ink", 700, CODE),
+
+    # Three operation summary boxes
+    word3(2, 184, 198, 96, "alloc(layout) — O(1)", "1. raw = base + current", "2. align_up(raw, align)", "3. CAS(current -&gt; end)", "blue"),
+    word3(215, 184, 198, 96, "dealloc(ptr) — No-Op", "Does not reclaim individual", "blocks! Never fragments;", "zero free-list metadata.", "warm"),
+    word3(428, 184, 198, 96, "unsafe reset() — Bulk", "next.store(0, Release)", "Reclaims entire arena at", "frame/request boundary.", "green"),
+]) + "</svg>"
+
+
+# Chapter 27: Embedded memory allocation spectrum (27.3)
+D["f276b9db-65ec"] = """<h1>Choosing a memory strategy in no_std: determinism vs. flexibility</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + "".join([
+    # Spectrum arrow at top
+    line_of(6, 18, "More deterministic · Hard real-time · Zero fragmentation", 9.8, "ink", 700),
+    line_of(386, 18, "More dynamic · General alloc/dealloc", 9.8, "muted", 650),
+    '<path d="M4 28 H624" stroke="var(--acc-border)" stroke-width="2.2"/>',
+    '<circle cx="78" cy="28" r="5" fill="var(--green-border)"/>',
+    '<circle cx="234" cy="28" r="5" fill="var(--blue-border)"/>',
+    '<circle cx="390" cy="28" r="5" fill="var(--warm-border)"/>',
+    '<circle cx="546" cy="28" r="5" fill="var(--acc-border)"/>',
+
+    # Four cards
+    '<rect x="2" y="42" width="148" height="190" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(76, 62, "1. Static / Stack", 10.4, "ink", 700),
+    cline(76, 78, "arrays, heapless", 9.2, "muted", 600, CODE),
+    word2(10, 88, 132, 62, "Cost &amp; OOM", "0 heap, O(1)", "Checked at compile", "box"),
+    word2(10, 158, 132, 64, "Best for", "Hard real-time", "ISRs, DMA rings", "box"),
+
+    '<rect x="160" y="42" width="148" height="190" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(234, 62, "2. Bump Arena", 10.4, "ink", 700),
+    cline(234, 78, "BumpArena&lt;N&gt;", 9.2, "muted", 600, CODE),
+    word2(168, 88, 132, 62, "Cost &amp; OOM", "O(1) CAS, no free", "Bulk reset()", "box"),
+    word2(168, 158, 132, 64, "Best for", "Boot init, per-", "packet scratch", "box"),
+
+    '<rect x="318" y="42" width="148" height="190" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(392, 62, "3. Fixed Pool", 10.4, "ink", 700),
+    cline(392, 78, "Slab / Free-list", 9.2, "muted", 600, CODE),
+    word2(326, 88, 132, 62, "Cost &amp; OOM", "O(1) alloc &amp; free", "Uniform block size", "box"),
+    word2(326, 158, 132, 64, "Best for", "Network packets,", "fixed tasks", "box"),
+
+    '<rect x="476" y="42" width="150" height="190" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(551, 62, "4. General Heap", 10.4, "ink", 700),
+    cline(551, 78, "TLSF / LinkedList", 9.2, "muted", 600, CODE),
+    word2(484, 88, 134, 62, "Cost &amp; OOM", "Variable latency", "Can fragment RAM", "box"),
+    word2(484, 158, 134, 64, "Best for", "TLS, parsers,", "variable alloc", "box"),
+
+    # Footer
+    '<rect x="2" y="242" width="624" height="36" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 264, "Prefer fallible Vec::try_reserve / Box::try_new when RAM is tight: an unchecked OOM calls handle_alloc_error -&gt; panic!", 9.5, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: #[panic_handler] routing flow (27.4)
+D["0277caec-76fd"] = """<h1>Panic handling in no_std: one diverging #[panic_handler] selects device behavior</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("ph27") + "".join([
+    # Left: Panic trigger
+    '<rect x="2" y="88" width="152" height="114" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    cline(78, 112, "Panic Site", 11, "ink", 700),
+    cline(78, 130, "slice[i] OOB", 9.6, "muted", 600, CODE),
+    cline(78, 146, "unwrap() on None", 9.6, "muted", 600, CODE),
+    cline(78, 162, "OOM alloc error", 9.6, "muted", 600, CODE),
+    cline(78, 182, "panic = &quot;abort&quot;", 9.4, "ink", 700, CODE),
+
+    # Middle: #[panic_handler]
+    '<path d="M154 145 H188" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#ph27)"/>',
+    '<rect x="192" y="80" width="158" height="130" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    cline(271, 102, "#[panic_handler]", 10.6, "ink", 700, CODE),
+    cline(271, 122, "fn(&amp;PanicInfo) -&gt; !", 9.6, "ink", 650, CODE),
+    word2(202, 134, 138, 64, "PanicInfo API", "info.location()", "info.message() (1.81)", "box"),
+
+    # Four fan-out arrows
+    '<path d="M350 102 C372 102 372 38 394 38" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#ph27)"/>',
+    '<path d="M350 130 C372 130 372 108 394 108" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#ph27)"/>',
+    '<path d="M350 160 C372 160 372 178 394 178" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#ph27)"/>',
+    '<path d="M350 188 C372 188 372 248 394 248" fill="none" stroke="var(--warm-border)" stroke-width="1.6" marker-end="url(#ph27)"/>',
+
+    # Four strategies on right
+    word2(398, 10, 228, 56, "1. panic-halt (dev / tiny)", "loop {} — ~0 B flash", "Attach JTAG/SWD debugger", "blue"),
+    word2(398, 80, 228, 56, "2. panic-abort (trap)", "Executes udf / ebreak", "Immediate hardware fault", "acc"),
+    word2(398, 150, 228, 56, "3. panic-rtt / defmt (lab)", "Streams binary log over", "debug probe (tiny flash!)", "green"),
+    word2(398, 220, 228, 56, "4. panic-persist + reset", "Writes PanicSlot in RAM,", "reboots for field recovery", "warm"),
+
+    # Footer
+    '<rect x="2" y="284" width="624" height="20" rx="3" fill="var(--grey-bg)"/>',
+    cline(314, 298, "Return type -&gt; ! (never) guarantees the handler cannot resume execution after a violated invariant.", 9.4, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: Real measured wasm32 panic-formatting size chart (27.4)
+D["1278dbfd-870e"] = """<h1>Measured flash cost of panic formatting (Rust 1.100.0, wasm32, -C opt-level=z -C lto=fat)</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + "".join([
+    line_of(2, 16, "Same sum_prefix function compiled with #![no_std] #![no_main] + strip=symbols (smaller is better)", 10, "muted"),
+
+    # Axis baseline
+    '<line x1="210" y1="30" x2="210" y2="184" stroke="var(--divider)" stroke-width="1.4"/>',
+    '<line x1="210" y1="184" x2="594" y2="184" stroke="var(--divider)" stroke-width="1.4"/>',
+
+    # Row 1: panic_free_get = 128 B
+    line_of(4, 58, "1. Panic-free iterator", 10.4, "ink", 700),
+    line_of(4, 73, "s.iter().take(n)", 9.2, "muted", 500, CODE),
+    '<rect x="210" y="42" width="12" height="34" rx="3" fill="var(--green-border)"/>',
+    line_of(230, 63, "128 bytes (1.0x — zero panic branches!)", 10.2, "ink", 700),
+
+    # Row 2: bounds_index_panic = 167 B
+    line_of(4, 110, "2. Bounds check + loop {}", 10.4, "ink", 700),
+    line_of(4, 125, "s[i], silent panic handler", 9.2, "muted", 500, CODE),
+    '<rect x="210" y="94" width="16" height="34" rx="3" fill="var(--blue-border)"/>',
+    line_of(234, 115, "167 bytes (1.3x — LTO drops unused core::fmt)", 10.2, "ink", 700),
+
+    # Row 3: panic_with_fmt = 4,066 B
+    line_of(4, 162, "3. Bounds check + fmt", 10.4, "ink", 700),
+    line_of(4, 177, "write!(sink, \"{}\", info)", 9.2, "muted", 500, CODE),
+    '<rect x="210" y="146" width="376" height="34" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.8"/>',
+    line_of(220, 167, "4,066 bytes (31.8x larger — pulls in core::fmt!)", 10.2, "ink", 700),
+
+    # X ticks
+    cline(210, 198, "0 B", 9, "muted"),
+    cline(302, 198, "1,000 B", 9, "muted"),
+    cline(395, 198, "2,000 B", 9, "muted"),
+    cline(487, 198, "3,000 B", 9, "muted"),
+    cline(580, 198, "4,000 B", 9, "muted"),
+
+    # Footer note
+    '<rect x="2" y="208" width="624" height="28" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.2"/>',
+    cline(314, 226, "Formatting PanicInfo with core::fmt adds ~4 KiB even in a 10-line function; use defmt or iterators on tiny MCUs.", 9.3, "ink", 600),
+]) + "</svg>"
+
+
+# Chapter 27: Memory-mapped address space & #[repr(C)] UART registers (27.5)
+D["2279ec0e-981f"] = """<h1>Memory-mapped I/O: physical address map and #[repr(C)] UART register layout</h1>
+<svg viewBox="0 0 628 358" width="628" height="358">""" + marker("mm27") + "".join([
+    # Left column: 32-bit MCU address space
+    '<rect x="2" y="8" width="194" height="298" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(99, 28, "32-bit MCU Address Map", 10.6, "ink", 700),
+    word(12, 42, 174, 56, "0x0800_0000 Flash", "Code, .rodata, vectors", "blue"),
+    word(12, 108, 174, 56, "0x2000_0000 SRAM", ".data, .bss, heap, stack", "green"),
+    word(12, 174, 174, 60, "0x4000_0000 Peripherals", "MMIO (UART, GPIO, SPI)", "acc"),
+    word(12, 244, 174, 50, "0xE000_0000 Core", "SysTick, NVIC, SCB", "warm"),
+
+    # Zoom arrow
+    '<path d="M186 204 H228" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#mm27)"/>',
+
+    # Right column: #[repr(C)] UartRegs register table
+    '<rect x="232" y="8" width="394" height="298" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(429, 28, "#[repr(C)] struct UartRegs (base 0x4000_C000, 24 B)", 10.6, "ink", 700, CODE),
+
+    word(244, 38, 370, 38, "+0x00  data: MmioReg32 (RW)", "TX/RX FIFO — every read/write has hardware side effect!", "box"),
+    word(244, 82, 370, 38, "+0x04  status: MmioReg32 (RO)", "Bit 0: TX_READY · Bit 1: RX_READY (set by hardware)", "box"),
+    word(244, 126, 370, 38, "+0x08  control: MmioReg32 (RW)", "Bit 0: ENABLE · Bit 1: IRQ_RX (safe to read-modify-write)", "box"),
+    word(244, 170, 370, 38, "+0x0C  irq_status: MmioReg32 (W1C!)", "Write 1 to clear flag — NEVER read-modify-write!", "warm"),
+    word(244, 214, 370, 38, "+0x10  _reserved: u32 (hardware gap)", "Explicit padding keeps baud_div at exact offset +0x14", "grey"),
+    word(244, 258, 370, 38, "+0x14  baud_div: MmioReg32 (RW)", "Clock divider (verified by const offset_of! asserts)", "box"),
+
+    # Footer
+    '<rect x="2" y="316" width="624" height="34" rx="4" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.3"/>',
+    cline(314, 337, "Rule: NEVER form &amp;mut u32 to MMIO! Always hold raw pointers / UnsafeCell and access via read_volatile / write_volatile.", 9.4, "ink", 700),
+]) + "</svg>"
+
+
+# Chapter 27: Typestate GPIO pin transitions (27.5)
+D["327afd1f-a920"] = """<h1>Zero-cost typestate peripherals: impossible pin states become compile errors</h1>
+<svg viewBox="0 0 628 248" width="628" height="248">""" + marker("ts27") + "".join([
+    # Left: Unconfigured
+    '<rect x="2" y="54" width="168" height="106" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.6"/>',
+    cline(86, 76, "GpioPin&lt;Unconfigured&gt;", 10.2, "ink", 700, CODE),
+    cline(86, 96, "index: u8 (1 B)", 9.4, "muted"),
+    cline(86, 112, "_mode: PhantomData (0 B)", 9.2, "muted"),
+    cline(86, 134, "set_high() -&gt; E0599!", 9.6, "ink", 700, CODE),
+    cline(86, 150, "is_high() -&gt; E0599!", 9.6, "ink", 700, CODE),
+
+    # Top-right: Output
+    '<rect x="276" y="10" width="186" height="84" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(369, 32, "GpioPin&lt;Output&gt;", 10.4, "ink", 700, CODE),
+    cline(369, 52, "set_high() -&gt; OK", 9.6, "ink", 650, CODE),
+    cline(369, 68, "is_high() -&gt; E0599!", 9.4, "muted", 600, CODE),
+    cline(369, 84, "size_of == 1 byte", 9.0, "muted"),
+
+    # Bottom-right: Input
+    '<rect x="276" y="118" width="186" height="84" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(369, 140, "GpioPin&lt;Input&gt;", 10.4, "ink", 700, CODE),
+    cline(369, 160, "is_high(port) -&gt; OK", 9.6, "ink", 650, CODE),
+    cline(369, 176, "set_high() -&gt; E0599!", 9.4, "muted", 600, CODE),
+    cline(369, 192, "size_of == 1 byte", 9.0, "muted"),
+
+    # Arrows
+    '<path d="M170 86 L272 52" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#ts27)"/>',
+    cline(214, 48, "into_output(self)", 9.0, "ink", 650, CODE),
+
+    '<path d="M170 128 L272 160" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#ts27)"/>',
+    cline(214, 168, "into_input(self)", 9.0, "ink", 650, CODE),
+
+    '<path d="M369 94 V114" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#ts27)"/>',
+    line_of(376, 108, "into_input(self)", 8.8, "muted", 600, CODE),
+
+    # Right summary card
+    '<rect x="478" y="12" width="148" height="190" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(552, 34, "Why Move Semantics", 10, "ink", 700),
+    cline(552, 50, "Win in Hardware", 10, "ink", 700),
+    word2(486, 62, 132, 60, "Consumes old state", "Old handle moved;", "cannot alias modes!", "box"),
+    word2(486, 130, 132, 60, "Zero runtime cost", "PhantomData&lt;Mode&gt;", "erased at compile!", "box"),
+
+    # Footer
+    '<rect x="2" y="216" width="624" height="24" rx="4" fill="var(--grey-bg)"/>',
+    cline(314, 232, "Singletons (Peripherals::take() -&gt; Option&lt;Peripherals&gt;) ensure only one driver owns each hardware block at a time.", 9.4, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: Volatile MMIO vs DMA ordering barrier (27.5)
+D["427b0e20-ba31"] = """<h1>Volatile MMIO vs. DMA memory ordering: why volatile alone is not enough for DMA</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + marker("dm27") + "".join([
+    # Top: Broken without barrier
+    '<rect x="2" y="8" width="624" height="104" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(14, 28, "BUG — Normal RAM write + volatile doorbell with NO barrier", 10.4, "ink", 700),
+    word(14, 38, 174, 58, "1. Normal RAM write", "dma_buf[0..64] = payload;", "box"),
+    '<path d="M188 67 H218" fill="none" stroke="var(--svg-red)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#dm27)"/>',
+    word(222, 38, 184, 58, "2. Volatile MMIO doorbell", "write_volatile(DMA_GO, 1);", "warm"),
+    '<path d="M406 67 H436" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#dm27)"/>',
+    word(440, 38, 174, 58, "Hazard: stale DMA!", "Compiler/CPU may reorder", "acc"),
+
+    # Bottom: Fixed with Release fence
+    '<rect x="2" y="124" width="624" height="104" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(14, 144, "SAFE — Release barrier orders normal RAM writes strictly before the volatile doorbell", 10.4, "ink", 700),
+    word(14, 154, 154, 58, "1. Normal RAM write", "dma_buf = payload;", "box"),
+    '<path d="M168 183 H190" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dm27)"/>',
+    word(194, 154, 158, 58, "2. Barrier / DSB", "fence(Release) / dsb", "green"),
+    '<path d="M352 183 H374" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dm27)"/>',
+    word(378, 154, 128, 58, "3. MMIO doorbell", "write_volatile(...)", "box"),
+    '<path d="M506 183 H524" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dm27)"/>',
+    word(528, 154, 86, 58, "DMA reads", "fresh RAM!", "green"),
+
+    # Footer
+    '<rect x="2" y="238" width="624" height="28" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 256, "Volatile orders volatile ops with each other; pair with compiler_fence / fence(Release) / dsb for normal RAM + DMA.", 9.3, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: Linker script memory.x & bare-metal boot sequence (27.6)
+D["527c1f31-cb42"] = """<h1>Bare-metal boot &amp; linker script (memory.x): how Flash initializes SRAM before main()</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("bt27") + "".join([
+    # Left column: FLASH (non-volatile)
+    '<rect x="2" y="8" width="246" height="252" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(125, 28, "FLASH (RX, 0x0800_0000, 256 KiB)", 10.4, "ink", 700),
+    word(14, 38, 222, 46, ".vector_table (0x0800_0000)", "Word 0: _stack_start · Word 1: Reset", "warm"),
+    word(14, 92, 222, 52, ".text (machine instructions)", "Reset handler + firmware functions", "box"),
+    word(14, 152, 222, 44, ".rodata (read-only constants)", "Lookup tables (CRC32_TABLE), strings", "box"),
+    word(14, 204, 222, 46, ".data (LMA — initial values)", "Stored in Flash, copied to RAM at boot", "acc"),
+
+    # Middle arrows: boot copy + zero
+    '<path d="M236 227 C286 227 286 72 344 72" fill="none" stroke="var(--acc-border)" stroke-width="1.9" marker-end="url(#bt27)"/>',
+    '<rect x="256" y="114" width="84" height="58" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(298, 134, "Reset()", 10, "ink", 700, CODE),
+    cline(298, 149, "1. copy .data", 9.0, "muted"),
+    cline(298, 163, "2. zero .bss", 9.0, "muted"),
+    '<path d="M340 144 H354" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#bt27)"/>',
+
+    # Right column: SRAM (volatile RW)
+    '<rect x="358" y="8" width="268" height="252" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(492, 28, "SRAM (RWX/RW, 0x2000_0000, 64 KiB)", 10.4, "ink", 700),
+    word(370, 38, 244, 46, ".data (VMA — live mutable globals)", "Copied from Flash by Reset handler", "acc"),
+    word(370, 92, 244, 48, ".bss (zero-initialized statics)", "Zero-filled at boot (BumpArena lives here!)", "box"),
+    word(370, 148, 244, 44, "Optional heap / free SRAM", "Grows up (or fixed static arena)", "grey"),
+    word(370, 200, 244, 50, "Call stack (grows DOWN from top!)", "Starts at _stack_start = 0x2001_0000", "blue"),
+
+    # Footer
+    '<rect x="2" y="270" width="624" height="40" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 288, "Budget rule: Flash usage = .vector_table + .text + .rodata + .data;   RAM usage = .data + .bss + heap + worst-case stack.", 9.6, "ink", 650),
+    line_of(14, 303, "Notice .data counts against BOTH Flash and RAM! Keep large buffers in .bss or #[link_section = \".uninit\"].", 9.2, "muted"),
+]) + "</svg>"
+
+
+# Chapter 27: Project B kvstore #![no_std] layered architecture (27.7)
+D["627d2042-dc53"] = """<h1>Project B (kvstore) optional no_std upgrade: one crate, three feature tiers</h1>
+<svg viewBox="0 0 628 322" width="628" height="322">""" + "".join([
+    # Tier 3: std (default)
+    '<rect x="2" y="8" width="624" height="82" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "Tier 3: default = [&quot;std&quot;] (hosted OS — adds mio + libc = 3 transitive crates)", 10.4, "ink", 700),
+    word(14, 38, 194, 42, "Storage &amp; OS Durability", "KvEngine, WAL, MappedLog, fsync", "box"),
+    word(216, 38, 196, 42, "Wire &amp; Network Servers", "protocol, BlockingServer, MioServer", "box"),
+    word(420, 38, 194, 42, "Consumers", "Project D KvStoreSink, CLI/tests", "box"),
+
+    # Tier 2: alloc
+    '<rect x="2" y="100" width="624" height="82" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(14, 120, "Tier 2: --no-default-features --features alloc (#![no_std] + extern crate alloc · 0 external crates!)", 10.2, "ink", 700),
+    word(14, 130, 336, 42, "record::encode_record -&gt; Vec&lt;u8&gt;", "Exact-capacity Vec via any #[global_allocator]", "box"),
+    word(358, 130, 256, 42, "Verified live on bare targets", "--target wasm32-unknown-unknown", "green"),
+
+    # Tier 1: pure core
+    '<rect x="2" y="192" width="624" height="90" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(14, 212, "Tier 1: --no-default-features (pure #![no_std] core · 0 heap · 0 external crates!)", 10.4, "ink", 700),
+    word(14, 222, 186, 48, "crc (forbid unsafe)", "Crc32, crc32() const table", "box"),
+    word(208, 222, 216, 48, "record (core::error::Error)", "Header, encode_record_into, decode", "box"),
+    word(432, 222, 182, 48, "view (zero-copy scan)", "BufferView&lt;'a&gt;, RecordIter", "box"),
+
+    # Footer
+    '<rect x="2" y="292" width="624" height="22" rx="3" fill="var(--grey-bg)"/>',
+    cline(314, 307, "All 9 core unit tests + 2 doctests pass with --no-default-features; all std tests &amp; Project D remain 100% unchanged!", 9.4, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 27: End of Part IV Milestone Card (27.7)
+D["727e3153-ed64"] = (
+    "<h1>End of Part IV: Interop and Platforms — ready for Part V (Production Systems)</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Completed in Part IV (Chapters 25–27)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Up Next in Part V (Chapters 28–34)</div></div>'
+    + checks(
+        box("Ch 25: FFI &amp; Project E Launch", "Edition 2024 <b>unsafe extern</b>, ABIs, <b>#[repr(C)]</b>, callbacks, panic safety, safe <b>zstd</b> wrapper", "blue"),
+        box("Ch 28–30: Security &amp; Speed", "Hardening Projects B/C/F, CPU caches &amp; SIMD, Criterion benchmarks &amp; flame graphs", "grey"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Ch 26: Linking &amp; Project E Done", "Static/dynamic <b>build.rs</b>, ELF/Mach-O/PE, <b>book-macros</b> proc-macros, E -&gt; C &amp; D integration", "blue"),
+        box("Ch 31–32: Reliability &amp; Traces", "Proptest, <b>cargo-fuzz</b>, Miri, ASan/TSan, structured <b>tracing</b> spans &amp; metrics", "grey"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Ch 27: no_std &amp; Project B Core (NEW!)", "<b>core</b>/<b>alloc</b>, <b>BumpArena</b>, <b>#[panic_handler]</b>, MMIO/typestate, <b>kvstore</b> pure-core build", "acc"),
+        box("Ch 33–34: MCP Capstone &amp; Cases", "Expose Projects B, C, and D via <b>project-f-mcp</b> for Claude + real-world Rust systems", "grey"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Part IV Milestone: COMPLETE", "Projects A–E complete · Project B no_std-ready · 12 Ch 27 tests + 3 doctests + BumpArena global-alloc test", "green")
+    + "</div>"
+)
+
