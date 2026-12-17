@@ -1,0 +1,7 @@
+case,ns
+Event that the filter turns off,0.42
+Counter,1.65
+"Event, as text",163.6
+"Span and event, as text",388.9
+"Event, as JSON",416.5
+"Span and event, as JSON",1133.7

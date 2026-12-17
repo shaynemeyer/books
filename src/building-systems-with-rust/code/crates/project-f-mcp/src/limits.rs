@@ -14,13 +14,15 @@
 
 use crate::jsonrpc::{RpcError, RpcResponse, parse_request};
 use crate::mcp::McpServer;
+use crate::observe::RequestObserver;
 use crate::transport::{MAX_FRAME_BYTES, TransportError, read_bounded_line, write_response};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufRead, AsyncWrite};
 use tokio::sync::{Semaphore, mpsc, watch};
 use tokio::task::JoinSet;
+use tracing::{error, warn};
 
 /// What the server should do when `max_in_flight` requests are already active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +144,14 @@ where
             Ok(req) => req,
             Err(err_reply) => {
                 parse_errors += 1;
+                server
+                    .metrics()
+                    .parse_errors
+                    .fetch_add(1, Ordering::Relaxed);
+                warn!(
+                    bytes = trimmed.len(),
+                    "rejected a line that isn't a valid request"
+                );
                 if reply_tx.send(*err_reply).await.is_err() {
                     break;
                 }
@@ -156,6 +166,9 @@ where
             continue;
         }
 
+        let observer =
+            RequestObserver::start(server.operation(&req), &req, Arc::clone(server.metrics()));
+
         let permit = match limits.overload_policy {
             OverloadPolicy::ShedLoad => match Arc::clone(&semaphore).try_acquire_owned() {
                 Ok(p) => p,
@@ -167,6 +180,7 @@ where
                             "limit of {max_in_flight} concurrent requests reached"
                         )),
                     );
+                    observer.finish(&busy);
                     if reply_tx.send(busy).await.is_err() {
                         break;
                     }
@@ -205,7 +219,19 @@ where
             let cur = active.fetch_add(1, Ordering::AcqRel) + 1;
             peak.fetch_max(cur, Ordering::AcqRel);
 
-            let blocking = tokio::task::spawn_blocking(move || server.handle_request(req));
+            // The current span belongs to a thread, so the blocking thread must enter it again.
+            let span = observer.span().clone();
+            let blocking = tokio::task::spawn_blocking(move || {
+                let _running = server.metrics().handlers_running.enter();
+                let started = Instant::now();
+                span.in_scope(|| {
+                    let reply = server.handle_request(req);
+                    if started.elapsed() > req_timeout {
+                        warn!("handler finished after its request timed out");
+                    }
+                    reply
+                })
+            });
             let outcome = tokio::time::timeout(req_timeout, blocking).await;
 
             active.fetch_sub(1, Ordering::AcqRel);
@@ -218,9 +244,13 @@ where
                 Ok(Ok(None)) => None,
                 Ok(Err(join_err)) => {
                     handled.fetch_add(1, Ordering::Relaxed);
+                    // The details go to the log, not to the client.
+                    observer
+                        .span()
+                        .in_scope(|| error!(error = join_err.to_string(), "handler failed"));
                     Some(RpcResponse::err(
                         req_id,
-                        RpcError::internal(format!("worker task failed: {join_err}")),
+                        RpcError::internal("the request handler failed"),
                     ))
                 }
                 Err(_) => {
@@ -233,6 +263,7 @@ where
             };
 
             if let Some(resp) = reply {
+                observer.finish(&resp);
                 let _ = reply_tx.send(resp).await;
             }
         });

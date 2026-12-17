@@ -2,13 +2,17 @@
 //! Hand-rolled Model Context Protocol (MCP) skeleton pinned to revision `2025-11-25`.
 
 use crate::jsonrpc::{RpcError, RpcRequest, RpcResponse};
+use crate::metrics::{OTHER, Operation, ServerMetrics};
+use crate::observe::{known_method, requested_tool};
 use crate::validate::{
     InputSchema, ValidationError, ValidationPolicy, validate_json_value, validate_tool_name,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use tracing::info_span;
 
 /// Pinned MCP specification revision implemented by this Chapter 23 skeleton.
 pub const MCP_PROTOCOL_VERSION: &str = "2025-11-25";
@@ -141,6 +145,10 @@ impl ToolRegistry {
             .collect()
     }
 
+    pub fn contains(&self, name: &str) -> bool {
+        self.tools.contains_key(name)
+    }
+
     pub fn validate(
         &self,
         name: &str,
@@ -170,6 +178,7 @@ pub struct McpServer {
     tools: ToolRegistry,
     policy: ValidationPolicy,
     initialized: AtomicBool,
+    metrics: Arc<ServerMetrics>,
 }
 
 impl McpServer {
@@ -179,6 +188,7 @@ impl McpServer {
             tools,
             policy: ValidationPolicy::default(),
             initialized: AtomicBool::new(false),
+            metrics: Arc::default(),
         }
     }
 
@@ -223,6 +233,34 @@ impl McpServer {
         );
 
         Self::new(info, tools)
+    }
+
+    /// Adds a `server_metrics` tool that returns the metrics as Prometheus text.
+    pub fn with_metrics_tool(mut self) -> Self {
+        let metrics = Arc::clone(&self.metrics);
+        self.tools.register_validated(
+            "server_metrics",
+            "Returns request counts, durations and load for this server.",
+            InputSchema::strict(),
+            move |_args| Ok(CallToolResult::text(metrics.render())),
+        );
+        self
+    }
+
+    pub fn metrics(&self) -> &Arc<ServerMetrics> {
+        &self.metrics
+    }
+
+    /// Describes a request using only names that the server knows.
+    pub fn operation(&self, req: &RpcRequest) -> Operation {
+        let method = known_method(&req.method).unwrap_or(OTHER);
+        let tool = (method == "tools/call").then(|| {
+            requested_tool(req.params.as_ref())
+                .filter(|name| self.tools.contains(name))
+                .unwrap_or(OTHER)
+                .to_owned()
+        });
+        Operation { method, tool }
     }
 
     pub fn is_initialized(&self) -> bool {
@@ -311,7 +349,8 @@ impl McpServer {
             Some(Ok(())) => {}
         }
 
-        match self.tools.call(name, arguments) {
+        let span = info_span!("execute_tool", gen_ai.tool.name = name);
+        match span.in_scope(|| self.tools.call(name, arguments)) {
             None => RpcResponse::err(
                 Some(id),
                 RpcError::invalid_params(format!("unknown tool `{name}`")),

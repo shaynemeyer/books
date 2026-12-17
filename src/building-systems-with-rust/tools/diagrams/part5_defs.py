@@ -1881,3 +1881,348 @@ D["731e3257-eed8"] = (
     + box("Chapter 31 Complete", "Core projects are property-tested, fuzzed, Miri-checked, &amp; sanitized · Next: Chapter 32 (Logging &amp; Tracing!)", "blue")
     + "</div>"
 )
+
+
+# =============================================================================
+# Chapter 32: Logging, Tracing and Observability
+# =============================================================================
+
+# Chapter 32: concept map (32.0)
+D["a321c0de-0001"] = "<h1>Chapter 32 at a glance: programs that explain themselves</h1>" + DOWN.join([
+    band("Write down what happened (32.1 and 32.2)",
+         box("The log facade", "Libraries describe events, and the program decides where they go", "blue"),
+         box("Structured events", "Named, typed fields that a tool can search, and that a client can't forge", "blue")),
+    band("Know which work it belongs to (32.3 and 32.4)",
+         box("Spans and events", "tracing records periods of time, nested like the calls that made them", "acc"),
+         box("Async and threads", "Carry the span across .await and spawn_blocking, or lose the context", "acc")),
+    band("Measure it, and run it for real (32.5 and 32.6)",
+         box("Metrics", "Counters, gauges and histograms, with labels from a fixed set", "warm"),
+         box("Production", "Distributed traces, sampling, secrets, cost, and logs nobody reads", "warm")),
+    band("Put it together (32.7)",
+         box("Project F", "One span, one log event and one measurement for every request", "green")),
+])
+
+
+def _panel(x, y, w, h, color):
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="var(--{color}-bg)" '
+            f'stroke="var(--{color}-border)" stroke-width="1.5"/>')
+
+
+def _go(path, tip, color="arrow", dash=""):
+    extra = f' stroke-dasharray="{dash}"' if dash else ""
+    return f'<path d="{path}" fill="none" stroke="var(--{color})" stroke-width="1.6" marker-end="url(#{tip})"{extra}/>'
+
+
+def _svg(title, height, tip, parts):
+    return (f'<h1>{title}</h1><svg viewBox="0 0 628 {height}" width="628" height="{height}">'
+            + marker(tip) + "".join(parts) + "</svg>")
+
+
+# Figure 32.2: the log facade (32.1)
+D["a321c0de-0002"] = _svg("A facade separates the message from its destination", 236, "lf32", [
+    line_of(2, 16, "Libraries: what happened", 12.5, "muted", 650),
+    word(2, 28, 168, 46, "your parser", "warn!(&quot;bad port&quot;)", "blue"),
+    word(2, 88, 168, 46, "an HTTP crate", "debug!(&quot;connected&quot;)", "blue"),
+    word(2, 148, 168, 46, "a database crate", "trace!(&quot;page 12&quot;)", "blue"),
+    _go("M170 51 H236", "lf32"), _go("M170 111 H236", "lf32"), _go("M170 171 H236", "lf32"),
+    line_of(242, 16, "The log crate", 12.5, "muted", 650),
+    _panel(242, 28, 148, 166, "grey"),
+    cline(316, 58, "Is the level on?", 12.5, "ink", 650),
+    cline(316, 80, "error  warn  info", 11.5, "ink", 650),
+    cline(316, 98, "debug  trace", 11.5, "muted"),
+    cline(316, 134, "No logger installed,", 11.5), cline(316, 150, "or the level is off:", 11.5),
+    cline(316, 166, "nothing happens", 11.5, "ink", 650),
+    _go("M390 111 H452", "lf32"),
+    line_of(458, 16, "The program: where it goes", 12.5, "muted", 650),
+    word(458, 28, 168, 46, "env_logger", "a terminal", "grey"),
+    word(458, 88, 168, 46, "your own Log", "a Vec, in a test", "acc"),
+    word(458, 148, 168, 46, "a syslog logger", "the system log", "grey"),
+    line_of(2, 224, "Only the program may install a logger, and it can do so only once."),
+])
+
+
+# Figure 32.3: prose and fields (32.2)
+D["a321c0de-0003"] = _svg("The same event as a sentence and as fields", 262, "sf32", [
+    line_of(2, 16, "As a sentence", 12.5, "muted", 650),
+    _panel(2, 26, 624, 40, "grey"),
+    line_of(16, 51, "cache miss for user:42 on shard 3 after 180 us", 12.5, "ink", 400, CODE),
+    line_of(2, 88, "To find slow misses on shard 3, a tool has to take the sentence apart again.", 12),
+    line_of(2, 128, "As fields", 12.5, "muted", 650),
+    word(2, 138, 168, 46, "message", "&quot;cache miss&quot;", "blue"),
+    word(182, 138, 160, 46, "key", "&quot;user:42&quot; (text)", "acc"),
+    word(354, 138, 130, 46, "shard", "3 (number)", "acc"),
+    word(496, 138, 130, 46, "took_us", "180 (number)", "acc"),
+    _go("M419 184 V212", "sf32"), _go("M561 184 V212", "sf32"),
+    _panel(236, 216, 390, 38, "green"),
+    cline(431, 240, "shard == 3 and took_us &gt; 100", 12.5, "ink", 650, CODE),
+    line_of(2, 240, "A query is now a comparison:", 12),
+])
+
+
+# Figure 32.4: a forged log line (32.2)
+D["a321c0de-0004"] = _svg("One client name, written into the message and into a field", 290, "fg32", [
+    line_of(2, 16, "The name a client sent", 12.5, "muted", 650),
+    _panel(2, 26, 400, 38, "warm"),
+    line_of(16, 50, "eve\\n INFO login ok for admin", 12.5, "ink", 650, CODE),
+    line_of(2, 98, 'warn!("login failed for {name}")', 12.5, "ink", 650, CODE),
+    _panel(2, 108, 624, 62, "acc"),
+    line_of(16, 132, "WARN login failed for eve", 12.5, "ink", 400, CODE),
+    line_of(16, 154, "INFO login ok for admin", 12.5, "red", 650, CODE),
+    f'<text x="612" y="154" text-anchor="end" font-size="12" font-weight="650" fill="var(--svg-red)">Forged: this never happened</text>',
+    line_of(2, 206, 'warn!(name, "login failed")', 12.5, "ink", 650, CODE),
+    _panel(2, 216, 624, 40, "green"),
+    line_of(16, 241, 'WARN login failed name="eve\\n INFO login ok for admin"', 12.5, "ink", 400, CODE),
+    line_of(2, 280, "The field is quoted and its newline is escaped, so one event stays on one line."),
+])
+
+
+# Figure 32.5: spans and events on a time line (32.3)
+D["a321c0de-0005"] = _svg("A span lasts, and an event happens at one moment", 250, "se32", [
+    line_of(2, 16, "Spans: from start to end", 12.5, "muted", 650),
+    _panel(110, 28, 500, 34, "blue"),
+    line_of(122, 50, 'store  key="a.txt"  bytes=2', 12.5, "ink", 650, CODE),
+    line_of(2, 50, "Parent"),
+    _panel(170, 74, 220, 34, "acc"),
+    line_of(182, 96, "checksum", 12.5, "ink", 650, CODE),
+    line_of(2, 96, "Child"),
+    line_of(2, 150, "Events"),
+    '<circle cx="270" cy="146" r="7" fill="var(--acc-border)"/>',
+    '<circle cx="510" cy="146" r="7" fill="var(--blue-border)"/>',
+    '<path d="M270 138 V110" stroke="var(--acc-border)" stroke-width="1.4" stroke-dasharray="3 3"/>',
+    '<path d="M510 138 V64" stroke="var(--blue-border)" stroke-width="1.4" stroke-dasharray="3 3"/>',
+    cline(270, 172, "summing", 12.5, "ink", 650, CODE), cline(270, 188, "in store and checksum", 11.5),
+    cline(510, 172, "stored", 12.5, "ink", 650, CODE), cline(510, 188, "in store", 11.5),
+    _go("M110 214 H614", "se32"), line_of(2, 218, "Time"),
+    line_of(110, 240, "Each event is recorded together with every span that is open around it."),
+])
+
+
+# Figure 32.6: registry, layers and filters (32.3)
+D["a321c0de-0006"] = _svg("One stream of spans and events, with a layer for each use", 250, "ly32", [
+    word(2, 92, 128, 52, "Your code", "info!, info_span!", "blue"),
+    _go("M130 118 H168", "ly32"),
+    _panel(174, 66, 136, 104, "grey"),
+    cline(242, 92, "Registry", 13, "ink", 650), cline(242, 114, "Remembers which", 11.5),
+    cline(242, 130, "spans are open and", 11.5), cline(242, 146, "what they contain", 11.5),
+    _go("M310 92 L356 48", "ly32"), _go("M310 118 H356", "ly32"), _go("M310 144 L356 188", "ly32"),
+    word(362, 20, 104, 46, "info", "filter", "warm"), _go("M466 43 H498", "ly32"),
+    word(504, 20, 122, 46, "fmt", "text for people", "acc"),
+    word(362, 95, 104, 46, "mcp=debug", "filter", "warm"), _go("M466 118 H498", "ly32"),
+    word(504, 95, 122, 46, "fmt().json()", "lines for tools", "acc"),
+    word(362, 170, 104, 46, "info", "filter", "warm"), _go("M466 193 H498", "ly32"),
+    word(504, 170, 122, 46, "OpenTelemetry", "spans for a trace", "acc"),
+    line_of(2, 242, "Your code doesn't change when you add a layer. If no layer wants an event, it's never built."),
+])
+
+
+# Figure 32.7: a guard across .await (32.4)
+def _ch32_await_figure() -> str:
+    def lane(y, label, blocks):
+        out = [line_of(2, y + 21, label, 12, "ink", 650)]
+        for x, width, text, color in blocks:
+            out.append(_panel(x, y, width, 32, color))
+            out.append(cline(x + width / 2, y + 21, text, 11.5, "ink", 650))
+        return "".join(out)
+
+    xs = [88, 222, 356, 490]
+    return _svg("Two jobs on one thread: what the log says about each poll", 342, "aw32", [
+        line_of(88, 16, "Job 1 starts", 12), line_of(222, 16, "Job 2 starts", 12),
+        line_of(356, 16, "Job 2 ends", 12), line_of(490, 16, "Job 1 ends", 12),
+        line_of(2, 48, "Wrong: a guard held across .await", 12.5, "ink", 650),
+        lane(60, "Runs", [(xs[0], 126, "job 1", "blue"), (xs[1], 126, "job 2", "acc"),
+                          (xs[2], 126, "job 2", "acc"), (xs[3], 126, "job 1", "blue")]),
+        lane(104, "Log says", [(xs[0], 126, "job 1", "green"), (xs[1], 126, "job 1 : job 2", "warm"),
+                               (xs[2], 126, "job 1 : job 2", "warm"), (xs[3], 126, "job 1", "green")]),
+        line_of(88, 158, "Job 1 is waiting, but its span was never left, so job 2 appears to be part of it."),
+        '<path d="M2 180 H626" stroke="var(--divider)" stroke-width="1"/>',
+        line_of(2, 208, "Right: .instrument(span)", 12.5, "ink", 650),
+        lane(220, "Runs", [(xs[0], 126, "job 1", "blue"), (xs[1], 126, "job 2", "acc"),
+                           (xs[2], 126, "job 2", "acc"), (xs[3], 126, "job 1", "blue")]),
+        lane(264, "Log says", [(xs[0], 126, "job 1", "green"), (xs[1], 126, "job 2", "green"),
+                               (xs[2], 126, "job 2", "green"), (xs[3], 126, "job 1", "green")]),
+        _go("M88 310 H620", "aw32"), line_of(2, 314, "Time"),
+        line_of(88, 334, "The span is entered when a poll begins, and left when it ends."),
+    ])
+
+
+D["a321c0de-0007"] = _ch32_await_figure()
+
+
+# Figure 32.8: spawn_blocking and the current span (32.4)
+D["a321c0de-0008"] = _svg("The current span belongs to a thread", 246, "sb32", [
+    line_of(2, 16, "Async worker thread", 12.5, "muted", 650), line_of(330, 16, "Blocking thread", 12.5, "muted", 650),
+    _panel(2, 28, 226, 74, "blue"),
+    line_of(16, 52, "Current span: request{id=7}", 12, "ink", 650),
+    line_of(16, 82, "spawn_blocking(work)", 12, "ink", 400, CODE),
+    _go("M228 78 H324", "sb32"), cline(276, 68, "closure", 11.5),
+    _panel(330, 28, 296, 74, "acc"),
+    line_of(344, 52, "Current span: none", 12, "ink", 650),
+    line_of(344, 82, "INFO hashing", 12, "ink", 400, CODE),
+    _panel(2, 126, 226, 92, "blue"),
+    line_of(16, 150, "Current span: request{id=7}", 12, "ink", 650),
+    line_of(16, 176, "let span = Span::current();", 12, "ink", 400, CODE),
+    line_of(16, 198, "spawn_blocking(move || ..)", 12, "ink", 400, CODE),
+    _go("M228 174 H324", "sb32"), cline(276, 154, "closure", 11.5), cline(276, 168, "and span", 11.5, "acc", 650),
+    _panel(330, 126, 296, 92, "green"),
+    line_of(344, 150, "span.in_scope(|| ..)", 12, "ink", 400, CODE),
+    line_of(344, 172, "Current span: request{id=7}", 12, "ink", 650),
+    line_of(344, 200, "INFO request{id=7}: hashing", 12, "ink", 400, CODE),
+    line_of(2, 240, "The same is true of std::thread::spawn, and of any thread pool."),
+])
+
+
+# Figure 32.9: three signals from one request (32.5)
+D["a321c0de-0009"] = _svg("Three views of the same requests", 268, "sg32", [
+    _panel(2, 8, 200, 252, "blue"), cline(102, 32, "Logs", 14, "ink", 700),
+    cline(102, 52, "What happened?", 12, "muted"),
+    *[f'<rect x="20" y="{y}" width="{w}" height="11" rx="3" fill="var(--{c}-border)"/>'
+      for y, w, c in [(74, 150, "grey"), (94, 130, "grey"), (114, 160, "acc"), (134, 140, "grey"), (154, 152, "grey")]],
+    cline(102, 194, "One line for each event", 12, "ink", 650),
+    cline(102, 214, "Full detail, and the size", 11.5), cline(102, 230, "grows with traffic", 11.5),
+    _panel(214, 8, 200, 252, "acc"), cline(314, 32, "Traces", 14, "ink", 700),
+    cline(314, 52, "Where did the time go?", 12, "muted"),
+    '<rect x="232" y="74" width="164" height="18" rx="3" fill="var(--blue-border)"/>',
+    '<rect x="244" y="100" width="40" height="18" rx="3" fill="var(--grey-border)"/>',
+    '<rect x="288" y="126" width="102" height="18" rx="3" fill="var(--acc-border)"/>',
+    '<rect x="300" y="152" width="82" height="18" rx="3" fill="var(--acc-border)"/>',
+    cline(314, 194, "One tree for each request", 12, "ink", 650),
+    cline(314, 214, "Often only a sample", 11.5), cline(314, 230, "is kept", 11.5),
+    _panel(426, 8, 200, 252, "warm"), cline(526, 32, "Metrics", 14, "ink", 700),
+    cline(526, 52, "How often, and how slow?", 12, "muted"),
+    *[f'<rect x="{446 + 27 * i}" y="{170 - h}" width="21" height="{h}" rx="2" fill="var(--warm-border)"/>'
+      for i, h in enumerate([34, 92, 60, 26, 10, 14])],
+    cline(526, 194, "One number for many requests", 12, "ink", 650),
+    cline(526, 214, "Always on, and the size", 11.5), cline(526, 230, "stays the same", 11.5),
+])
+
+
+# Figure 32.10: the mean and the histogram (32.5)
+def _ch32_histogram_figure() -> str:
+    bounds = ["1", "5", "10", "50", "100", "500", "1,000", "5,000", "more"]
+    counts = [0, 980, 0, 0, 0, 0, 0, 20, 0]
+    base, left, step = 196, 46, 64
+    bars = []
+    for i, (bound, count) in enumerate(zip(bounds, counts)):
+        x = left + i * step
+        height = count / 980 * 136
+        bars.append(f'<rect x="{x}" y="{base - height:.1f}" width="52" height="{height:.1f}" rx="2" fill="var(--{"acc" if i == 7 else "blue"}-border)"/>')
+        bars.append(cline(x + 26, base + 18, bound, 11.5))
+        if count:
+            bars.append(cline(x + 26, base - height - 8, str(count), 12.5, "ink", 700))
+    mean_x = left + 3 * step + 26
+    return _svg("980 fast requests, 20 slow ones, and an average that describes neither", 266, "hi32", [
+        line_of(2, 16, "Requests in each bucket", 12.5, "muted", 650),
+        *bars,
+        f'<path d="M{left - 6} {base} H622" stroke="var(--svg-stroke)" stroke-width="1.3"/>',
+        f'<path d="M{mean_x} 74 V{base}" stroke="var(--svg-red)" stroke-width="1.6" stroke-dasharray="5 4"/>',
+        cline(mean_x, 64, "Mean: 42 ms", 12.5, "red", 700),
+        line_of(left, base + 40, "Upper bound of the bucket, in milliseconds"),
+        line_of(left, base + 60, "Median: in the bucket from 1 to 5 ms.  99th percentile: in the bucket from 1 to 5 seconds.", 12, "ink", 600),
+    ])
+
+
+D["a321c0de-0010"] = _ch32_histogram_figure()
+
+
+# Figure 32.11: traceparent and a trace across processes (32.6)
+D["a321c0de-0011"] = _svg("How a trace crosses from one process to another", 300, "tp32", [
+    line_of(2, 16, "traceparent", 12.5, "ink", 650, CODE),
+    word(2, 28, 52, 46, "00", "version", "grey"),
+    word(62, 28, 318, 46, "0af7651916cd43dd8448eb211c80319c", "trace id: the same everywhere", "acc"),
+    word(388, 28, 168, 46, "00f067aa0ba902b7", "the caller's span", "blue"),
+    word(564, 28, 62, 46, "01", "sampled", "warm"),
+    line_of(2, 112, "Client", 12.5, "muted", 650),
+    _panel(84, 94, 542, 32, "blue"), line_of(98, 115, "call tool  (span 00f067aa0ba902b7)", 12, "ink", 650),
+    '<path d="M2 146 H626" stroke="var(--divider)" stroke-width="1" stroke-dasharray="5 4"/>',
+    line_of(2, 184, "Server", 12.5, "muted", 650),
+    _go("M130 126 V162", "tp32"), line_of(140, 142, "traceparent in the request", 11.5),
+    _panel(130, 166, 440, 32, "acc"), line_of(144, 187, "request", 12, "ink", 650),
+    _panel(200, 208, 320, 32, "acc"), line_of(214, 229, "query", 12, "ink", 650),
+    _go("M84 262 H620", "tp32"), line_of(2, 266, "Time"),
+    line_of(84, 290, "The server's spans use the client's trace id, so a tool can draw all three as one tree."),
+])
+
+
+# Figure 32.12: the cost of each signal (32.6)
+def _ch32_costs_figure() -> str:
+    rows = _read_csv("ch32_costs.csv")
+    colors = ["grey", "warm", "blue", "blue", "acc", "acc"]
+    parts = [line_of(2, 16, "Nanoseconds for each call", 12.5, "muted", 650)]
+    for i, (row, color) in enumerate(zip(rows, colors)):
+        y, ns = 30 + i * 34, float(row["ns"])
+        width = max(1.5, ns / 1133.7 * 330)
+        label = f"{ns:.1f}" if ns < 10 else f"{ns:,.0f}"
+        parts += [line_of(2, y + 16, row["case"], 12, "ink", 600),
+                  f'<rect x="196" y="{y}" width="{width:.1f}" height="23" rx="3" fill="var(--{color}-border)"/>',
+                  line_of(204 + width, y + 16, f"{label} ns", 12, "ink", 700)]
+    return _svg("What one measurement costs", 244, "co32", parts)
+
+
+D["a321c0de-0012"] = _ch32_costs_figure()
+
+
+# Figure 32.13: nobody reads stderr (32.6)
+D["a321c0de-0013"] = _svg("What happens when the client never reads stderr", 322, "pi32", [
+    line_of(2, 16, "Writing to stderr directly", 12.5, "ink", 650),
+    word(2, 30, 130, 48, "Request", "writes its log line", "blue"), _go("M132 54 H206", "pi32", "svg-red"),
+    cline(169, 46, "waits", 11.5, "red", 650),
+    _panel(212, 30, 220, 48, "acc"), cline(322, 50, "Pipe: full", 12.5, "ink", 650), cline(322, 67, "about 64 KB, or 465 lines", 11.5),
+    '<path d="M432 54 H496" fill="none" stroke="var(--svg-stroke)" stroke-width="1.4" stroke-dasharray="4 4"/>',
+    word(502, 30, 124, 48, "Client", "not reading", "grey"),
+    line_of(2, 104, "The server stops after 419 of 2,000 replies, and never recovers.", 12, "red", 650),
+    '<path d="M2 128 H626" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 156, "Writing through a queue", 12.5, "ink", 650),
+    word(2, 170, 130, 48, "Request", "never waits", "blue"), _go("M132 194 H150", "pi32"),
+    _panel(156, 170, 150, 48, "green"), cline(231, 190, "Queue", 12.5, "ink", 650), cline(231, 207, "10,000 lines", 11.5),
+    _go("M306 194 H324", "pi32"),
+    word(330, 170, 104, 48, "Log thread", "waits", "warm"), _go("M434 194 H452", "pi32", "svg-red"),
+    _panel(458, 170, 70, 48, "acc"), cline(493, 198, "Pipe: full", 11.5, "ink", 650),
+    '<path d="M528 194 H548" fill="none" stroke="var(--svg-stroke)" stroke-width="1.4" stroke-dasharray="4 4"/>',
+    word(552, 170, 74, 48, "Client", "not reading", "grey"),
+    _go("M231 218 V250", "pi32", "arrow", "4 4"),
+    line_of(242, 244, "When the queue is full, new lines are dropped"),
+    line_of(2, 282, "The client gets all 2,000 replies, and the server exits normally.", 12, "ink", 650),
+    line_of(2, 304, "Losing log lines is bad. Losing the service because of its log lines is worse."),
+])
+
+
+# Figure 32.14: a request that timed out (32.7)
+D["a321c0de-0014"] = _svg("Inside Project F: a tool call that times out", 330, "to32", [
+    line_of(2, 16, "Client", 12, "muted", 650),
+    _panel(116, 4, 250, 18, "grey"), line_of(376, 17, "gets error -32002", 11.5, "ink", 650),
+    line_of(2, 54, "mcp.server", 12, "ink", 650, CODE), _panel(116, 38, 494, 26, "blue"),
+    line_of(128, 55, "gen_ai.tool.name=&quot;stuck&quot;", 11, "ink", 400, CODE),
+    line_of(2, 90, "execute_tool", 12, "ink", 650, CODE), _panel(136, 74, 462, 26, "acc"),
+    line_of(148, 91, "the handler, on a blocking thread", 11.5),
+    '<path d="M366 4 V296" stroke="var(--svg-red)" stroke-width="1.4" stroke-dasharray="5 4"/>',
+    line_of(2, 140, "Events", 12, "muted", 650),
+    '<circle cx="160" cy="136" r="6" fill="var(--acc-border)"/>', cline(176, 158, "inside the tool", 11.5),
+    '<circle cx="366" cy="136" r="6" fill="var(--svg-red)"/>', line_of(376, 140, "request failed", 11.5, "red", 650),
+    '<circle cx="598" cy="136" r="6" fill="var(--warm-border)"/>',
+    '<text x="626" y="158" text-anchor="end" font-size="11.5" fill="var(--svg-muted)">handler finished after its request timed out</text>',
+    line_of(2, 206, "In flight", 12, "ink", 650),
+    '<path d="M116 210 V192 H366 V210 H610" fill="none" stroke="var(--blue-border)" stroke-width="2.4"/>',
+    line_of(230, 208, "1", 12, "ink", 650), line_of(480, 206, "0", 12, "ink", 650),
+    line_of(2, 250, "Handlers", 12, "ink", 650), line_of(2, 266, "running", 12, "ink", 650),
+    '<path d="M116 262 V244 H598 V262 H610" fill="none" stroke="var(--acc-border)" stroke-width="2.4"/>',
+    line_of(230, 260, "1", 12, "ink", 650), line_of(480, 260, "still 1", 12, "ink", 650),
+    _go("M116 296 H612", "to32"), line_of(2, 300, "Time"),
+    line_of(116, 322, "After the timeout, only the second gauge shows that a thread is still busy."),
+])
+
+
+# Figure 32.15: Project F after Chapter 32 (32.7)
+D["a321c0de-0015"] = ("<h1>Project F after Chapter 32: every request is followed from start to finish</h1>"
+    + band("From stdin",
+           box("transport.rs", "Reads one line at a time, up to 1 MiB", "blue"),
+           box("jsonrpc.rs", "Parses the request; a bad line is counted and logged", "blue"))
+    + DOWN + band("For every request",
+           box("observe.rs", "<b>RequestObserver</b> opens the <b>mcp.server</b> span, starts the timer and reads <b>traceparent</b>", "acc"))
+    + DOWN + band("The work",
+           box("limits.rs", "Permit, timeout and blocking thread, which now carries the span", "blue"),
+           box("mcp.rs and validate.rs", "Checks the arguments, then runs the tool in an <b>execute_tool</b> span", "blue"))
+    + DOWN + band("When the reply is ready",
+           box("A log event on stderr", "main.rs: text or JSON, through a queue that never blocks", "acc"),
+           box("metrics.rs", "A histogram entry, read with the new <b>server_metrics</b> tool", "acc"),
+           box("The reply on stdout", "Only JSON-RPC messages, as before", "blue"))
+    + '<div class="s" style="margin-top:10px">Orange marks what this chapter added.</div>')
