@@ -1,0 +1,16 @@
+profile,label,samples,pct
+kvstore_before,__open (File::open),1024,70.3
+kvstore_before,close (Drop),305,20.9
+kvstore_before,read (2x read_exact),70,4.8
+kvstore_before,__lseek (seek),29,2.0
+kvstore_before,decode_record (CRC32),15,1.0
+kvstore_before,malloc/other,14,1.0
+kvstore_after,pread (read_exact_at),890,57.5
+kvstore_after,decode_record (CRC32),441,28.5
+kvstore_after,HashMap SipHash,111,7.2
+kvstore_after,get_into + memcmp/copy,76,4.9
+kvstore_after,harness/other,30,1.9
+etl_csv,BTreeMap::insert + memmove + malloc,670,44.5
+etl_csv,CsvLinesSource + memchr + trim/utf8,335,22.2
+etl_csv,BTreeMap::drop + free,311,20.6
+etl_csv,timing/memcmp/other,191,12.7

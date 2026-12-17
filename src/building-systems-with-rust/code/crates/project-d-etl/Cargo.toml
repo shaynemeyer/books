@@ -10,6 +10,10 @@ publish.workspace = true
 [lib]
 name = "etl"
 
+[[bench]]
+name = "etl_suite"
+harness = false
+
 [dependencies]
 crossbeam-channel = "0.5.17"
 parquet = { version = "60.2.0", default-features = false, features = ["snap"] }
@@ -18,3 +22,6 @@ project-e-archive = { path = "../project-e-archive" }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde_json = "1.0.149"
 thiserror = "2.0.21"
+
+[dev-dependencies]
+criterion = { version = "0.8.2", features = ["html_reports"] }

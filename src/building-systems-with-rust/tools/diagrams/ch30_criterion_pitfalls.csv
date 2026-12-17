@@ -1,0 +1,6 @@
+group,variant,lo_ns,mid_ns,hi_ns,factor_vs_truth
+dce,unboxed_constant_folded,0.225,0.227,0.228,65.2
+dce,black_boxed_real_work,14.631,14.768,14.959,1.0
+sort,pitfall_resorting_sorted_vec,925.89,928.05,930.62,20.9
+sort,pitfall_clone_inside_iter,19262,19345,19436,1.0
+sort,correct_iter_batched,19276,19372,19492,1.0

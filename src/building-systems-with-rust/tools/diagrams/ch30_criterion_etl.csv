@@ -1,0 +1,10 @@
+group,variant,rows,lo_us,mid_us,hi_us,thrpt_gelem_s
+pipeline,unbatched_1_per_send,25000,3073.3,3118.2,3175.3,0.008018
+pipeline,batched_64_per_send,25000,2829.4,2846.1,2862.2,0.008784
+columnar,aos_metric_row,10000,4.471,4.489,4.505,2.228
+columnar,soa_columnar_batch,10000,1.940,1.946,1.954,5.140
+columnar,aos_metric_row,100000,52.791,53.242,53.891,1.878
+columnar,soa_columnar_batch,100000,19.550,19.617,19.678,5.098
+columnar,aos_metric_row,500000,1212.2,1217.1,1223.1,0.411
+columnar,soa_columnar_batch,500000,98.224,98.518,98.830,5.075
+csv,csv_lines_source_5k,5000,862.69,871.04,880.17,0.005740

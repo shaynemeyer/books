@@ -813,3 +813,651 @@ D["729e3165-ed76"] = (
     + box("Chapter 29 Complete", "#![forbid(unsafe_code)] preserved in Projects B &amp; D · Next: Chapter 30 (Criterion &amp; Flame Graphs!)", "blue")
     + "</div>"
 )
+
+
+# ==============================================================================
+# CHAPTER 30: PROFILING AND BENCHMARKING
+# ==============================================================================
+
+# Figure 30.1: Chapter 30 concept map (30.0)
+D["a301c4e9-10fa"] = "<h1>Chapter 30 at a glance: Profiling and Benchmarking</h1>" + DOWN.join([
+    band("Statistical benchmarking &amp; CPU profiling (30.1 and 30.2)",
+         box("Benchmarking with Criterion", "Warm-up, linear OLS slope, 100k bootstrap 95% CIs, Tukey outliers, baselines", "blue"),
+         box("CPU profiling &amp; flame graphs", "Timer/PMU stack sampling, frame pointers/DWARF, folded stacks, width vs. plateau", "blue")),
+    band("Memory &amp; hardware visibility (30.3 and 30.4)",
+         box("Memory profiling", "Tracking GlobalAlloc &amp; dhat, zero-churn vs. short-lived churn vs. retained growth", "acc"),
+         box("Hardware PMU counters", "IPC, branch/L1/LLC misses, Top-Down Microarchitecture Analysis &amp; Roofline model", "acc")),
+    band("Silicon truth &amp; measurement discipline (30.5 and 30.6)",
+         box("Assembly-level analysis", "rustc --emit=asm &amp; cargo-show-asm: verifying BCE, csel/cmov, and NEON/AVX2", "warm"),
+         box("Microbenchmarking pitfalls", "DCE / constant folding (black_box), mutated state (iter_batched), setup leaks", "warm")),
+    band("Put it together (30.7)",
+         box("Project B Criterion + flame graph", "kvstore_reads across 64/96/1024 B (31x / 28x / 7.5x) &amp; real sample before/after", "green"),
+         box("Project D Criterion + flame graph", "etl_suite cache cliff (2.3x -> 12.4x SoA) &amp; real CSV BTreeMap allocation profile", "green")),
+])
+
+
+# Figure 30.2: Criterion.rs 0.8.2 statistical measurement pipeline (30.1)
+D["b302d5fa-21ab"] = """<h1>Criterion.rs 0.8.2 statistical measurement pipeline (criterion-0.8.2 defaults)</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("cr30") + "".join([
+    # Top row: 4-stage pipeline
+    '<rect x="2" y="8" width="624" height="122" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Measurement &amp; statistical estimation stages (per benchmark)", 10.3, "ink", 700),
+    word3(14, 38, 136, 80, "Stage 1: Warm-up", "3.0 s default", "Warms CPU clocks,", "caches &amp; allocator", "box"),
+    '<path d="M150 78 H168" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#cr30)"/>',
+    word3(172, 38, 136, 80, "Stage 2: Sampling", "100 samples / 5.0 s", "Linear iters 1k..Nk", "(amortizes timer)", "warm"),
+    '<path d="M308 78 H326" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#cr30)"/>',
+    word3(330, 38, 136, 80, "Stage 3: Analysis", "OLS slope + 100k", "bootstrap resamples", "95% CI &amp; Tukey IQR", "acc"),
+    '<path d="M466 78 H484" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#cr30)"/>',
+    word3(488, 38, 126, 80, "Stage 4: Diff", "Saved baseline", "p &lt; 0.05 &amp; &gt; 1%", "noise threshold", "green"),
+
+    # Bottom panel: Linear sampling OLS slope visualization
+    '<rect x="2" y="142" width="624" height="160" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 162, "2. Why linear sampling (1k, 2k, ..., 100k iters) beats single-shot timing for fast functions", 10.1, "ink", 700),
+
+    # Mini scatter plot on left
+    '<line x1="48" y1="266" x2="292" y2="266" stroke="var(--ink)" stroke-width="1.3"/>',
+    '<line x1="48" y1="266" x2="48" y2="178" stroke="var(--ink)" stroke-width="1.3"/>',
+    line_of(220, 281, "Iterations (N)", 8.6, "muted", 600),
+    line_of(12, 188, "Total", 8.4, "muted", 600),
+    line_of(12, 199, "time", 8.4, "muted", 600),
+    # Regression line
+    '<line x1="48" y1="266" x2="282" y2="184" stroke="var(--green-border)" stroke-width="2.2"/>',
+    # Sample dots
+    '<circle cx="72" cy="257" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="96" cy="249" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="120" cy="240" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="144" cy="233" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="168" cy="224" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="192" cy="215" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="216" cy="196" r="3.8" fill="var(--svg-red)"/>',
+    '<circle cx="240" cy="199" r="3.2" fill="var(--blue-border)"/>',
+    '<circle cx="264" cy="190" r="3.2" fill="var(--blue-border)"/>',
+    line_of(224, 193, "OS jitter outlier", 8.2, "ink", 650),
+    line_of(132, 255, "slope = ns / iter", 8.8, "ink", 700),
+
+    # Right explanation box
+    word3(316, 176, 298, 108, "Statistical rigor built in (0.8.2)", "OLS through origin cancels fixed timer latency", "Tukey fences flag 1.5x (mild) &amp; 3.0x (severe) IQR", "Reports [lo, point, hi] 95% CI + HTML plots", "box"),
+]) + "</svg>"
+
+
+# Figure 30.3: Anatomy of Criterion output & baseline regression checks (30.1)
+D["c303e6ab-32bc"] = """<h1>Reading Criterion output: confidence intervals, throughput, outliers, and baselines</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("co30") + "".join([
+    # Simulated terminal box with real kvstore_reads output
+    '<rect x="2" y="8" width="624" height="120" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    line_of(14, 28, "Real output from `cargo bench -p project-b-kvstore --bench kvstore_reads`:", 9.8, "ink", 700),
+    f'<text x="16" y="50" font-family="{CODE}" font-size="9.4" fill="var(--ink)" font-weight="600">kvstore_point_reads/ch29_get_into/96</text>',
+    f'<text x="48" y="68" font-family="{CODE}" font-size="9.4" fill="var(--ink)">time:   [485.61 ns  <tspan font-weight="700" fill="var(--svg-acc)">488.41 ns</tspan>  492.12 ns]</text>',
+    f'<text x="48" y="86" font-family="{CODE}" font-size="9.4" fill="var(--ink)">thrpt:  [186.04 MiB/s  <tspan font-weight="700" fill="var(--green-border)">187.45 MiB/s</tspan>  188.53 MiB/s]</text>',
+    f'<text x="16" y="106" font-family="{CODE}" font-size="9.0" fill="var(--muted)">Found 7 outliers among 60 measurements (11.67%): 4 high mild, 3 high severe</text>',
+
+    # 4 callout cards below
+    word2(2, 140, 148, 86, "95% CI Bounds", "[485.61 .. 492.12 ns]", "Tight (+/-0.7%) = low noise", "blue"),
+    word2(160, 140, 150, 86, "Point Estimate", "488.41 ns / read", "OLS slope across 60 samples", "acc"),
+    word2(320, 140, 150, 86, "Throughput", "187.45 MiB/s", "From Throughput::Bytes(96)", "green"),
+    word2(480, 140, 146, 86, "Tukey Outliers", "7 / 60 (11.67%)", "Mostly OS/thermal spikes", "warm"),
+
+    # Baseline comparison bar at bottom
+    '<rect x="2" y="238" width="624" height="66" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 258, "Comparing commits safely with named baselines:", 9.8, "ink", 700),
+    f'<text x="14" y="276" font-family="{CODE}" font-size="9.0" fill="var(--ink)">1. cargo bench -- --save-baseline before   # saves JSON estimates in target/criterion/</text>',
+    f'<text x="14" y="293" font-family="{CODE}" font-size="9.0" fill="var(--ink)">2. cargo bench -- --baseline before        # reports regressed / improved / no change (p &lt; 0.05)</text>',
+]) + "</svg>"
+
+
+# Figure 30.4: How statistical CPU sampling produces a flame graph (30.2)
+D["d304f7bc-43cd"] = """<h1>From periodic CPU stack interrupts to folded stacks and a flame graph</h1>
+<svg viewBox="0 0 628 354" width="628" height="354">""" + marker("fg30") + "".join([
+    # Step 1: Sampling interrupts
+    '<rect x="2" y="8" width="192" height="168" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(98, 28, "1. Sample at ~997 Hz", 10.2, "ink", 700),
+    word(12, 38, 172, 40, "Kernel / PMU timer", "Interrupts running thread", "box"),
+    word(12, 84, 172, 40, "Unwind call stack", "Frame ptrs (-C fp) or DWARF", "warm"),
+    word(12, 130, 172, 40, "Symbolicate PCs", "debug = line-tables-only", "box"),
+
+    '<path d="M194 92 H214" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#fg30)"/>',
+
+    # Step 2: Folded stacks
+    '<rect x="218" y="8" width="190" height="168" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(313, 28, "2. Folded Stacks", 10.2, "ink", 700),
+    '<rect x="228" y="40" width="170" height="124" rx="4" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.1"/>',
+    f'<text x="234" y="60" font-family="{CODE}" font-size="8.2" fill="var(--ink)">main;get;pread 890</text>',
+    f'<text x="234" y="78" font-family="{CODE}" font-size="8.2" fill="var(--ink)">main;get;decode 441</text>',
+    f'<text x="234" y="96" font-family="{CODE}" font-size="8.2" fill="var(--ink)">main;get;hash 111</text>',
+    f'<text x="234" y="114" font-family="{CODE}" font-size="8.2" fill="var(--ink)">main;get;memcmp 25</text>',
+    f'<text x="234" y="139" font-family="{CODE}" font-size="8.0" fill="var(--muted)">Sort frames alphabetically,</text>',
+    f'<text x="234" y="151" font-family="{CODE}" font-size="8.0" fill="var(--muted)">merge identical prefixes</text>',
+
+    '<path d="M408 92 H428" fill="none" stroke="var(--warm-border)" stroke-width="1.8" marker-end="url(#fg30)"/>',
+
+    # Step 3: Flame graph anatomy
+    '<rect x="432" y="8" width="194" height="168" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(529, 28, "3. Flame Graph", 10.2, "ink", 700),
+    # Mini flame graph rectangles (bottom = root, top = leaf)
+    '<rect x="444" y="140" width="170" height="24" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(529, 155, "main (100% inclusive)", 8.5, "ink", 700),
+    '<rect x="444" y="112" width="170" height="24" rx="2" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(529, 127, "KvEngine::get_into", 8.5, "ink", 700),
+    '<rect x="444" y="84" width="102" height="24" rx="2" fill="var(--box-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    cline(495, 99, "pread (58%)", 8.3, "ink", 700),
+    '<rect x="548" y="84" width="48" height="24" rx="2" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(572, 99, "crc32", 8.0, "ink", 700),
+    '<rect x="598" y="84" width="16" height="24" rx="2" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(446, 58, "Wide flat plateau = SELF CPU!", 8.6, "ink", 700),
+    '<path d="M495 63 V80" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#fg30)"/>',
+
+    # Bottom rules bar
+    '<rect x="2" y="186" width="624" height="160" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 206, "Four rules for reading every flame graph correctly (Brendan Gregg, ACM Queue 2016):", 10.0, "ink", 700),
+    word2(14, 216, 294, 58, "X-axis is NOT wall-clock time!", "Frames are sorted alphabetically to merge", "identical call paths — width = % of samples.", "acc"),
+    word2(320, 216, 294, 58, "Y-axis is stack depth (caller -&gt; callee)", "Bottom = entry point (main); top = active leaf.", "Height alone is harmless; WIDE tops are hot!", "blue"),
+    word2(14, 280, 294, 58, "Box width = inclusive · Plateau = self", "A wide box covered by callees just delegates.", "Look for wide UNCOVERED plateaus at the top!", "green"),
+    word2(320, 280, 294, 58, "Never profile unoptimized dev builds", "Use [profile.profiling] inherits = release", "+ debug = line-tables-only + frame pointers.", "warm"),
+]) + "</svg>"
+
+
+# Figure 30.5: REAL Project B before vs after flame graph from ch30_flame_samples.csv (30.2)
+def _ch30_kvstore_flame_figure() -> str:
+    rows = _read_csv("ch30_flame_samples.csv")
+    before = [r for r in rows if r["profile"] == "kvstore_before"]
+    after = [r for r in rows if r["profile"] == "kvstore_after"]
+
+    def draw_flame_strip(items, y_top, total_w, x0, palette):
+        parts = []
+        x = x0
+        for idx, r in enumerate(items):
+            pct = float(r["pct"])
+            w = max(8.0, (pct / 100.0) * total_w)
+            if idx == len(items) - 1:
+                w = max(8.0, (x0 + total_w) - x)
+            fill, stroke = palette[idx % len(palette)]
+            parts.append(f'<rect x="{x:.1f}" y="{y_top}" width="{w - 2.0:.1f}" height="28" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/>')
+            lbl = r["label"].split(" ")[0]
+            if w >= 88:
+                parts.append(cline(x + w / 2.0, y_top + 17, f"{lbl} ({pct:.1f}%)", 8.5, "ink", 700))
+            elif w >= 42:
+                parts.append(cline(x + w / 2.0, y_top + 17, f"{pct:.0f}%", 8.2, "ink", 700))
+            x += w
+        return "".join(parts)
+
+    x0 = 14
+    w_tot = 600.0
+    p_before = [
+        ("var(--box-bg)", "var(--svg-red)"),
+        ("var(--warm-bg)", "var(--warm-border)"),
+        ("var(--blue-bg)", "var(--blue-border)"),
+        ("var(--green-bg)", "var(--green-border)"),
+        ("var(--grey-bg)", "var(--grey-border)"),
+        ("var(--grey-bg)", "var(--grey-border)"),
+    ]
+    p_after = [
+        ("var(--blue-bg)", "var(--blue-border)"),
+        ("var(--box-bg)", "var(--green-border)"),
+        ("var(--warm-bg)", "var(--warm-border)"),
+        ("var(--acc-bg)", "var(--svg-acc)"),
+        ("var(--grey-bg)", "var(--grey-border)"),
+    ]
+
+    return """<h1>Real Project B CPU flame graphs (macOS /usr/bin/sample, 1 ms): before vs. after Ch 29</h1>
+<svg viewBox="0 0 628 336" width="628" height="336">""" + "".join([
+        # Panel 1: BEFORE (ch18_naive_get/96)
+        '<rect x="2" y="8" width="624" height="148" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+        line_of(14, 28, "BEFORE — ch18_naive_get/96 (13.61 us/read · 1,457 samples): 98.0% kernel syscalls!", 9.9, "ink", 700),
+        # Top leaves (y=40)
+        draw_flame_strip(before, 40, w_tot, x0, p_before),
+        # Middle caller (y=70)
+        f'<rect x="{x0}" y="70" width="{w_tot - 1.5:.1f}" height="24" rx="2" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.1"/>',
+        cline(x0 + w_tot / 2, 85, "kvstore_reads::naive_get (99.4% inclusive · File::open + seek + 2x read + close)", 8.6, "ink", 650),
+        # Root (y=96)
+        f'<rect x="{x0}" y="96" width="{w_tot - 1.5:.1f}" height="22" rx="2" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.0"/>',
+        cline(x0 + w_tot / 2, 110, "main -> criterion::Bencher::iter (100%)", 8.4, "muted", 600),
+        line_of(14, 140, "Diagnosis: __open (70.3%) + close (20.9%) + read (4.8%) + lseek (2.0%) leave only 1.0% for actual CRC32!", 8.9, "ink", 650),
+
+        # Panel 2: AFTER (ch29_get_into/96)
+        '<rect x="2" y="168" width="624" height="160" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+        line_of(14, 188, "AFTER — ch29_get_into/96 (488 ns/read · 27.9x faster · 1,548 samples): 0% open/close/malloc!", 9.9, "ink", 700),
+        # Top leaves (y=200)
+        draw_flame_strip(after, 200, w_tot, x0, p_after),
+        # Middle caller (y=230)
+        f'<rect x="{x0}" y="230" width="{w_tot - 1.5:.1f}" height="24" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.1"/>',
+        cline(x0 + w_tot / 2, 245, "kvstore::KvEngine::get_into (98.1% inclusive · persistent pread + 512 B stack buf + CRC32)", 8.6, "ink", 650),
+        # Root (y=256)
+        f'<rect x="{x0}" y="256" width="{w_tot - 1.5:.1f}" height="22" rx="2" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.0"/>',
+        cline(x0 + w_tot / 2, 270, "main -> criterion::Bencher::iter (100%)", 8.4, "muted", 600),
+        line_of(14, 298, "Next bottleneck exposed: pread (57.5%) &amp; pure-Rust table CRC32 (28.5%) — SipHash is 7.2%, memcmp/copy 4.9%.", 8.9, "ink", 650),
+        line_of(14, 314, "Captured on Apple M4 Pro · macOS 27.2.1 · Rust 1.100.0 · CARGO_PROFILE_BENCH_DEBUG=1 · ch30_flame_samples.csv.", 8.4, "muted"),
+    ]) + "</svg>"
+
+
+D["e305a8cd-54de"] = _ch30_kvstore_flame_figure()
+
+
+# Figure 30.6: Memory profiling architecture & three heap signatures (30.3)
+D["f306b9de-65ef"] = """<h1>Heap profiling via a tracking #[global_allocator] (or dhat::Alloc) and three signatures</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("mp30") + "".join([
+    # Top flow: allocator interposition
+    '<rect x="2" y="8" width="624" height="96" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Intercepting every heap call in Rust (TrackingAllocator in tests/ch30_alloc_profile.rs or dhat::Alloc)", 10.0, "ink", 700),
+    word(14, 38, 174, 54, "Vec / String / Box / BTree", "alloc / dealloc / realloc", "box"),
+    '<path d="M188 65 H214" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#mp30)"/>',
+    word2(218, 38, 198, 54, "#[global_allocator] Wrapper", "Atomic counters: calls, total B,", "live B, peak live B (+ stack in dhat)", "acc"),
+    '<path d="M416 65 H442" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#mp30)"/>',
+    word(446, 38, 168, 54, "std::alloc::System", "Forwards to OS malloc/free", "green"),
+
+    # Bottom: 3 heap-profile signatures
+    '<rect x="2" y="116" width="200" height="194" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(102, 136, "A. Zero Churn (Ideal)", 10.0, "ink", 700),
+    '<line x1="20" y1="212" x2="184" y2="212" stroke="var(--ink)" stroke-width="1.2"/>',
+    '<line x1="20" y1="212" x2="20" y2="150" stroke="var(--ink)" stroke-width="1.2"/>',
+    '<line x1="22" y1="204" x2="180" y2="204" stroke="var(--green-border)" stroke-width="2.6"/>',
+    line_of(24, 168, "Total allocs = 0", 8.6, "ink", 650),
+    line_of(24, 182, "Live bytes = flat", 8.6, "muted"),
+    word3(14, 224, 176, 74, "Example: get_into()", "0 heap calls / 0 B churn", "Reused scratch Vec +", "512 B stack fast path", "box"),
+
+    '<rect x="214" y="116" width="200" height="194" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(314, 136, "B. High Short-Lived Churn", 10.0, "ink", 700),
+    '<line x1="232" y1="212" x2="396" y2="212" stroke="var(--ink)" stroke-width="1.2"/>',
+    '<line x1="232" y1="212" x2="232" y2="150" stroke="var(--ink)" stroke-width="1.2"/>',
+    '<polyline points="234,205 248,186 260,205 274,186 286,205 300,186 312,205 326,186 338,205 352,186 364,205 380,186 392,205" fill="none" stroke="var(--warm-border)" stroke-width="2.2"/>',
+    line_of(236, 165, "RSS looks flat, but", 8.4, "ink", 650),
+    line_of(236, 177, "total allocs = HUGE!", 8.4, "ink", 650),
+    word3(226, 224, 176, 74, "Example: naive_get / csv", "Per-row String / BTree", "Fix: hoist clear() buf,", "Cow, stack buf, SoA", "box"),
+
+    '<rect x="426" y="116" width="200" height="194" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    cline(526, 136, "C. Retained Growth / Leak", 10.0, "ink", 700),
+    '<line x1="444" y1="212" x2="608" y2="212" stroke="var(--ink)" stroke-width="1.2"/>',
+    '<line x1="444" y1="212" x2="444" y2="150" stroke="var(--ink)" stroke-width="1.2"/>',
+    '<polyline points="446,206 480,194 514,182 548,169 582,158 604,152" fill="none" stroke="var(--svg-red)" stroke-width="2.5"/>',
+    line_of(450, 168, "Live bytes rise", 8.5, "ink", 650),
+    line_of(450, 180, "monotonically!", 8.5, "ink", 650),
+    word3(438, 224, 176, 74, "Example: unbounded map", "OOM kill in production", "Fix: LRU/ring cap,", "Weak, explicit eviction", "box"),
+]) + "</svg>"
+
+
+# Figure 30.7: Measured allocation counts from tests/ch30_alloc_profile.rs (30.3)
+D["0307caef-7600"] = """<h1>Exact allocation counts verified by TrackingAllocator (tests/ch30_alloc_profile.rs)</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + "".join([
+    '<rect x="2" y="8" width="624" height="136" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 28, "1. Project B (kvstore) — 200 point reads of 96-byte values (exact #[global_allocator] count)", 10.0, "ink", 700),
+
+    line_of(14, 58, "Ch 18 naive_get", 9.2, "ink", 600),
+    '<rect x="172" y="45" width="300" height="18" rx="3" fill="var(--svg-red)"/>',
+    line_of(480, 58, ">= 400 allocs (2+/read)", 9.0, "ink", 650),
+
+    line_of(14, 88, "Ch 29 KvEngine::get", 9.2, "ink", 600),
+    '<rect x="172" y="75" width="150" height="18" rx="3" fill="var(--blue-border)"/>',
+    line_of(330, 88, "200 allocs (1/read · 19,200 B)", 9.0, "ink", 650),
+
+    line_of(14, 118, "Ch 29 KvEngine::get_into", 9.2, "ink", 600),
+    '<rect x="172" y="105" width="6" height="18" rx="2" fill="var(--green-border)"/>',
+    line_of(186, 118, "0 allocs (0 bytes allocated · verified by assert_eq!(alloc_calls, 0)!)", 9.0, "ink", 700),
+
+    '<rect x="2" y="156" width="624" height="122" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    line_of(14, 176, "2. Chapter 29 formatting (500 lines) &amp; Project D columnar scan (1,000 rows)", 10.0, "ink", 700),
+
+    line_of(14, 206, "format_lines_naive", 9.2, "ink", 600),
+    '<rect x="172" y="193" width="300" height="17" rx="3" fill="var(--warm-border)"/>',
+    line_of(480, 206, ">= 500 allocs", 9.0, "ink", 650),
+
+    line_of(14, 232, "format_lines_reused", 9.2, "ink", 600),
+    '<rect x="172" y="219" width="8" height="17" rx="2" fill="var(--green-border)"/>',
+    line_of(188, 232, "1 alloc (hoisted String::with_capacity(32) + clear())", 9.0, "ink", 650),
+
+    line_of(14, 258, "ColumnarBatch hot scan", 9.2, "ink", 600),
+    '<rect x="172" y="245" width="6" height="17" rx="2" fill="var(--green-border)"/>',
+    line_of(186, 258, "0 allocs (pure contiguous slice zip — regression-tested in CI!)", 9.0, "ink", 700),
+]) + "</svg>"
+
+
+# Figure 30.8: Top-Down Microarchitecture Analysis (Yasin ISPASS 2014) (30.4)
+D["1308dbf0-8711"] = """<h1>Top-Down Microarchitecture Analysis (TMAM): classifying every CPU pipeline slot</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("tm30") + "".join([
+    # Root box
+    word(176, 8, 276, 40, "100% CPU Pipeline Execution Slots", "Issued each clock cycle on out-of-order core", "blue"),
+    # 4 branches
+    '<path d="M230 48 V64 H78 V78" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#tm30)"/>',
+    '<path d="M286 48 V64 H235 V78" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#tm30)"/>',
+    '<path d="M342 48 V64 H392 V78" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#tm30)"/>',
+    '<path d="M398 48 V64 H548 V78" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#tm30)"/>',
+
+    # Level 1 four categories
+    word3(4, 82, 148, 86, "1. Retiring", "Useful work done!", "Goal: maximize %", "(SIMD lifts ops/slot)", "green"),
+    word3(161, 82, 148, 86, "2. Bad Speculation", "Branch mispredicts", "&amp; pipeline flushes", "Fix: select_unpred", "acc"),
+    word3(318, 82, 148, 86, "3. Frontend Bound", "Fetch/decode stalls", "L1i / iTLB misses", "Fix: #[cold], PGO", "warm"),
+    word3(475, 82, 149, 86, "4. Backend Bound", "Execution / memory", "stalls (most common!)", "Drill down below:", "blue"),
+
+    # Level 2 drill-down under Backend Bound
+    '<path d="M518 168 V186 H430 V198" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#tm30)"/>',
+    '<path d="M580 168 V186 H564 V198" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#tm30)"/>',
+    word2(342, 202, 152, 62, "Memory Bound", "L1/L2/L3/DRAM stalls", "Fix: SoA, batch, prefetch", "acc"),
+    word2(502, 202, 122, 62, "Core Bound", "ALU/FPU port full", "Fix: unroll, SIMD", "warm"),
+
+    # Left bottom: PMU tools card
+    '<rect x="4" y="182" width="324" height="128" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(16, 202, "Inspecting PMU counters in practice:", 9.8, "ink", 700),
+    f'<text x="16" y="222" font-family="{CODE}" font-size="8.7" fill="var(--ink)">Linux:  perf stat -d -- ./target/release/app</text>',
+    f'<text x="16" y="239" font-family="{CODE}" font-size="8.7" fill="var(--ink)">Linux:  perf stat --topdown -a -- ./app</text>',
+    f'<text x="16" y="256" font-family="{CODE}" font-size="8.7" fill="var(--ink)">macOS:  xctrace record --template "CPU Counters"</text>',
+    line_of(16, 278, "Key signals: IPC &lt; 1.0 = stalled; branch-misses &gt; 2%", 8.6, "ink", 650),
+    line_of(16, 294, "= Bad Speculation; LLC misses &gt; 5% = Memory Bound.", 8.6, "muted"),
+
+    # Footer note under Level 2
+    '<rect x="342" y="274" width="282" height="36" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+    cline(483, 296, "Yasin (ISPASS 2014) · avoids guessing raw PMU events", 8.8, "ink", 650),
+]) + "</svg>"
+
+
+# Figure 30.9: The Roofline Model (Williams, Waterman & Patterson 2009) (30.4)
+D["2309ec01-9822"] = """<h1>The Roofline Model: telling memory-bandwidth limits from compute limits</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("rf30") + "".join([
+    '<rect x="2" y="8" width="624" height="296" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(16, 28, "Attainable throughput vs. Operational Intensity (ops / byte of memory transferred; log-log)", 9.9, "ink", 700),
+
+    # Axes
+    '<line x1="68" y1="244" x2="600" y2="244" stroke="var(--ink)" stroke-width="1.5"/>',
+    '<line x1="68" y1="244" x2="68" y2="48" stroke="var(--ink)" stroke-width="1.5"/>',
+    cline(334, 266, "Operational Intensity (FLOPs or ops / byte transferred from DRAM)  -->", 9.0, "ink", 650),
+    line_of(10, 128, "Perf", 8.8, "ink", 650),
+    line_of(10, 141, "(Gops", 8.4, "muted"),
+    line_of(10, 153, "/sec)", 8.4, "muted"),
+
+    # Shaded regions
+    '<polygon points="68,244 68,220 330,78 330,244" fill="var(--acc-bg)" opacity="0.55"/>',
+    '<polygon points="330,244 330,78 594,78 594,244" fill="var(--blue-bg)" opacity="0.55"/>',
+
+    # Ridge vertical dashed line
+    '<line x1="330" y1="78" x2="330" y2="244" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 3"/>',
+    cline(330, 66, "Ridge Point (Peak Compute / Peak BW)", 8.8, "ink", 700),
+
+    # Roofline ceiling: slanted memory bandwidth + flat compute ceiling
+    '<polyline points="68,220 330,78 594,78" fill="none" stroke="var(--svg-acc)" stroke-width="3.0"/>',
+    # Lower scalar ceiling
+    '<line x1="210" y1="143" x2="594" y2="143" stroke="var(--warm-border)" stroke-width="1.6" stroke-dasharray="5 3"/>',
+    line_of(434, 136, "Scalar (no SIMD) ceiling", 8.5, "muted", 600),
+    line_of(428, 70, "Peak SIMD Compute Roof", 9.0, "ink", 700),
+    line_of(78, 126, "DRAM Bandwidth Roof", 9.0, "ink", 700),
+
+    # Kernel dots
+    # 1. AoS scan (low intensity, memory-bound)
+    '<circle cx="122" cy="212" r="5.5" fill="var(--svg-red)"/>',
+    line_of(132, 224, "AoS MetricRow (0.016 ops/B)", 8.5, "ink", 700),
+
+    # Arrow AoS -> SoA
+    '<path d="M130 206 Q175 180 218 156" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#rf30)"/>',
+    '<circle cx="226" cy="150" r="5.5" fill="var(--green-border)"/>',
+    line_of(236, 166, "SoA ColumnarBatch", 8.5, "ink", 700),
+    line_of(236, 178, "(10.7x higher intensity!)", 8.2, "muted"),
+
+    # 3. Dense SIMD kernel (compute-bound)
+    '<circle cx="468" cy="100" r="5.5" fill="var(--blue-border)"/>',
+    line_of(478, 102, "Dense SIMD / crypto", 8.5, "ink", 700),
+    line_of(478, 114, "(Compute-bound)", 8.2, "muted"),
+
+    # Region titles
+    cline(196, 236, "MEMORY-BOUND (optimize layout &amp; cache)", 8.7, "ink", 700),
+    cline(462, 236, "COMPUTE-BOUND (optimize SIMD &amp; ILP)", 8.7, "ink", 700),
+    line_of(16, 290, "Rule: moving right (cutting wasted bytes via SoA) multiplies speed on the slanted roof; SIMD raises the flat roof.", 8.8, "ink", 650),
+]) + "</svg>"
+
+
+# Figure 30.10: Real rustc 1.100.0 AArch64 assembly audit side by side (30.5)
+D["330afd12-a933"] = """<h1>Reading real rustc 1.100.0 AArch64 assembly: bounds checks, branches, and SIMD</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + "".join([
+    # Top row: Bounds check vs Auto-vectorized iterator
+    '<rect x="2" y="8" width="306" height="150" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(12, 26, "1a. sum_gathered_indexed (panic kept!)", 9.6, "ink", 700),
+    '<rect x="10" y="34" width="290" height="114" rx="4" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.0"/>',
+    f'<text x="16" y="50" font-family="{CODE}" font-size="8.2" fill="var(--ink)">LBB5_2:</text>',
+    f'<text x="24" y="64" font-family="{CODE}" font-size="8.2" fill="var(--ink)">ldr   x9, [x2], #8</text>',
+    f'<text x="24" y="78" font-family="{CODE}" font-size="8.2" fill="var(--svg-red)" font-weight="700">cmp   x9, x1         ; bounds check!</text>',
+    f'<text x="24" y="92" font-family="{CODE}" font-size="8.2" fill="var(--svg-red)" font-weight="700">b.hs  LBB5_6         ; -&gt; panic_bounds</text>',
+    f'<text x="24" y="106" font-family="{CODE}" font-size="8.2" fill="var(--ink)">ldr   w9, [x8, x9, lsl #2]</text>',
+    f'<text x="24" y="120" font-family="{CODE}" font-size="8.2" fill="var(--ink)">add   x0, x0, x9</text>',
+    f'<text x="24" y="136" font-family="{CODE}" font-size="8.0" fill="var(--muted)">LBB5_6: bl panic_bounds_check</text>',
+
+    '<rect x="320" y="8" width="306" height="150" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(330, 26, "1b. sum_slice_iter (BCE + 4-pipe NEON!)", 9.6, "ink", 700),
+    '<rect x="328" y="34" width="290" height="114" rx="4" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.0"/>',
+    f'<text x="334" y="50" font-family="{CODE}" font-size="8.2" fill="var(--ink)">LBB2_7:              ; 16 u32 / iter!</text>',
+    f'<text x="342" y="64" font-family="{CODE}" font-size="8.2" fill="var(--green-border)" font-weight="700">ldp   q16, q17, [x8, #-32]</text>',
+    f'<text x="342" y="78" font-family="{CODE}" font-size="8.2" fill="var(--green-border)" font-weight="700">uaddw2.2d v2, v2, v16</text>',
+    f'<text x="342" y="92" font-family="{CODE}" font-size="8.2" fill="var(--green-border)" font-weight="700">uaddw.2d  v1, v1, v16</text>',
+    f'<text x="342" y="106" font-family="{CODE}" font-size="8.2" fill="var(--ink)">ldp   q16, q18, [x8], #64</text>',
+    f'<text x="342" y="120" font-family="{CODE}" font-size="8.2" fill="var(--ink)">subs  x11, x11, #16 ; b.ne LBB2_7</text>',
+    f'<text x="342" y="136" font-family="{CODE}" font-size="8.0" fill="var(--muted)">0 stack spills · 0 bounds checks!</text>',
+
+    # Bottom row: Branchy jump vs Branchless SIMD/csel
+    '<rect x="2" y="168" width="306" height="150" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(12, 186, "2a. count_and_sum_branchy (jump = flush!)", 9.6, "ink", 700),
+    '<rect x="10" y="194" width="290" height="114" rx="4" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.0"/>',
+    f'<text x="16" y="210" font-family="{CODE}" font-size="8.2" fill="var(--ink)">LBB3_3:              ; 1 elem / iter</text>',
+    f'<text x="24" y="224" font-family="{CODE}" font-size="8.2" fill="var(--ink)">ldr    w11, [x8], #4</text>',
+    f'<text x="24" y="238" font-family="{CODE}" font-size="8.2" fill="var(--svg-red)" font-weight="700">cmp    w11, w2</text>',
+    f'<text x="24" y="252" font-family="{CODE}" font-size="8.2" fill="var(--svg-red)" font-weight="700">b.lo   LBB3_2        ; 50% mispredict!</text>',
+    f'<text x="24" y="266" font-family="{CODE}" font-size="8.2" fill="var(--ink)">umaddl x11, w11, w11, x1</text>',
+    f'<text x="24" y="280" font-family="{CODE}" font-size="8.2" fill="var(--ink)">add    x12, x0, #1</text>',
+    f'<text x="24" y="296" font-family="{CODE}" font-size="8.0" fill="var(--muted)">x86-64 equivalent: cmp + jb jump</text>',
+
+    '<rect x="320" y="168" width="306" height="150" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(330, 186, "2b. select_unpredictable (branchless!)", 9.6, "ink", 700),
+    '<rect x="328" y="194" width="290" height="114" rx="4" fill="var(--box-bg)" stroke="var(--box-border)" stroke-width="1.0"/>',
+    f'<text x="334" y="210" font-family="{CODE}" font-size="8.2" fill="var(--ink)">LBB5_14 (tail) / LBB5_7 (NEON):</text>',
+    f'<text x="342" y="224" font-family="{CODE}" font-size="8.2" fill="var(--blue-border)" font-weight="700">cmhi.4s  v19, v0, v17 ; vector mask</text>',
+    f'<text x="342" y="238" font-family="{CODE}" font-size="8.2" fill="var(--blue-border)" font-weight="700">umull.2d v17, v17, v17</text>',
+    f'<text x="342" y="252" font-family="{CODE}" font-size="8.2" fill="var(--blue-border)" font-weight="700">bic.16b  v17, v17, v19 ; zero masked</text>',
+    f'<text x="342" y="266" font-family="{CODE}" font-size="8.2" fill="var(--green-border)" font-weight="700">csel     x11, xzr, x12, lo (tail)</text>',
+    f'<text x="342" y="280" font-family="{CODE}" font-size="8.2" fill="var(--ink)">0 data-dependent branches!</text>',
+    f'<text x="342" y="296" font-family="{CODE}" font-size="8.0" fill="var(--muted)">x86-64 equivalent: cmovae / vpandn</text>',
+]) + "</svg>"
+
+
+# Figure 30.11: Real Microbenchmarking Pitfalls chart from ch30_criterion_pitfalls.csv (30.6)
+def _ch30_pitfalls_figure() -> str:
+    rows = _read_csv("ch30_criterion_pitfalls.csv")
+    dce_bad = float(rows[0]["mid_ns"])
+    dce_ok = float(rows[1]["mid_ns"])
+    sort_bad = float(rows[2]["mid_ns"]) / 1000.0
+    sort_clone = float(rows[3]["mid_ns"]) / 1000.0
+    sort_ok = float(rows[4]["mid_ns"]) / 1000.0
+
+    return """<h1>How silent microbenchmark pitfalls lie by 20x to 65x (Criterion 0.8.2, ch30_pitfalls.rs)</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + "".join([
+        # Panel 1: DCE / Constant Folding
+        '<rect x="2" y="8" width="624" height="120" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+        line_of(14, 28, "Pitfall 1: Missing std::hint::black_box — LLVM folds checksum_mix(42) to nothing!", 9.9, "ink", 700),
+
+        line_of(14, 58, "Unboxed (constant-folded)", 9.1, "ink", 600),
+        f'<rect x="192" y="45" width="{max(6.0, (dce_bad / 16.0) * 280):.1f}" height="18" rx="2" fill="var(--svg-red)"/>',
+        line_of(192 + max(6.0, (dce_bad / 16.0) * 280) + 8, 58, f"{dce_bad * 1000:.0f} ps (0.23 ns — 65.2x PHANTOM speedup!)", 9.0, "ink", 700),
+
+        line_of(14, 88, "black_box(in) + black_box(out)", 9.1, "ink", 600),
+        f'<rect x="192" y="75" width="{(dce_ok / 16.0) * 280:.1f}" height="18" rx="3" fill="var(--green-border)"/>',
+        line_of(192 + (dce_ok / 16.0) * 280 + 8, 88, f"{dce_ok:.2f} ns (real 64-round work)", 9.0, "ink", 650),
+
+        line_of(14, 114, "Red flag: any sub-nanosecond (~200-300 ps) benchmark result almost certainly measured an empty loop.", 8.8, "ink", 650),
+
+        # Panel 2: Mutating state across iterations
+        '<rect x="2" y="140" width="624" height="162" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+        line_of(14, 160, "Pitfall 2: Reusing a mutated Vec (sorting 4,096 u64s) vs. Criterion iter_batched", 9.9, "ink", 700),
+
+        line_of(14, 190, "Re-sorting sorted Vec!", 9.1, "ink", 600),
+        f'<rect x="192" y="177" width="{max(12.0, (sort_bad / 22.0) * 280):.1f}" height="18" rx="3" fill="var(--svg-red)"/>',
+        line_of(192 + max(12.0, (sort_bad / 22.0) * 280) + 8, 190, f"{sort_bad:.3f} us (20.9x FAKE speedup!)", 9.0, "ink", 700),
+
+        line_of(14, 218, "Clone inside b.iter()", 9.1, "ink", 600),
+        f'<rect x="192" y="205" width="{(sort_clone / 22.0) * 240:.1f}" height="18" rx="3" fill="var(--warm-border)"/>',
+        line_of(192 + (sort_clone / 22.0) * 240 + 8, 218, f"{sort_clone:.2f} us (pollutes with alloc/copy)", 9.0, "ink", 650),
+
+        line_of(14, 246, "Correct iter_batched", 9.1, "ink", 600),
+        f'<rect x="192" y="233" width="{(sort_ok / 22.0) * 240:.1f}" height="18" rx="3" fill="var(--green-border)"/>',
+        line_of(192 + (sort_ok / 22.0) * 240 + 8, 246, f"{sort_ok:.2f} us (fresh unsorted Vec each iter)", 9.0, "ink", 650),
+
+        line_of(14, 276, "Use Criterion's iter_batched / iter_batched_ref so setup runs outside timing and every iteration sees fresh input.", 8.8, "ink", 650),
+        line_of(14, 292, "Criterion 0.8.2 · Apple M4 Pro · macOS 27.2.1 · Rust 1.100.0 · ch30_criterion_pitfalls.csv.", 8.3, "muted"),
+    ]) + "</svg>"
+
+
+D["430b0e23-ba44"] = _ch30_pitfalls_figure()
+
+
+# Figure 30.12: Project B real Criterion 0.8.2 benchmark suite chart (30.7)
+def _ch30_project_b_criterion_figure() -> str:
+    rows = _read_csv("ch30_criterion_kvstore.csv")
+    by_key = {(r["variant"], int(r["payload_bytes"])): r for r in rows}
+
+    n64 = float(by_key[("ch18_naive_get", 64)]["mid_ns"]) / 1000.0
+    g64 = float(by_key[("ch29_get_into", 64)]["mid_ns"]) / 1000.0
+    n96 = float(by_key[("ch18_naive_get", 96)]["mid_ns"]) / 1000.0
+    g96 = float(by_key[("ch29_get_into", 96)]["mid_ns"]) / 1000.0
+    n1k = float(by_key[("ch18_naive_get", 1024)]["mid_ns"]) / 1000.0
+    g1k = float(by_key[("ch29_get_into", 1024)]["mid_ns"]) / 1000.0
+
+    enc_heap = float(by_key[("encode_record_heap", 146)]["mid_ns"])
+    enc_stk = float(by_key[("encode_record_into_stack", 146)]["mid_ns"])
+    dec_crc = float(by_key[("decode_record_crc32", 146)]["mid_ns"])
+
+    return """<h1>Project B (kvstore_reads) Criterion 0.8.2 suite: latency across payload sizes &amp; codec</h1>
+<svg viewBox="0 0 628 336" width="628" height="336">""" + "".join([
+        # Panel 1: Point reads across 64 B, 96 B, 1024 B (scale max = 17 us)
+        '<rect x="2" y="8" width="624" height="194" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+        line_of(14, 28, "1. Point reads (us/read, lower is faster): 64 B &amp; 96 B hit 512 B stack buf; 1,024 B spills + CRC32", 9.7, "ink", 700),
+
+        line_of(14, 54, "64 B naive -> get_into", 9.0, "ink", 600),
+        f'<rect x="172" y="42" width="{(n64 / 17.0) * 300:.1f}" height="11" rx="2" fill="var(--svg-red)"/>',
+        line_of(172 + (n64 / 17.0) * 300 + 8, 51, f"{n64:.2f} us", 8.5, "ink", 600),
+        f'<rect x="172" y="55" width="{max(8.0, (g64 / 17.0) * 300):.1f}" height="11" rx="2" fill="var(--green-border)"/>',
+        line_of(172 + max(8.0, (g64 / 17.0) * 300) + 8, 64, f"{g64 * 1000:.0f} ns ({n64 / g64:.1f}x faster! · 142 MiB/s)", 8.6, "ink", 700),
+
+        line_of(14, 96, "96 B naive -> get_into", 9.0, "ink", 600),
+        f'<rect x="172" y="84" width="{(n96 / 17.0) * 300:.1f}" height="11" rx="2" fill="var(--svg-red)"/>',
+        line_of(172 + (n96 / 17.0) * 300 + 8, 93, f"{n96:.2f} us", 8.5, "ink", 600),
+        f'<rect x="172" y="97" width="{max(9.0, (g96 / 17.0) * 300):.1f}" height="11" rx="2" fill="var(--green-border)"/>',
+        line_of(172 + max(9.0, (g96 / 17.0) * 300) + 8, 106, f"{g96 * 1000:.0f} ns ({n96 / g96:.1f}x faster! · 187 MiB/s)", 8.6, "ink", 700),
+
+        line_of(14, 138, "1,024 B naive -> get_into", 9.0, "ink", 600),
+        f'<rect x="172" y="126" width="{(n1k / 17.0) * 300:.1f}" height="11" rx="2" fill="var(--svg-red)"/>',
+        line_of(172 + (n1k / 17.0) * 300 + 8, 135, f"{n1k:.2f} us", 8.5, "ink", 600),
+        f'<rect x="172" y="139" width="{(g1k / 17.0) * 300:.1f}" height="11" rx="2" fill="var(--blue-border)"/>',
+        line_of(172 + (g1k / 17.0) * 300 + 8, 148, f"{g1k:.2f} us ({n1k / g1k:.1f}x faster · 455 MiB/s)", 8.6, "ink", 700),
+
+        line_of(14, 182, "Parameterizing by size (BenchmarkId) reveals the 512 B stack spill + pure-Rust CRC32 ceiling at 1,024 B!", 8.8, "ink", 650),
+
+        # Panel 2: Record codec (146 B record, scale max = 250 ns)
+        '<rect x="2" y="212" width="624" height="116" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+        line_of(14, 232, "2. Record codec microbenchmarks (146 B record, ns/op; lower is faster)", 9.8, "ink", 700),
+
+        line_of(14, 256, "encode_record (heap)", 9.0, "ink", 600),
+        f'<rect x="172" y="244" width="{(enc_heap / 250.0) * 280:.1f}" height="15" rx="3" fill="var(--warm-border)"/>',
+        line_of(172 + (enc_heap / 250.0) * 280 + 8, 256, f"{enc_heap:.1f} ns (644 MiB/s)", 8.8, "ink", 650),
+
+        line_of(14, 278, "encode_record_into (stack)", 9.0, "ink", 600),
+        f'<rect x="172" y="266" width="{(enc_stk / 250.0) * 280:.1f}" height="15" rx="3" fill="var(--green-border)"/>',
+        line_of(172 + (enc_stk / 250.0) * 280 + 8, 278, f"{enc_stk:.1f} ns (757 MiB/s · 0 allocs)", 8.8, "ink", 650),
+
+        line_of(14, 300, "decode_record (CRC32)", 9.0, "ink", 600),
+        f'<rect x="172" y="288" width="{(dec_crc / 250.0) * 280:.1f}" height="15" rx="3" fill="var(--blue-border)"/>',
+        line_of(172 + (dec_crc / 250.0) * 280 + 8, 300, f"{dec_crc:.1f} ns (774 MiB/s · ~37% of get_into!)", 8.8, "ink", 650),
+    ]) + "</svg>"
+
+
+D["530c1f34-cb55"] = _ch30_project_b_criterion_figure()
+
+
+# Figure 30.13: Project D Criterion cache-cliff scaling + real CSV flame graph (30.7)
+def _ch30_project_d_suite_figure() -> str:
+    etl_rows = _read_csv("ch30_criterion_etl.csv")
+    flame_rows = [r for r in _read_csv("ch30_flame_samples.csv") if r["profile"] == "etl_csv"]
+    by_k = {(r["variant"], int(r["rows"])): float(r["thrpt_gelem_s"]) for r in etl_rows}
+
+    a10 = by_k[("aos_metric_row", 10000)]
+    s10 = by_k[("soa_columnar_batch", 10000)]
+    a100 = by_k[("aos_metric_row", 100000)]
+    s100 = by_k[("soa_columnar_batch", 100000)]
+    a500 = by_k[("aos_metric_row", 500000)]
+    s500 = by_k[("soa_columnar_batch", 500000)]
+
+    # Draw flame strip for etl_csv
+    x0 = 14
+    w_tot = 600.0
+    palette = [
+        ("var(--box-bg)", "var(--svg-red)"),
+        ("var(--green-bg)", "var(--green-border)"),
+        ("var(--warm-bg)", "var(--warm-border)"),
+        ("var(--grey-bg)", "var(--grey-border)"),
+    ]
+    short_lbls = ["BTreeMap::insert + malloc", "CsvLines + memchr", "BTreeMap::drop", "other"]
+    flame_svg = []
+    x = x0
+    for idx, r in enumerate(flame_rows):
+        pct = float(r["pct"])
+        w = (pct / 100.0) * w_tot
+        if idx == len(flame_rows) - 1:
+            w = (x0 + w_tot) - x
+        fill, stroke = palette[idx]
+        flame_svg.append(f'<rect x="{x:.1f}" y="226" width="{w - 2.0:.1f}" height="28" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/>')
+        flame_svg.append(cline(x + w / 2.0, 243, f"{short_lbls[idx]} ({pct:.1f}%)", 8.3 if w > 110 else 7.8, "ink", 700))
+        x += w
+
+    return """<h1>Project D (etl_suite): Criterion cache-cliff proof &amp; real CSV flame graph</h1>
+<svg viewBox="0 0 628 336" width="628" height="336">""" + "".join([
+        # Panel 1: Throughput scaling across 10k, 100k, 500k rows (higher is better! max = 5.5 Gelem/s)
+        '<rect x="2" y="8" width="624" height="178" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+        line_of(14, 28, "1. Throughput (Gelem/s, higher is better): AoS collapses at the cache cliff; SoA stays flat at 5.1 Gelem/s!", 9.5, "ink", 700),
+
+        line_of(14, 54, "10k rows (1.3 MB AoS)", 8.9, "ink", 600),
+        f'<rect x="172" y="42" width="{(a10 / 5.5) * 300:.1f}" height="11" rx="2" fill="var(--svg-red)"/>',
+        line_of(172 + (a10 / 5.5) * 300 + 8, 51, f"AoS {a10:.2f} Gelem/s (fits L2)", 8.4, "ink", 600),
+        f'<rect x="172" y="55" width="{(s10 / 5.5) * 300:.1f}" height="11" rx="2" fill="var(--green-border)"/>',
+        line_of(172 + (s10 / 5.5) * 300 + 8, 64, f"SoA {s10:.2f} Gelem/s ({s10 / a10:.1f}x)", 8.5, "ink", 700),
+
+        line_of(14, 96, "100k rows (12.8 MB AoS)", 8.9, "ink", 600),
+        f'<rect x="172" y="84" width="{(a100 / 5.5) * 300:.1f}" height="11" rx="2" fill="var(--svg-red)"/>',
+        line_of(172 + (a100 / 5.5) * 300 + 8, 93, f"AoS {a100:.2f} Gelem/s (spills L2)", 8.4, "ink", 600),
+        f'<rect x="172" y="97" width="{(s100 / 5.5) * 300:.1f}" height="11" rx="2" fill="var(--green-border)"/>',
+        line_of(172 + (s100 / 5.5) * 300 + 8, 106, f"SoA {s100:.2f} Gelem/s ({s100 / a100:.1f}x)", 8.5, "ink", 700),
+
+        line_of(14, 138, "500k rows (64 MB AoS)", 8.9, "ink", 600),
+        f'<rect x="172" y="126" width="{(a500 / 5.5) * 300:.1f}" height="11" rx="2" fill="var(--svg-red)"/>',
+        line_of(172 + (a500 / 5.5) * 300 + 8, 135, f"AoS {a500:.2f} Gelem/s (DRAM wall!)", 8.4, "ink", 700),
+        f'<rect x="172" y="139" width="{(s500 / 5.5) * 300:.1f}" height="11" rx="2" fill="var(--green-border)"/>',
+        line_of(172 + (s500 / 5.5) * 300 + 8, 148, f"SoA {s500:.2f} Gelem/s ({s500 / a500:.1f}x!)", 8.5, "ink", 700),
+
+        line_of(14, 174, "Pipeline batching (25k rows): 3.12 ms (1/send) -&gt; 2.85 ms (64/send, 1.10x). Why only 1.10x? Flame graph below:", 8.7, "ink", 650),
+
+        # Panel 2: Real Project D CSV flame graph
+        '<rect x="2" y="196" width="624" height="132" rx="5" fill="var(--acc-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+        line_of(14, 216, "2. Real Project D CSV flame graph (1,507 samples): 65.1% in BTreeMap insert + drop, only 22.2% CSV!", 9.6, "ink", 700),
+        "".join(flame_svg),
+        f'<rect x="{x0}" y="256" width="{w_tot - 1.5:.1f}" height="24" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.0"/>',
+        cline(x0 + w_tot / 2, 271, "etl::CsvLinesSource::next_record + Record::drop (871 us / 5,000 rows · 5.74 Melem/s)", 8.5, "ink", 650),
+        line_of(14, 300, "Proof: profiling confirms row-oriented BTreeMap&lt;String, Value&gt; allocation dominates — justifying ColumnarBatch!", 8.8, "ink", 650),
+        line_of(14, 316, "Criterion 0.8.2 + macOS /usr/bin/sample · Apple M4 Pro · Rust 1.100.0 · ch30_criterion_etl.csv.", 8.3, "muted"),
+    ]) + "</svg>"
+
+
+D["630d2045-dc66"] = _ch30_project_d_suite_figure()
+
+
+# Figure 30.14: Chapter 30 Milestone Card (30.7)
+D["730e3156-ed77"] = (
+    "<h1>Chapter 30 milestone: Criterion suites, flame graphs, and allocation proofs</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Built in Chapter 30 (NEW!)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Verified Measurements &amp; Evidence</div></div>'
+    + checks(
+        box("Project B: benches/kvstore_reads.rs", "Criterion 0.8.2 across <b>64/96/1024 B</b> + codec (<b>encode_record_into</b>, <b>decode_record</b>)", "acc"),
+        box("31.0x / 27.9x / 7.5x + Flame Graph", "<b>13.6 us → 488 ns</b> (96 B); <b>/usr/bin/sample</b> confirms 98% syscalls → 57.5% pread + 28.5% CRC32", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Project D: benches/etl_suite.rs", "Criterion 0.8.2 for <b>pipeline batching</b>, <b>AoS vs SoA</b> (10k/100k/500k), &amp; <b>CsvLinesSource</b>", "acc"),
+        box("Cache Cliff (12.4x) + Flame Graph", "AoS drops <b>2.23 → 0.41 Gelem/s</b> while SoA holds <b>5.1 Gelem/s</b>; CSV profile shows 65% BTreeMap", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Ch 30 Labs (book-examples)", "6 modules + <b>ch30_alloc_profile</b> (GlobalAlloc) + <b>ch30_pitfalls</b> bench + real <b>--emit=asm</b>", "blue"),
+        box("11 unit + 1 E0554 doc + 1 alloc test", "Proves <b>0 allocs</b> for <b>get_into</b> &amp; SoA, <b>65.2x</b> DCE &amp; <b>20.9x</b> sort pitfalls, real NEON/csel asm", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Chapter 30 Complete", "Every Ch 29 speedup is now backed by 95% CIs, flame graphs, alloc tests, &amp; asm · Next: Chapter 31 (Testing &amp; Fuzzing!)", "blue")
+    + "</div>"
+)
