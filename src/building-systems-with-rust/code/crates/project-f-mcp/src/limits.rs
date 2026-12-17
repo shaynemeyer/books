@@ -13,7 +13,9 @@ use crate::cancel::{ActiveCalls, CancelFlag, CancelOnDrop};
 use crate::jsonrpc::{RequestId, RpcError, RpcRequest, RpcResponse, parse_request};
 use crate::mcp::McpServer;
 use crate::observe::RequestObserver;
-use crate::transport::{MAX_FRAME_BYTES, TransportError, read_bounded_line, write_response};
+use crate::transport::{
+    MAX_FRAME_BYTES, TransportError, read_bounded_line, shutdown_requested, write_response,
+};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -228,13 +230,6 @@ where
     stats.canceled = counters.canceled.load(Ordering::Relaxed);
     stats.peak_in_flight = counters.peak.load(Ordering::Relaxed);
     Ok(stats)
-}
-
-/// Completes when a shutdown is requested. If nobody can request one any more, it never does.
-async fn shutdown_requested(shutdown_rx: &mut watch::Receiver<bool>) {
-    if shutdown_rx.wait_for(|stop| *stop).await.is_err() {
-        std::future::pending::<()>().await;
-    }
 }
 
 async fn acquire(permits: &Arc<Semaphore>) -> OwnedSemaphorePermit {

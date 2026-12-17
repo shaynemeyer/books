@@ -101,6 +101,13 @@ where
     Ok(())
 }
 
+/// Completes when a shutdown is requested. If nobody can request one any more, it never does.
+pub(crate) async fn shutdown_requested(shutdown_rx: &mut watch::Receiver<bool>) {
+    if shutdown_rx.wait_for(|stop| *stop).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
 /// Runs the async JSON-RPC / MCP stdio loop until EOF or `shutdown_rx` becomes `true`.
 ///
 /// Generic over any `AsyncBufRead + Unpin` and `AsyncWrite + Unpin` so production
@@ -120,19 +127,9 @@ where
     let mut line_buf = Vec::with_capacity(4096);
 
     loop {
-        if *shutdown_rx.borrow_and_update() {
-            break;
-        }
-
         let maybe_line = tokio::select! {
             biased;
-            changed = shutdown_rx.changed() => {
-                match changed {
-                    Ok(()) if *shutdown_rx.borrow_and_update() => break,
-                    Ok(()) => continue,
-                    Err(_) => continue,
-                }
-            }
+            () = shutdown_requested(shutdown_rx) => break,
             res = read_bounded_line(&mut reader, &mut line_buf, MAX_FRAME_BYTES) => res?,
         };
 
@@ -258,5 +255,18 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, TransportError::FrameTooLarge { limit: 64 }));
+    }
+
+    #[tokio::test]
+    async fn a_dropped_shutdown_sender_does_not_stop_the_server() {
+        let (stop_tx, mut stop_rx) = watch::channel(false);
+        drop(stop_tx);
+        let input: &[u8] = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n";
+        let mut server = McpServer::with_starter_tools();
+
+        let stats = serve_stdio(input, tokio::io::sink(), &mut server, &mut stop_rx)
+            .await
+            .unwrap();
+        assert_eq!(stats.requests_handled, 1);
     }
 }

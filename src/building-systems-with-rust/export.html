@@ -11626,7 +11626,7 @@ thread::scope(|scope| {
 
 <figure data-embed="node/721e91bf-ed8e"><figcaption>Figure 21.14. Projects C and D after Chapter 21: <code>diskmap</code> gains its live scanner-to-TUI progress channel, and <code>etl</code> launches with bounded-channel Extract → Transform → Load stages.</figcaption></figure>
 
-<p><strong>Break it on purpose.</strong> In <code>crates/project-d-etl/src/pipeline.rs</code>, temporarily change the Load closure so that on error it sleeps <em>before</em> dropping <code>load_rx</code> (or move <code>drop(load_rx)</code> after <code>extract_handle.join()</code>), then run <code>cargo test -p project-d-etl downstream_sink_error_unblocks_upstream_without_deadlock</code>. Watch the test hang forever! With 500 records queued into capacity-2 channels, Extract and Transform are both parked inside <code>send()</code> waiting for Load to read or close <code>load_rx</code>; waiting to join upstream threads while still holding <code>load_rx</code> creates a textbook bounded-channel shutdown deadlock. Dropping <code>load_rx</code> first (as the inner IIFE closure does automatically on <code>?</code>) unblocks both upstream stages in microseconds.</p>
+<p><strong>Break it on purpose.</strong> In <code>crates/project-d-etl/src/pipeline.rs</code>, find <code>run_pipeline</code>. Temporarily change its Load loop to <code>for record in &amp;load_rx</code>, so that it only borrows the receiver, and add <code>drop(load_rx);</code> below the two <code>join()</code> calls. Then run <code>cargo test -p project-d-etl downstream_sink_error_unblocks_upstream_without_deadlock</code>. Watch the test hang forever! With 500 records queued into capacity-2 channels, Extract and Transform are both parked inside <code>send()</code> waiting for Load to read or close <code>load_rx</code>; waiting to join upstream threads while still holding <code>load_rx</code> creates a textbook bounded-channel shutdown deadlock. Dropping <code>load_rx</code> first (as the original loop does automatically on <code>?</code>, because it owns the receiver) unblocks both upstream stages in microseconds.</p>
 
 <p>Check the workspace:</p>
 <pre><code>$ cargo fmt --all --check
@@ -11836,7 +11836,7 @@ impl ScanControl {
 
 <figure data-embed="node/722ea1b0-ed9f"><figcaption>Figure 22.14. Project C (<code>diskmap</code>) milestone complete: 10 modules and 20 unit tests covering macOS <code>statfs</code>/APFS clones, parallel scanning, live bounded-channel TUI, atomic progress and cancellation, three-stage SHA-256 deduplication, and safe Trash moves.</figcaption></figure>
 
-<p><strong>Break it on purpose.</strong> In <code>crates/project-c-diskmap/src/trash.rs</code>, temporarily replace the atomic <code>fs::hard_link(src, &amp;dst)</code> collision check with a bare <code>fs::rename(src, &amp;dst)</code> on attempt 1, then run <code>cargo test -p project-c-diskmap move_to_trash_dir_disambiguates_collisions_without_overwriting</code>. On macOS and Linux, <code>rename(2)</code> silently overwrites <code>Trash/report.txt</code> — destroying <code>"first version"</code> forever and failing the test immediately! Restoring atomic <code>hard_link</code> + <code>remove_file</code> guarantees existing Trash entries can never be clobbered.</p>
+<p><strong>Break it on purpose.</strong> In <code>crates/project-c-diskmap/src/trash.rs</code>, temporarily replace the atomic <code>fs::hard_link(src, &amp;dst)</code> collision check with a bare <code>fs::rename(src, &amp;dst)</code>, and delete the <code>fs::remove_file(src)?;</code> below it, because a rename leaves nothing to remove. Then run <code>cargo test -p project-c-diskmap move_to_trash_dir_disambiguates_collisions_without_overwriting</code>. On macOS and Linux, <code>rename(2)</code> silently overwrites <code>Trash/report.txt</code> — destroying <code>"first version"</code> forever and failing the test immediately! Restoring atomic <code>hard_link</code> + <code>remove_file</code> guarantees existing Trash entries can never be clobbered.</p>
 
 <p>Check the entire workspace before continuing:</p>
 <pre><code>$ cargo fmt --all --check
@@ -12114,21 +12114,23 @@ loop {
 <p>Here is the core <code>select!</code> loop in <code>crates/project-f-mcp/src/transport.rs</code>:</p>
 <pre><code>let maybe_line = tokio::select! {
     biased;
-    changed = shutdown_rx.changed() =&gt; {
-        match changed {
-            Ok(()) if *shutdown_rx.borrow_and_update() =&gt; break,
-            Ok(()) | Err(_) =&gt; continue,
-        }
-    }
+    () = shutdown_requested(shutdown_rx) =&gt; break,
     res = read_bounded_line(&amp;mut reader, &amp;mut line_buf, MAX_FRAME_BYTES) =&gt; res?,
 };</code></pre>
+<p>And this is the function that waits for the shutdown:</p>
+<pre><code>async fn shutdown_requested(shutdown_rx: &amp;mut watch::Receiver&lt;bool&gt;) {
+    if shutdown_rx.wait_for(|stop| *stop).await.is_err() {
+        std::future::pending::&lt;()&gt;().await;
+    }
+}</code></pre>
+<p>Why not simply call <code>changed()</code> in the loop, and <code>continue</code> if it fails? Our first version did. But when the sender is gone, <code>changed()</code> returns an error at once, every time [483]. With <code>biased</code>, it would always win, and the server would spin at full speed without ever reading a line. If nobody is left who could ask for a shutdown, the right thing is to wait forever, and let the other branch work.</p>
 
 <table><thead><tr><th><code>project-f-mcp</code> file</th><th>Key public API</th><th>Role in Chapter 23</th></tr></thead><tbody><tr><td><code>src/jsonrpc.rs</code></td><td><code>RequestId</code>, <code>RpcRequest</code>, <code>RpcResponse</code>, <code>RpcError</code>, <code>parse_request</code></td><td>JSON-RPC 2.0 parsing, notifications, and <code>-32700..-32603</code> error codes</td></tr><tr><td><code>src/mcp.rs</code></td><td><code>MCP_PROTOCOL_VERSION</code>, <code>ToolRegistry</code>, <code>McpServer</code>, <code>CallToolResult</code></td><td>MCP <code>2025-11-25</code> handshake, <code>ping</code>, <code>tools/list</code>, <code>tools/call</code> + starter tools</td></tr><tr><td><code>src/transport.rs</code></td><td><code>MAX_FRAME_BYTES</code>, <code>read_bounded_line</code>, <code>serve_stdio</code>, <code>ServerStats</code></td><td>Cancel-safe bounded stdio loop with <code>select!</code> + <code>watch</code> shutdown</td></tr><tr><td><code>src/main.rs</code> &amp; <code>tests/stdio_cli.rs</code></td><td><code>mcp-server</code> binary</td><td><code>#[tokio::main(flavor = "current_thread")]</code> stdio entry point &amp; subprocess test</td></tr></tbody></table>
 <p><em>Table 23.8. Chapter 23 modules launching Project F (<code>crates/project-f-mcp</code>), all <code>#![forbid(unsafe_code)]</code>.</em></p>
 
 <figure data-embed="node/723e92b1-ed0a"><figcaption>Figure 23.14. Project F (<code>project-f-mcp</code>) after Chapter 23: four <code>#![forbid(unsafe_code)]</code> modules launch the hand-rolled async MCP stdio server, ready for backpressure in Ch 24, validation in Ch 28, tracing in Ch 32, and Projects B/C/D tools in Ch 33.</figcaption></figure>
 
-<p><strong>Break it on purpose.</strong> In <code>crates/project-f-mcp/src/main.rs</code>, temporarily add <code>println!("mcp-server starting...");</code> right before calling <code>serve_stdio</code>, then run <code>cargo test -p project-f-mcp --test stdio_cli</code>. The integration test fails immediately with <code>valid json 1: Error("expected value", line: 1, column: 1)</code>! Because MCP's stdio transport owns <code>stdout</code> exclusively for newline-delimited JSON-RPC frames [487], a single stray <code>println!</code> corrupts the wire stream for Claude Desktop or any MCP client. Always log to <code>stderr</code> (<code>eprintln!</code> or <code>tracing</code> to <code>stderr</code> in Chapter 32).</p>
+<p><strong>Break it on purpose.</strong> In <code>crates/project-f-mcp/src/main.rs</code>, temporarily add <code>println!("mcp-server starting...");</code> right before the line that starts the server (<code>serve_stdio</code> in this chapter, <code>runtime.block_on</code> in the finished repository), then run <code>cargo test -p project-f-mcp --test stdio_cli</code>. The integration test fails immediately: this chapter's version reports <code>valid json 1: Error("expected value", line: 1, column: 1)</code>, and the finished one finds a line too many. Because MCP's stdio transport owns <code>stdout</code> exclusively for newline-delimited JSON-RPC frames [487], a single stray <code>println!</code> corrupts the wire stream for Claude Desktop or any MCP client. Always log to <code>stderr</code> (<code>eprintln!</code> or <code>tracing</code> to <code>stderr</code> in Chapter 32).</p>
 
 <p>Check the entire workspace before continuing:</p>
 <pre><code>$ cargo fmt --all --check
@@ -14644,7 +14646,7 @@ async fn main() -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
 })?;</code></pre>
 <p>The file now stays on the disk all the time, and that's harmless, because its existence means nothing. Don't be tempted to delete it. Another process may have just opened it, and it would then hold a lock on a file that nobody else can see.</p>
 
-<p><strong>The tests.</strong> Project F has 39 of them. Table 33.6 shows the ones that check the promises from 33.1.</p>
+<p><strong>The tests.</strong> Project F has 40 of them. Table 33.6 shows the ones that check the promises from 33.1.</p>
 <table><thead><tr><th>Promise</th><th>Test</th></tr></thead><tbody><tr><td>Both eras</td><td><code>a_client_of_either_era_can_use_every_project</code></td></tr><tr><td>Only what the user named</td><td><code>tools_exist_only_for_what_was_shared</code>, <code>mistakes_come_back_as_errors_that_a_model_can_read</code></td></tr><tr><td>Stop when told to</td><td><code>a_canceled_call_stops_and_gets_no_reply</code>, <code>real_tools_stop_when_canceled</code></td></tr><tr><td>Responsive when busy</td><td><code>a_full_server_still_hears_a_cancellation</code>, <code>calls_beyond_the_queue_are_refused</code></td></tr><tr><td>Confirmed writes survive</td><td><code>a_killed_server_loses_nothing_that_it_confirmed</code></td></tr></tbody></table>
 <p><em>Table 33.6. Each requirement from Table 33.1 has at least one test.</em></p>
 <p>To try the server by hand, there's also the MCP Inspector, which shows its tools in a web page and lets you call them [611]. It needs Node.js.</p>
