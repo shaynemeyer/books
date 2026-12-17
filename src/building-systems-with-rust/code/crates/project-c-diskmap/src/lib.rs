@@ -1,28 +1,32 @@
 //! Project C: a macOS storage manager (`diskmap`).
 //!
-//! Chapter 16 establishes the platform boundary (`FileMetadata`, `BsdFlags`,
-//! `VolumeInfo`, `inspect_file`, `inspect_volume`) backed by `macos.rs` and
-//! `portable.rs`. Chapter 17 adds APFS clone detection via `getattrlist(2)`
-//! (`ApfsCloneInfo`) and the single-threaded iterative directory walker
-//! (`walk_dir`, `WalkReport`) distinguishing logical bytes, apparent physical
-//! bytes, and deduplicated physical bytes across hard links, sparse files,
-//! and APFS clones. Chapter 20 adds the parallel scoped worker-pool directory
-//! walker and shared per-directory results map (`walk_dir_parallel`,
-//! `ParallelWalkReport`, `DirSummary`, `SharedDirMap`).
-//!
-//! Later chapters add atomic cancellation, duplicate hashing and Trash moves (Ch 22).
+//! - **Chapter 16:** Platform boundary (`FileMetadata`, `BsdFlags`, `VolumeInfo`,
+//!   `inspect_file`, `inspect_volume`) backed by `macos.rs` and `portable.rs`.
+//! - **Chapter 17:** APFS clone detection via `getattrlist(2)` (`ApfsCloneInfo`)
+//!   and single-threaded iterative directory walker (`walk_dir`, `WalkReport`)
+//!   distinguishing logical, apparent physical, and deduplicated physical bytes.
+//! - **Chapter 20:** Parallel scoped worker-pool directory walker and shared
+//!   per-directory `RwLock` results map (`walk_dir_parallel`, `ParallelWalkReport`,
+//!   `DirSummary`, `SharedDirMap`).
+//! - **Chapter 21:** Live scanner-to-TUI progress channel (`events`, `tui`).
+//! - **Chapter 22 (Project C complete):** Lock-free atomic progress counters and
+//!   instant cooperative cancellation (`progress`), three-stage parallel SHA-256
+//!   duplicate detection (`duplicates`), and safe non-clobbering Trash moves (`trash`).
 
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 use std::io;
 use std::path::Path;
 
+pub mod duplicates;
 pub mod events;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod parallel;
 #[cfg(not(target_os = "macos"))]
 mod portable;
+pub mod progress;
+pub mod trash;
 pub mod tui;
 pub mod walk;
 
@@ -31,10 +35,17 @@ use macos as platform;
 #[cfg(not(target_os = "macos"))]
 use portable as platform;
 
-pub use events::{ScanEvent, ScanHandle, spawn_scan, spawn_scan_bounded};
+pub use duplicates::{
+    DuplicateGroup, DuplicateReport, Sha256, find_duplicates, format_hex, sha256_bytes,
+    sha256_file_cancellable,
+};
+pub use events::{ScanEvent, ScanHandle, spawn_scan, spawn_scan_bounded, spawn_scan_with_control};
 pub use parallel::{
     DirSummary, ParallelWalkReport, SharedDirMap, default_workers, walk_dir_parallel,
+    walk_dir_parallel_cancellable,
 };
+pub use progress::{ProgressSnapshot, ScanControl};
+pub use trash::{TrashRecord, default_trash_dir, move_to_trash, move_to_trash_dir};
 pub use tui::{DiskmapKey, DiskmapView, draw as draw_tui, run_tui};
 pub use walk::{WalkReport, walk_dir};
 
@@ -185,5 +196,46 @@ mod tests {
     fn inspect_volume_returns_unsupported_off_macos() {
         let err = inspect_volume(std::env::temp_dir()).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::Unsupported);
+    }
+
+    #[test]
+    fn end_to_end_scan_find_duplicates_and_trash_reclaims_space() {
+        let root = temp_path("e2e");
+        let trash = temp_path("e2e-trash");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&trash);
+        fs::create_dir_all(root.join("photos")).unwrap();
+        fs::create_dir_all(root.join("backup")).unwrap();
+
+        let original = root.join("photos/img.bin");
+        let duplicate = root.join("backup/img.bin");
+        fs::write(&original, vec![0x5A_u8; 16_384]).unwrap();
+        fs::write(&duplicate, vec![0x5A_u8; 16_384]).unwrap();
+
+        // 1. Parallel scan with atomic progress counters.
+        let control = ScanControl::new();
+        let scan = walk_dir_parallel_cancellable(&root, 2, &control).unwrap();
+        assert_eq!(scan.report.files, 2);
+        assert_eq!(control.snapshot().files_scanned, 2);
+
+        // 2. Find content duplicates via 3-stage parallel SHA-256 pipeline.
+        let dups = find_duplicates(&root, 2, Some(&control)).unwrap();
+        assert_eq!(dups.groups.len(), 1);
+        assert_eq!(dups.reclaimable_bytes, 16_384);
+
+        // 3. Keep the first copy and move redundant copies safely to Trash.
+        for redundant in &dups.groups[0].paths[1..] {
+            let rec = move_to_trash_dir(redundant, &trash).unwrap();
+            assert!(rec.trashed_to.exists());
+            assert!(!redundant.exists());
+        }
+
+        // 4. Re-scanning finds zero remaining duplicates and keeps the original intact.
+        let after = find_duplicates(&root, 2, None).unwrap();
+        assert!(after.groups.is_empty());
+        assert_eq!(after.reclaimable_bytes, 0);
+
+        fs::remove_dir_all(&root).unwrap();
+        fs::remove_dir_all(&trash).unwrap();
     }
 }

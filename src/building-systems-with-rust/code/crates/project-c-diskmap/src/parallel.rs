@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::progress::ScanControl;
 use crate::walk::WalkReport;
 use crate::{FileMetadata, inspect_file};
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -17,6 +18,7 @@ use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, RwLock};
 use std::thread;
+use std::time::Duration;
 
 /// Direct (non-recursive) space accounting for a single traversed directory.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -47,6 +49,8 @@ pub struct ParallelWalkReport {
     pub per_dir: BTreeMap<PathBuf, DirSummary>,
     /// Number of worker threads actually used for the scan.
     pub workers_used: usize,
+    /// `true` if cooperative cancellation stopped the walk early.
+    pub cancelled: bool,
 }
 
 /// Thread-safe read-mostly snapshot map backed by [`RwLock`].
@@ -115,28 +119,49 @@ impl WorkQueue {
 
     /// Pops the next directory to scan, blocking at 0% CPU while other workers
     /// are still active and might enqueue subdirectories. Returns `None` once
-    /// the entire tree is complete (`pending.is_empty() && active_workers == 0`).
-    fn pop(&self) -> Option<PathBuf> {
-        let guard = self.state.lock().expect("work queue mutex poisoned");
-        let mut guard = self
-            .available
-            .wait_while(guard, |s| s.pending.is_empty() && s.active_workers > 0)
-            .expect("work queue mutex poisoned");
-
-        let dir = guard.pending.pop_front()?;
-        guard.active_workers += 1;
-        Some(dir)
+    /// the entire tree is complete (`pending.is_empty() && active_workers == 0`)
+    /// or `control` requests cooperative cancellation.
+    fn pop(&self, control: Option<&ScanControl>) -> Option<PathBuf> {
+        let mut guard = self.state.lock().expect("work queue mutex poisoned");
+        loop {
+            if control.is_some_and(ScanControl::is_cancelled) {
+                return None;
+            }
+            if let Some(dir) = guard.pending.pop_front() {
+                guard.active_workers += 1;
+                return Some(dir);
+            }
+            if guard.active_workers == 0 {
+                return None;
+            }
+            if control.is_some() {
+                let (next_guard, _) = self
+                    .available
+                    .wait_timeout(guard, Duration::from_millis(5))
+                    .expect("work queue mutex poisoned");
+                guard = next_guard;
+            } else {
+                guard = self
+                    .available
+                    .wait_while(guard, |s| s.pending.is_empty() && s.active_workers > 0)
+                    .expect("work queue mutex poisoned");
+            }
+        }
     }
 
     /// Marks the current worker's directory complete, enqueues any discovered
-    /// subdirectories, and notifies sleeping peers.
-    fn finish_dir(&self, mut subdirs: Vec<PathBuf>) {
-        subdirs.sort();
+    /// subdirectories (unless cancelled), and notifies sleeping peers.
+    fn finish_dir(&self, mut subdirs: Vec<PathBuf>, cancelled: bool) {
+        if cancelled {
+            subdirs.clear();
+        } else {
+            subdirs.sort();
+        }
         let added = subdirs.len();
         let mut guard = self.state.lock().expect("work queue mutex poisoned");
         guard.pending.extend(subdirs);
         guard.active_workers -= 1;
-        let done = guard.pending.is_empty() && guard.active_workers == 0;
+        let done = cancelled || (guard.pending.is_empty() && guard.active_workers == 0);
         drop(guard);
 
         if done || added > 1 {
@@ -161,8 +186,9 @@ struct LocalDirScan {
     errors: u64,
 }
 
-/// Performs all blocking filesystem syscalls for one directory with zero locks held.
-fn scan_one_dir(dir: &Path) -> LocalDirScan {
+/// Performs all blocking filesystem syscalls for one directory with zero locks held,
+/// updating lock-free atomic telemetry and aborting promptly on cancellation.
+fn scan_one_dir(dir: &Path, control: Option<&ScanControl>) -> LocalDirScan {
     let mut local = LocalDirScan {
         subdirs: Vec::new(),
         files: Vec::new(),
@@ -170,19 +196,32 @@ fn scan_one_dir(dir: &Path) -> LocalDirScan {
         errors: 0,
     };
 
+    if control.is_some_and(ScanControl::is_cancelled) {
+        return local;
+    }
+
     let entries = match fs::read_dir(dir) {
         Ok(rd) => rd,
         Err(_) => {
             local.errors += 1;
+            if let Some(ctrl) = control {
+                ctrl.record_error();
+            }
             return local;
         }
     };
 
     for entry_res in entries {
+        if control.is_some_and(ScanControl::is_cancelled) {
+            return local;
+        }
         let entry = match entry_res {
             Ok(e) => e,
             Err(_) => {
                 local.errors += 1;
+                if let Some(ctrl) = control {
+                    ctrl.record_error();
+                }
                 continue;
             }
         };
@@ -190,6 +229,9 @@ fn scan_one_dir(dir: &Path) -> LocalDirScan {
             Ok(ft) => ft,
             Err(_) => {
                 local.errors += 1;
+                if let Some(ctrl) = control {
+                    ctrl.record_error();
+                }
                 continue;
             }
         };
@@ -201,10 +243,24 @@ fn scan_one_dir(dir: &Path) -> LocalDirScan {
             local.subdirs.push(path);
         } else if ft.is_file() {
             match inspect_file(&path) {
-                Ok(meta) => local.files.push(meta),
-                Err(_) => local.errors += 1,
+                Ok(meta) => {
+                    if let Some(ctrl) = control {
+                        ctrl.record_file(meta.logical_bytes);
+                    }
+                    local.files.push(meta);
+                }
+                Err(_) => {
+                    local.errors += 1;
+                    if let Some(ctrl) = control {
+                        ctrl.record_error();
+                    }
+                }
             }
         }
+    }
+
+    if let Some(ctrl) = control {
+        ctrl.record_dir();
     }
 
     local
@@ -226,16 +282,32 @@ pub fn walk_dir_parallel(root: impl AsRef<Path>, workers: usize) -> io::Result<P
     walk_dir_parallel_with_hook(
         root.as_ref(),
         workers,
+        None,
         None::<fn(&Path, &DirSummary, &WalkReport)>,
     )
 }
 
-/// Internal parallel engine shared by [`walk_dir_parallel`] (no listener) and
-/// [`crate::events::spawn_scan`] (emits live [`crate::events::ScanEvent::DirCompleted`]
-/// notifications as each directory finishes, with zero locks held during emission).
+/// Walks `root` in parallel while updating lock-free [`ScanControl`] progress
+/// counters and stopping promptly when [`ScanControl::cancel`] is called.
+pub fn walk_dir_parallel_cancellable(
+    root: impl AsRef<Path>,
+    workers: usize,
+    control: &ScanControl,
+) -> io::Result<ParallelWalkReport> {
+    walk_dir_parallel_with_hook(
+        root.as_ref(),
+        workers,
+        Some(control),
+        None::<fn(&Path, &DirSummary, &WalkReport)>,
+    )
+}
+
+/// Internal parallel engine shared by [`walk_dir_parallel`],
+/// [`walk_dir_parallel_cancellable`], and [`crate::events::spawn_scan_with_control`].
 pub(crate) fn walk_dir_parallel_with_hook<F>(
     root: &Path,
     workers: usize,
+    control: Option<&ScanControl>,
     on_dir: Option<F>,
 ) -> io::Result<ParallelWalkReport>
 where
@@ -254,9 +326,10 @@ where
     thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| {
-                while let Some(dir) = queue.pop() {
+                while let Some(dir) = queue.pop(control) {
                     // 1. Run all blocking syscalls outside every lock.
-                    let local = scan_one_dir(&dir);
+                    let local = scan_one_dir(&dir, control);
+                    let cancelled_now = control.is_some_and(ScanControl::is_cancelled);
 
                     // 2. Merge this directory's batch under one short Mutex lock.
                     let (summary, totals_snapshot) = {
@@ -331,7 +404,7 @@ where
                     dir_map.insert(dir, summary);
 
                     // 5. Push newly discovered subdirectories and mark this dir done.
-                    queue.finish_dir(local.subdirs);
+                    queue.finish_dir(local.subdirs, cancelled_now);
                 }
             });
         }
@@ -343,11 +416,13 @@ where
         .expect("accounting mutex poisoned")
         .report;
     let per_dir = dir_map.into_inner();
+    let cancelled = control.is_some_and(ScanControl::is_cancelled);
 
     Ok(ParallelWalkReport {
         report,
         per_dir,
         workers_used: workers,
+        cancelled,
     })
 }
 
@@ -463,6 +538,33 @@ mod tests {
         let par = walk_dir_parallel(&root, 4).unwrap();
         assert_eq!(par.report, single);
         assert_eq!(par.report.cloned_files, 1);
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn parallel_walk_cancellable_tracks_atomic_progress_and_stops_on_cancel() {
+        let root = temp_dir("cancel-progress");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("a.bin"), vec![1_u8; 2_048]).unwrap();
+        fs::write(root.join("sub/b.bin"), vec![2_u8; 4_096]).unwrap();
+
+        let control = ScanControl::new();
+        let report = walk_dir_parallel_cancellable(&root, 2, &control).unwrap();
+        assert!(!report.cancelled);
+        let snap = control.snapshot();
+        assert_eq!(snap.files_scanned, 2);
+        assert_eq!(snap.dirs_scanned, 2);
+        assert_eq!(snap.bytes_scanned, 6_144);
+        assert!(!snap.cancelled);
+
+        // Pre-cancelled control returns immediately with zero files scanned.
+        let cancelled = ScanControl::new();
+        cancelled.cancel();
+        let early = walk_dir_parallel_cancellable(&root, 2, &cancelled).unwrap();
+        assert!(early.cancelled);
+        assert_eq!(early.report.files, 0);
 
         fs::remove_dir_all(&root).unwrap();
     }

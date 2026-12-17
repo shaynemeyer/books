@@ -1,0 +1,6 @@
+strategy,ops,median_ms,mops_per_sec
+Mutex<u64>,4000000,62.89,63.60
+Shared AtomicU64 (SeqCst),4000000,29.92,133.68
+Shared AtomicU64 (Relaxed),4000000,31.83,125.67
+4 adjacent AtomicU64 (false sharing),4000000,8.77,456.15
+4 CachePadded AtomicU64 (128B),4000000,1.85,2159.34

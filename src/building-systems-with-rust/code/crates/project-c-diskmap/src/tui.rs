@@ -9,6 +9,7 @@
 
 use crate::events::{ScanEvent, spawn_scan};
 use crate::parallel::DirSummary;
+use crate::progress::ProgressSnapshot;
 use crate::walk::WalkReport;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout};
@@ -38,6 +39,8 @@ pub struct DiskmapView {
     rows: Vec<(PathBuf, DirSummary)>,
     top: usize,
     finished: bool,
+    cancelled: bool,
+    live: ProgressSnapshot,
     error: Option<String>,
 }
 
@@ -64,11 +67,23 @@ impl DiskmapView {
                 self.finished = true;
                 self.rebuild_rows();
             }
+            ScanEvent::Cancelled(report) => {
+                self.totals = report.report;
+                self.by_dir = report.per_dir;
+                self.cancelled = true;
+                self.finished = true;
+                self.rebuild_rows();
+            }
             ScanEvent::Failed(message) => {
                 self.error = Some(message);
                 self.finished = true;
             }
         }
+    }
+
+    /// Updates the lock-free atomic telemetry snapshot shown in the header.
+    pub fn set_live_progress(&mut self, snapshot: ProgressSnapshot) {
+        self.live = snapshot;
     }
 
     /// Drains all currently queued scanner events without blocking the UI thread.
@@ -109,16 +124,18 @@ impl DiskmapView {
     pub fn header(&self) -> String {
         let state = if self.error.is_some() {
             "Error"
+        } else if self.cancelled {
+            "Cancelled"
         } else if self.finished {
             "Done"
         } else {
             "Scanning..."
         };
+        let files = self.totals.files.max(self.live.files_scanned);
+        let dirs = self.by_dir.len().max(self.live.dirs_scanned as usize);
+        let logical = self.totals.logical_bytes.max(self.live.bytes_scanned);
         format!(
-            "diskmap [{state}]  files: {}  dirs: {}  logical: {} B  dedup: {} B",
-            self.totals.files,
-            self.by_dir.len(),
-            self.totals.logical_bytes,
+            "diskmap [{state}]  files: {files}  dirs: {dirs}  logical: {logical} B  dedup: {} B",
             self.totals.deduplicated_physical_bytes,
         )
     }
@@ -220,6 +237,7 @@ pub fn run_tui(root: PathBuf, workers: usize) -> io::Result<()> {
     let mut view = DiskmapView::new();
 
     let result = loop {
+        view.set_live_progress(handle.control().snapshot());
         view.drain_events(&rx);
         let mut height = 0;
         if let Err(err) = screen.draw(|frame| height = draw(frame, &view)) {
@@ -244,8 +262,9 @@ pub fn run_tui(root: PathBuf, workers: usize) -> io::Result<()> {
         }
     };
 
-    // Drop `rx` first so any blocked background send observes disconnection immediately,
-    // then join the background scanner cleanly.
+    // Flip the atomic cancellation flag first so workers abort mid-directory in
+    // microseconds, drop `rx` so any blocked send unblocks immediately, then join.
+    handle.cancel();
     drop(rx);
     let _ = handle.join();
     result

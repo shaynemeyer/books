@@ -964,3 +964,523 @@ D["721e91bf-ed8e"] = (
     + '<div class="s" style="margin-top:10px">Orange marks everything Chapter 21 added across both crates (8 new project tests). Blue is existing Ch 16–20 code in diskmap.</div>'
 )
 
+
+# =============================================================================
+# Chapter 22: Atomics and Lock-Free Programming
+# =============================================================================
+
+
+def atomic_bench_bars():
+    path = Path(__file__).resolve().parent / "atomic_bench.csv"
+    rows = []
+    with path.open() as fh:
+        for row in csv.DictReader(fh):
+            rows.append((row["strategy"], float(row["median_ms"]), float(row["mops_per_sec"])))
+    max_mops = max(r[2] for r in rows)
+    out = []
+    y = 42
+    bar_x = 244
+    max_w = 240
+    for label, ms, mops in rows:
+        w = max(8.0, (mops / max_mops) * max_w)
+        if "CachePadded" in label:
+            fill, stroke = "var(--green-bg)", "var(--green-border)"
+        elif "false sharing" in label:
+            fill, stroke = "var(--warm-bg)", "var(--warm-border)"
+        elif "Mutex" in label:
+            fill, stroke = "var(--grey-bg)", "var(--grey-border)"
+        else:
+            fill, stroke = "var(--acc-bg)", "var(--acc-border)"
+        out.append(line_of(2, y + 16, label.replace("<", "&lt;").replace(">", "&gt;"), 9.8, "ink", 650))
+        out.append(
+            f'<rect x="{bar_x}" y="{y}" width="{w:.1f}" height="24" rx="3" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
+        )
+        out.append(
+            line_of(
+                bar_x + w + 8,
+                y + 16,
+                f"{mops:,.1f} M/s ({ms:.2f} ms)",
+                9.4,
+                "ink",
+                650,
+                CODE,
+            )
+        )
+        y += 38
+    return "".join(out)
+
+
+# Chapter 22: concept map (22.0)
+D["a221d4e3-10c2"] = "<h1>Chapter 22 at a glance: atomics, memory ordering, lock-free structures, and Project C complete</h1>" + DOWN.join([
+    band("Atomic primitives and cache lines (22.1)",
+         box("Atomic types &amp; RMW", "AtomicBool, AtomicU64, AtomicPtr, CAS loops, try_update (1.95+) &amp; spin_loop", "blue"),
+         box("Cache-line isolation", "False sharing vs #[repr(align(128))] CachePadded across CPU cores", "blue")),
+    band("Memory ordering — full treatment (22.2)",
+         box("The 5 Rust / C++20 orderings", "Relaxed, Release, Acquire, AcqRel, SeqCst + happens-before &amp; fence()", "acc")),
+    band("Lock-free patterns and hazards (22.3, 22.4 and 22.5)",
+         box("SPSC ring &amp; Treiber stack", "Acquire/Release ring buffer and AtomicPtr CAS stack", "warm"),
+         box("Double-checked locking", "Acquire/Release fast path vs std::sync::OnceLock", "warm"),
+         box("ABA &amp; reclamation", "Tagged (tag, idx) words, hazard pointers &amp; epoch reclamation", "warm")),
+    band("Measurement and Project C completion (22.6 and 22.7)",
+         box("When lock-free pays off", "Real 4-thread benchmark: Mutex vs shared atomic vs false sharing vs padded", "grey"),
+         box("Project C complete: diskmap", "Atomic ScanControl, cancel flag, 3-stage SHA-256 duplicates &amp; safe Trash", "green")),
+])
+
+
+# Chapter 22: Non-atomic lost update vs atomic RMW & CAS loop (22.1)
+D["b222e5f4-21d3"] = """<h1>Non-atomic read-modify-write loses updates; atomic RMW and CAS loops preserve every step</h1>
+<svg viewBox="0 0 628 304" width="628" height="304">""" + marker("at22") + "".join([
+    # Left panel: lost update
+    '<rect x="2" y="8" width="296" height="288" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(150, 30, "Plain counter += 1 (data race!)", 11.4, "ink", 700),
+    word(16, 46, 124, 48, "Core 0", "load x -&gt; 10", "acc"),
+    word(160, 46, 124, 48, "Core 1", "load x -&gt; 10", "blue"),
+    '<path d="M78 94 V120" fill="none" stroke="var(--acc-border)" stroke-width="1.5" marker-end="url(#at22)"/>',
+    '<path d="M222 94 V120" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#at22)"/>',
+    word(16, 124, 124, 46, "add +1 = 11", "store x = 11", "acc"),
+    word(160, 124, 124, 46, "add +1 = 11", "store x = 11", "blue"),
+    '<path d="M78 170 L132 204" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#at22)"/>',
+    '<path d="M222 170 L168 204" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#at22)"/>',
+    word2(24, 208, 252, 72, "Result: x == 11 (lost +1!)", "Rust forbids this at compile time:", "E0499 on shared &amp;mut u64", "warm"),
+
+    # Right panel: atomic fetch_add and CAS loop
+    '<rect x="316" y="8" width="310" height="288" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(471, 30, "Atomic fetch_add &amp; CAS retry loop", 11.4, "ink", 700),
+    word2(330, 46, 282, 74, "1. Indivisible hardware RMW", "x.fetch_add(1, Relaxed)", "Core 0: 10-&gt;11, Core 1: 11-&gt;12 (no loss)", "blue"),
+    word2(330, 134, 282, 146, "2. Custom update via compare_exchange_weak", "load cur -&gt; compute next = f(cur)", "CAS(cur, next): Ok(_) -&gt; done!", "acc"),
+    '<rect x="346" y="218" width="250" height="48" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(471, 237, "Err(observed) =&gt; cur = observed; retry", 9.8, "ink", 650, CODE),
+    cline(471, 255, "Or call x.try_update(...) (Rust 1.95+)", 9.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 22: False sharing vs CachePadded 128B isolation (22.1 / 22.6)
+D["c223f605-32e4"] = """<h1>False sharing vs cache-line padding: why 4 separate atomics still fight over 1 line</h1>
+<svg viewBox="0 0 628 294" width="628" height="294">""" + marker("fs22") + "".join([
+    # Top: False sharing
+    line_of(2, 16, "Before: [AtomicU64; 4] packs all 4 counters into 32 bytes inside ONE 128-byte cache line", 11.2, "ink", 650),
+    '<rect x="2" y="28" width="624" height="72" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    line_of(14, 46, "Single shared 128-byte cache line (bounces Exclusive -&gt; Invalid across all 4 L1 caches!)", 10.2, "ink", 650),
+    '<rect x="14" y="54" width="112" height="36" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(70, 76, "c[0] (8B)", 10, "ink", 700, CODE),
+    '<rect x="130" y="54" width="112" height="36" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(186, 76, "c[1] (8B)", 10, "ink", 700, CODE),
+    '<rect x="246" y="54" width="112" height="36" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(302, 76, "c[2] (8B)", 10, "ink", 700, CODE),
+    '<rect x="362" y="54" width="112" height="36" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(418, 76, "c[3] (8B)", 10, "ink", 700, CODE),
+    '<rect x="478" y="54" width="136" height="36" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="4 3"/>',
+    cline(546, 76, "other 96 bytes", 9.4, "muted"),
+
+    '<path d="M2 122 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom: Padded 128B
+    line_of(2, 144, "After: [CachePadded&lt;AtomicU64&gt;; 4] (#[repr(align(128))]) gives every core its OWN cache line", 11.2, "ink", 650),
+    '<rect x="2" y="158" width="148" height="82" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(76, 178, "Line 0 (Core 0)", 10.4, "ink", 700),
+    '<rect x="14" y="188" width="54" height="24" rx="3" fill="var(--box-bg)" stroke="var(--acc-border)"/>',
+    cline(41, 204, "c[0]", 9.6, "ink", 700, CODE),
+    '<rect x="72" y="188" width="66" height="24" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="3 2"/>',
+    cline(105, 204, "120B pad", 8.8, "muted"),
+    cline(76, 230, "Stays in L1!", 9.4, "muted"),
+
+    '<rect x="160" y="158" width="148" height="82" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(234, 178, "Line 1 (Core 1)", 10.4, "ink", 700),
+    '<rect x="172" y="188" width="54" height="24" rx="3" fill="var(--box-bg)" stroke="var(--blue-border)"/>',
+    cline(199, 204, "c[1]", 9.6, "ink", 700, CODE),
+    '<rect x="230" y="188" width="66" height="24" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="3 2"/>',
+    cline(263, 204, "120B pad", 8.8, "muted"),
+    cline(234, 230, "Stays in L1!", 9.4, "muted"),
+
+    '<rect x="318" y="158" width="148" height="82" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(392, 178, "Line 2 (Core 2)", 10.4, "ink", 700),
+    '<rect x="330" y="188" width="54" height="24" rx="3" fill="var(--box-bg)" stroke="var(--green-border)"/>',
+    cline(357, 204, "c[2]", 9.6, "ink", 700, CODE),
+    '<rect x="388" y="188" width="66" height="24" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="3 2"/>',
+    cline(421, 204, "120B pad", 8.8, "muted"),
+    cline(392, 230, "Stays in L1!", 9.4, "muted"),
+
+    '<rect x="476" y="158" width="150" height="82" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(551, 178, "Line 3 (Core 3)", 10.4, "ink", 700),
+    '<rect x="488" y="188" width="54" height="24" rx="3" fill="var(--box-bg)" stroke="var(--warm-border)"/>',
+    cline(515, 204, "c[3]", 9.6, "ink", 700, CODE),
+    '<rect x="546" y="188" width="68" height="24" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="3 2"/>',
+    cline(580, 204, "120B pad", 8.8, "muted"),
+    cline(551, 230, "Stays in L1!", 9.4, "muted"),
+
+    '<rect x="2" y="254" width="624" height="32" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 274, "Measured on Apple M4 Pro: 128B padding jumps 4-thread throughput 4.7x (456 -&gt; 2,159 M ops/s)!", 10.1, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 22: Why memory reordering happens (22.2)
+D["d2240716-43f5"] = """<h1>Three layers can reorder your reads and writes before another core observes them</h1>
+<svg viewBox="0 0 628 274" width="628" height="274">""" + marker("ro22") + "".join([
+    word2(2, 16, 132, 112, "1. Rust Source", "data = 42;", "ready = true;", "grey"),
+    '<path d="M134 72 H164" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#ro22)"/>',
+
+    word2(168, 16, 140, 112, "2. Compiler (LLVM)", "Hoists loads, fuses &amp;", "reorders independent ops", "warm"),
+    '<path d="M308 72 H338" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#ro22)"/>',
+
+    word2(342, 16, 144, 112, "3. CPU &amp; Buffers", "Out-of-order + store buf", "(ARM64 weak; x86 TSO)", "acc"),
+    '<path d="M486 72 H516" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#ro22)"/>',
+
+    word2(520, 16, 106, 112, "4. Coherent", "L1/L2/L3 cache", "visible to peers", "blue"),
+
+    # Bottom contrast: volatile vs atomic Ordering
+    '<rect x="2" y="164" width="302" height="100" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(14, 186, "read_volatile / write_volatile (Ch 14.5)", 10.8, "ink", 700),
+    line_of(14, 206, "• Tells compiler not to elide MMIO access", 10.0),
+    line_of(14, 224, "• Still a DATA RACE (UB) across threads!", 10.0, "ink", 650),
+    line_of(14, 242, "• Zero happens-before guarantees on CPUs", 10.0, "muted"),
+
+    '<rect x="320" y="164" width="306" height="100" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(332, 186, "std::sync::atomic::Ordering (C++20 model)", 10.8, "ink", 700),
+    line_of(332, 206, "• Constrains BOTH LLVM AND hardware CPUs", 10.0),
+    line_of(332, 224, "• Emits exact barriers (e.g. stlr / ldar on ARM64)", 10.0),
+    line_of(332, 242, "• Establishes formal happens-before edges", 10.0, "muted"),
+]) + "</svg>"
+
+
+# Chapter 22: Five memory orderings & Release-Acquire happens-before (22.2)
+D["e2251827-5406"] = """<h1>The five Ordering strengths and how Release → Acquire creates a happens-before edge</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("hb22") + "".join([
+    # Top spectrum bar
+    line_of(2, 14, "Ordering strength spectrum (weakest / cheapest -&gt; strongest / most constrained):", 11.0, "ink", 650),
+    '<rect x="2" y="26" width="114" height="44" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(59, 45, "Relaxed", 10.4, "ink", 700, CODE),
+    cline(59, 61, "atomicity only", 9.0, "muted"),
+
+    '<path d="M116 48 H130" fill="none" stroke="var(--arrow)" stroke-width="1.4" marker-end="url(#hb22)"/>',
+    '<rect x="132" y="26" width="118" height="44" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(191, 45, "Release", 10.4, "ink", 700, CODE),
+    cline(191, 61, "stores (publish)", 9.0, "muted"),
+
+    '<rect x="256" y="26" width="118" height="44" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(315, 45, "Acquire", 10.4, "ink", 700, CODE),
+    cline(315, 61, "loads (observe)", 9.0, "muted"),
+
+    '<path d="M374 48 H388" fill="none" stroke="var(--arrow)" stroke-width="1.4" marker-end="url(#hb22)"/>',
+    '<rect x="390" y="26" width="110" height="44" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.4"/>',
+    cline(445, 45, "AcqRel", 10.4, "ink", 700, CODE),
+    cline(445, 61, "RMW both ways", 9.0, "muted"),
+
+    '<path d="M500 48 H514" fill="none" stroke="var(--arrow)" stroke-width="1.4" marker-end="url(#hb22)"/>',
+    '<rect x="516" y="26" width="110" height="44" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(571, 45, "SeqCst", 10.4, "ink", 700, CODE),
+    cline(571, 61, "1 global order", 9.0, "muted"),
+
+    '<path d="M2 86 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom Release -> Acquire happens-before diagram
+    line_of(2, 106, "Release -&gt; Acquire publication (ReleaseAcquireSlot in ch22/ordering.rs):", 11.2, "ink", 650),
+
+    # Producer lane
+    '<rect x="2" y="120" width="252" height="142" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(128, 140, "Producer Thread", 11.2, "ink", 700),
+    '<rect x="14" y="152" width="228" height="36" rx="3" fill="var(--box-bg)" stroke="var(--blue-border)"/>',
+    cline(128, 174, "1. *data.get() = \"happens-before\"", 9.2, "ink", 650, CODE),
+    '<path d="M128 188 V208" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#hb22)"/>',
+    '<rect x="14" y="212" width="228" height="38" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(128, 235, "2. ready.store(true, Release)", 9.4, "ink", 700, CODE),
+
+    # Synchronizes-with arrow cleanly in center gap (x=254..374)
+    '<path d="M244 231 L380 171" fill="none" stroke="var(--acc-border)" stroke-width="2.2" marker-end="url(#hb22)"/>',
+    '<rect x="274" y="182" width="80" height="34" rx="3" fill="var(--bg)" stroke="var(--acc-border)" stroke-width="1.1"/>',
+    cline(314, 197, "synchronizes", 8.8, "ink", 700),
+    cline(314, 210, "with!", 8.8, "ink", 700),
+
+    # Consumer lane
+    '<rect x="374" y="120" width="252" height="142" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(500, 140, "Consumer Thread", 11.2, "ink", 700),
+    '<rect x="386" y="152" width="228" height="38" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(500, 175, "3. while !ready.load(Acquire) {}", 9.3, "ink", 700, CODE),
+    '<path d="M500 190 V208" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#hb22)"/>',
+    '<rect x="386" y="212" width="228" height="38" rx="3" fill="var(--box-bg)" stroke="var(--green-border)"/>',
+    cline(500, 235, "4. read *data.get() -&gt; GUARANTEED!", 9.0, "ink", 650, CODE),
+
+    '<rect x="2" y="274" width="624" height="30" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 293, "No prior write may sink below Release; no later read may float above Acquire -&gt; step 1 happens-before step 4.", 9.9, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 22: Dekker's SeqCst litmus test & fence pairing (22.2)
+D["f2262938-6517"] = """<h1>When Release/Acquire is not enough: Dekker's store-load pattern requires SeqCst</h1>
+<svg viewBox="0 0 628 294" width="628" height="294">""" + marker("dk22") + "".join([
+    # Left: Release/Acquire allows (false, false)
+    '<rect x="2" y="8" width="304" height="190" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    cline(154, 28, "With Release / Acquire (x=false, y=false)", 10.6, "ink", 700),
+    word2(14, 42, 134, 62, "Thread 1", "x.store(true, Rel)", "r1 = y.load(Acq)", "blue"),
+    word2(160, 42, 134, 62, "Thread 2", "y.store(true, Rel)", "r2 = x.load(Acq)", "acc"),
+    '<rect x="14" y="114" width="280" height="72" rx="4" fill="var(--box-bg)" stroke="var(--svg-red)" stroke-dasharray="4 3"/>',
+    cline(154, 134, "Both loads can pass each store buffer!", 10.0, "ink", 700),
+    cline(154, 152, "r1 == false AND r2 == false is LEGAL!", 10.0, "ink", 650, CODE),
+    cline(154, 172, "Neither thread reads the other's store.", 9.4, "muted"),
+
+    # Right: SeqCst forbids (false, false)
+    '<rect x="322" y="8" width="304" height="190" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(474, 28, "With SeqCst (single global total order)", 10.6, "ink", 700),
+    word2(334, 42, 134, 62, "Thread 1", "x.store(true, SeqCst)", "r1 = y.load(SeqCst)", "blue"),
+    word2(480, 42, 134, 62, "Thread 2", "y.store(true, SeqCst)", "r2 = x.load(SeqCst)", "acc"),
+    '<rect x="334" y="114" width="280" height="72" rx="4" fill="var(--box-bg)" stroke="var(--green-border)"/>',
+    cline(474, 134, "One store MUST come first globally:", 10.0, "ink", 700),
+    cline(474, 152, "r1 || r2 is ALWAYS true!", 10.2, "ink", 700, CODE),
+    cline(474, 172, "Verified 500x in dekker_seq_cst_round.", 9.4, "muted"),
+
+    # Bottom: fence(Release) + fence(Acquire)
+    '<rect x="2" y="212" width="624" height="74" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 232, "Standalone fences (std::sync::atomic::fence) decouple ordering from the atomic access:", 10.4, "ink", 700),
+    line_of(14, 252, "Producer: write data -&gt; fence(Release) -&gt; ready.store(true, Relaxed)", 9.8, "ink", 650, CODE),
+    line_of(14, 272, "Consumer: if ready.load(Relaxed) { fence(Acquire); read data }   (fast path skips fence when false!)", 9.8, "ink", 650, CODE),
+]) + "</svg>"
+
+
+# Chapter 22: Bounded lock-free SpscRing (22.3)
+D["02273a49-7628"] = """<h1>Lock-free SpscRing&lt;T, N&gt;: cache-padded head and tail indices with Acquire/Release handshakes</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("sp22") + "".join([
+    line_of(2, 16, "Circular buffer of N = 8 UnsafeCell&lt;MaybeUninit&lt;T&gt;&gt; slots (capacity = N - 1 = 7; 1 sentinel slot)", 10.8, "ink", 650),
+
+    # 8 ring slots
+    '<rect x="18" y="78" width="70" height="52" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="4 3"/>',
+    cline(53, 100, "[0]", 9.4, "muted", 600, CODE),
+    cline(53, 116, "uninit", 9.0, "muted"),
+
+    '<rect x="92" y="78" width="70" height="52" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(127, 100, "[1]", 9.4, "ink", 700, CODE),
+    cline(127, 116, "item A", 9.4, "ink", 650),
+
+    '<rect x="166" y="78" width="70" height="52" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(201, 100, "[2]", 9.4, "ink", 700, CODE),
+    cline(201, 116, "item B", 9.4, "ink", 650),
+
+    '<rect x="240" y="78" width="70" height="52" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(275, 100, "[3]", 9.4, "ink", 700, CODE),
+    cline(275, 116, "item C", 9.4, "ink", 650),
+
+    '<rect x="314" y="78" width="70" height="52" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(349, 100, "[4]", 9.4, "ink", 700, CODE),
+    cline(349, 116, "item D", 9.4, "ink", 650),
+
+    '<rect x="388" y="78" width="70" height="52" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(423, 100, "[5]", 9.4, "ink", 700, CODE),
+    cline(423, 116, "write next", 9.0, "ink", 650),
+
+    '<rect x="462" y="78" width="70" height="52" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="4 3"/>',
+    cline(497, 100, "[6]", 9.4, "muted", 600, CODE),
+    cline(497, 116, "uninit", 9.0, "muted"),
+
+    '<rect x="536" y="78" width="70" height="52" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-dasharray="4 3"/>',
+    cline(571, 100, "[7]", 9.4, "muted", 600, CODE),
+    cline(571, 116, "uninit", 9.0, "muted"),
+
+    # Head and Tail pointers
+    '<path d="M127 50 V74" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#sp22)"/>',
+    cline(127, 45, "head = 1 (Consumer)", 10.2, "ink", 700),
+
+    '<path d="M423 50 V74" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#sp22)"/>',
+    cline(423, 45, "tail = 5 (Producer)", 10.2, "ink", 700),
+
+    # Producer & Consumer protocol boxes
+    word2(2, 152, 304, 110, "Producer::push(&amp;mut self, val) — Cache Line A", "1. tail = load(Relaxed); check next != head.load(Acquire)", "2. write val into buf[tail] -&gt; tail.store(next, Release)", "blue"),
+    word2(322, 152, 304, 110, "Consumer::pop(&amp;mut self) — Cache Line B", "1. head = load(Relaxed); check head != tail.load(Acquire)", "2. read val from buf[head] -&gt; head.store(next, Release)", "green"),
+
+    '<rect x="2" y="274" width="624" height="30" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.2"/>',
+    cline(314, 293, "split(&amp;mut self) enforces single Producer (!Clone) + single Consumer (!Clone) at compile time (E0599 on clone)!", 9.8, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 22: TreiberStack CAS retry diagram (22.3)
+D["12284b5a-8739"] = """<h1>Lock-free TreiberStack::push: racing pushers link onto head via compare_exchange_weak</h1>
+<svg viewBox="0 0 628 280" width="628" height="280">""" + marker("tr22") + "".join([
+    # Initial head -> N1 -> null
+    line_of(2, 16, "Two threads push concurrently onto shared head: AtomicPtr&lt;Node&lt;T&gt;&gt;:", 11.0, "ink", 650),
+
+    word(2, 36, 98, 44, "head", "AtomicPtr", "acc"),
+    '<path d="M100 58 H142" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#tr22)"/>',
+    word(146, 36, 98, 44, "Node A", "next: null", "grey"),
+
+    # Thread 1 wins CAS
+    '<rect x="2" y="102" width="302" height="128" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 122, "Thread 1 pushes Node X (WINS CAS)", 10.6, "ink", 700),
+    line_of(14, 142, "1. cur = head.load(Relaxed) -&gt; Node A", 9.6, "ink", 650, CODE),
+    line_of(14, 162, "2. X.next = Node A", 9.6, "ink", 650, CODE),
+    line_of(14, 182, "3. CAS(A -&gt; X, Release) =&gt; Ok(A)!", 9.6, "ink", 700, CODE),
+    line_of(14, 208, "head now points: X -&gt; A -&gt; null", 9.6, "muted"),
+
+    # Thread 2 retries CAS
+    '<rect x="322" y="102" width="304" height="128" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(334, 122, "Thread 2 pushes Node Y (RETRIES CAS)", 10.6, "ink", 700),
+    line_of(334, 142, "1. cur = A; Y.next = A", 9.6, "ink", 650, CODE),
+    line_of(334, 162, "2. CAS(A -&gt; Y) =&gt; Err(X)  (re-point!)", 9.6, "ink", 650, CODE),
+    line_of(334, 182, "3. Y.next = X; CAS(X -&gt; Y) =&gt; Ok(X)!", 9.6, "ink", 700, CODE),
+    line_of(334, 208, "head now points: Y -&gt; X -&gt; A -&gt; null", 9.6, "muted"),
+
+    '<rect x="2" y="242" width="624" height="32" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.2"/>',
+    cline(314, 262, "Why pop_quiescent takes &amp;mut self here: freeing popped nodes concurrently hits UAF + ABA (Section 22.5)!", 9.9, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 22: Double-checked locking vs OnceLock (22.4)
+D["22295c6b-984a"] = """<h1>Double-checked locking: lock-free Acquire fast path + Mutex slow path (what OnceLock builds in)</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("dc22") + "".join([
+    # Entry diamond / box
+    word(2, 24, 198, 56, "1. Fast check (no lock)", "initialized.load(Acquire)", "blue"),
+
+    # True branch -> fast return
+    '<path d="M200 52 H390" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#dc22)"/>',
+    cline(295, 44, "true (99.99% of calls)", 9.8, "ink", 700),
+    word2(394, 18, 232, 68, "Fast Return (&amp;T)", "Zero mutex, zero syscall!", "Synchronizes with Release store", "green"),
+
+    # False branch -> slow path
+    '<path d="M101 80 V120" fill="none" stroke="var(--warm-border)" stroke-width="1.8" marker-end="url(#dc22)"/>',
+    line_of(110, 105, "false (cold init)", 9.6, "muted", 650),
+
+    '<rect x="2" y="124" width="624" height="104" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(14, 144, "Slow path (serialized by init_lock: Mutex&lt;()&gt;):", 10.6, "ink", 700),
+    word(14, 156, 174, 58, "2. Lock Mutex", "guard = init_lock.lock()", "grey"),
+    '<path d="M188 185 H214" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#dc22)"/>',
+    word(218, 156, 188, 58, "3. Second check!", "if !initialized.load(Relaxed)", "acc"),
+    '<path d="M406 185 H432" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#dc22)"/>',
+    word(436, 156, 178, 58, "4. Write + Release", "write(val); store(true, Rel)", "green"),
+
+    # Bottom takeaway
+    '<rect x="2" y="242" width="624" height="42" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(314, 260, "Production rule: use std::sync::OnceLock / LazyLock — identical Acquire fast path, zero unsafe!", 10.3, "ink", 700),
+    cline(314, 276, "Naive DCL with Relaxed load or plain bool is UB (readers can observe partially constructed T).", 9.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 22: The ABA problem vs TaggedHead (22.5)
+D["322a6d7c-a95b"] = """<h1>The ABA problem: equality of an address is not identity — solved by monotonic tags</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("ab22") + "".join([
+    # Top: Naive ABA failure
+    line_of(2, 16, "Top: NaiveHead(AtomicU32) — Thread 1 sees A again and corrupts head to freed B!", 11.0, "ink", 650),
+
+    word2(2, 28, 144, 86, "1. Thread 1 reads", "head = A (idx 10)", "stale next = B (paused)", "blue"),
+    '<path d="M146 71 H166" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#ab22)"/>',
+    word2(170, 28, 148, 86, "2. Thread 2 pops A, B", "pops A -&gt; head = B", "pops &amp; frees B -&gt; C", "warm"),
+    '<path d="M318 71 H338" fill="none" stroke="var(--arrow)" stroke-width="1.6" marker-end="url(#ab22)"/>',
+    word2(342, 28, 134, 86, "3. Thread 2 pushes A", "reuses slot A (10)", "A.next = C; head = A", "warm"),
+    '<path d="M476 71 H496" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#ab22)"/>',
+    '<rect x="500" y="28" width="126" height="86" rx="4" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.7"/>',
+    cline(563, 48, "4. T1 resumes!", 10.2, "ink", 700),
+    cline(563, 66, "CAS(10 -&gt; 20)", 9.6, "ink", 700, CODE),
+    cline(563, 84, "SUCCEEDS!", 10.0, "ink", 700),
+    cline(563, 102, "head = freed B!", 9.4, "ink", 650),
+
+    '<path d="M2 132 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Bottom: TaggedHead fix
+    line_of(2, 152, "Bottom: TaggedHead(AtomicU64) packs (tag: u32, index: u32) — tag increments on every CAS", 11.0, "ink", 650),
+
+    # 64-bit word diagram
+    '<rect x="2" y="166" width="240" height="40" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(122, 184, "bits 63..32: monotonic tag (u32)", 9.8, "ink", 700, CODE),
+    cline(122, 199, "0 -&gt; 1 -&gt; 2 -&gt; 3 on each update", 9.0, "muted"),
+    '<rect x="242" y="166" width="224" height="40" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(354, 184, "bits 31..0: slot index (u32)", 9.8, "ink", 700, CODE),
+    cline(354, 199, "10 -&gt; 20 -&gt; 30 -&gt; 10", 9.0, "muted"),
+    '<rect x="478" y="166" width="148" height="40" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(552, 184, "1 atomic 64-bit CAS", 9.8, "ink", 700),
+    cline(552, 199, "#![forbid(unsafe_code)]", 8.8, "muted", 600, CODE),
+
+    # Result comparison
+    '<rect x="2" y="220" width="624" height="90" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 240, "Thread 1 saw (tag=0, idx=10). After Thread 2's 3 updates, head is (tag=3, idx=10).", 10.2, "ink", 650),
+    line_of(14, 260, "Thread 1 runs cas((0, 10), 20)  ==&gt;  Err((3, 10))!   Stale update cleanly rejected.", 10.0, "ink", 700, CODE),
+    line_of(14, 282, "For arbitrary heap pointers (*mut Node), pair with Hazard Pointers or Epoch Reclamation (crossbeam-epoch).", 9.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 22: Real benchmark chart from atomic_bench.csv (22.6)
+D["422b7e8d-ba6c"] = """<h1>Measured 4-thread counter throughput (4,000,000 increments; higher M ops/s is faster)</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + "".join([
+    line_of(2, 16, "Median of 11 release runs · Apple M4 Pro · macOS 27.2 · Rust 1.100.0 (atomic_bench.csv)", 10.2, "muted"),
+    atomic_bench_bars(),
+    '<rect x="2" y="238" width="624" height="46" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 256, "Key lesson: Relaxed is NOT faster than SeqCst on a single contended cache line — cache coherency dominates!", 9.8, "ink", 650),
+    line_of(12, 274, "Eliminating contention + false sharing with 128B CachePadded shards yields 2,159 M ops/s (34x over Mutex!).", 9.8, "muted"),
+]) + "</svg>"
+
+
+# Chapter 22: Project C ScanControl atomic progress & instant cancellation (22.7)
+D["522c8f9e-cb7d"] = """<h1>Project C ScanControl: lock-free Relaxed telemetry + Release/Acquire instant cancellation</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("sc22") + "".join([
+    # Top: Shared Arc<ScanControl>
+    '<rect x="134" y="10" width="360" height="86" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.7"/>',
+    cline(314, 30, "Arc&lt;ScanControl&gt; (#![forbid(unsafe_code)])", 11.2, "ink", 700),
+    '<rect x="148" y="42" width="154" height="42" rx="3" fill="var(--box-bg)" stroke="var(--acc-border)"/>',
+    cline(225, 59, "cancelled: AtomicBool", 9.4, "ink", 700, CODE),
+    cline(225, 75, "Release / Acquire", 9.0, "muted"),
+    '<rect x="314" y="42" width="166" height="42" rx="3" fill="var(--box-bg)" stroke="var(--blue-border)"/>',
+    cline(397, 59, "4x AtomicU64 counters", 9.4, "ink", 700, CODE),
+    cline(397, 75, "dirs, files, bytes, errors (Relaxed)", 8.6, "muted"),
+
+    # Arrows down
+    '<path d="M210 96 L146 138" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#sc22)"/>',
+    '<path d="M418 96 L482 138" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#sc22)"/>',
+
+    # Left: Worker pool & Hasher threads
+    '<rect x="2" y="142" width="298" height="106" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(151, 162, "Scanner &amp; Duplicate Hash Workers", 10.8, "ink", 700),
+    line_of(14, 184, "• Poll is_cancelled() every entry &amp; 64 KiB chunk", 9.8),
+    line_of(14, 204, "• Call record_file/dir/error outside every lock", 9.8),
+    line_of(14, 224, "• WorkQueue wakes within &lt;= 5 ms on cancel", 9.8),
+
+    # Right: Main TUI thread
+    '<rect x="328" y="142" width="298" height="106" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(477, 162, "Main Thread (ratatui TUI / Caller)", 10.8, "ink", 700),
+    line_of(340, 184, "• Reads control.snapshot() lock-free each frame", 9.8),
+    line_of(340, 204, "• On q/Esc/Ctrl+C: calls handle.cancel() first!", 9.8),
+    line_of(340, 224, "• Drop for ScanHandle auto-cancels before join", 9.8),
+
+    '<rect x="2" y="258" width="624" height="24" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.1"/>',
+    cline(314, 274, "Zero lock contention during live file counting; mid-directory abort completes in microseconds.", 9.8, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 22: Project C 3-stage duplicate pipeline & safe Trash move (22.7)
+D["622d90af-dc8e"] = """<h1>Project C duplicate detection &amp; safe Trash: 3-stage filter avoids hashing unique files</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + marker("dp22") + "".join([
+    word2(2, 16, 138, 118, "Stage 1: Size", "Group by logical size", "Skip hard links &amp; clones", "blue"),
+    '<path d="M140 75 H164" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#dp22)"/>',
+
+    word2(168, 16, 142, 118, "Stage 2: 4 KiB Prefix", "Parallel SHA-256 prefix", "Drops 99%+ misses", "warm"),
+    '<path d="M310 75 H334" fill="none" stroke="var(--warm-border)" stroke-width="1.7" marker-end="url(#dp22)"/>',
+
+    word2(338, 16, 142, 118, "Stage 3: Full SHA-256", "FIPS 180-4 64 KiB chunks", "+ atomic cancel check", "acc"),
+    '<path d="M480 75 H504" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dp22)"/>',
+
+    word2(508, 16, 118, 118, "Safe Trash", "move_to_trash", "Keep 1; disambiguate", "green"),
+
+    # Bottom detail box on non-clobbering Trash
+    '<rect x="2" y="164" width="624" height="108" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    line_of(14, 186, "Non-clobbering Trash move (src/trash.rs — #![forbid(unsafe_code)]):", 10.8, "ink", 700),
+    line_of(14, 206, "1. Inspect via fs::symlink_metadata (never follows symlinks to trash targets).", 9.9),
+    line_of(14, 226, "2. Try report.txt -&gt; report (2).txt -&gt; report (3).txt using atomic fs::hard_link + remove_file (never clobbers!).", 9.9),
+    line_of(14, 246, "3. Cross-device fallback (EXDEV): create_new(true) + io::copy + sync_all + remove_file; macOS ~/.Trash &amp; Linux XDG.", 9.9),
+]) + "</svg>"
+
+
+# Chapter 22: Project C (diskmap) COMPLETE milestone card (22.7)
+D["722ea1b0-ed9f"] = (
+    "<h1>Project C complete (diskmap): macOS storage manager with parallel scan, TUI, atomics, dedup &amp; Trash</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Platform, Walk &amp; TUI (Ch 16–21)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Chapter 22 Completion (NEW!)</div></div>'
+    + checks(
+        box("src/macos.rs · src/portable.rs · src/walk.rs", "<b>statfs</b>, BSD flags, APFS <b>getattrlist</b> clones &amp; iterative walker (Ch 16–17)", "blue"),
+        box("src/progress.rs (Ch 22)", "<b>ScanControl</b>: lock-free <b>AtomicU64</b> counters (<b>Relaxed</b>) + <b>AtomicBool</b> cancel (<b>Rel/Acq</b>)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("src/parallel.rs · src/events.rs · src/tui.rs", "Scoped worker pool, <b>RwLock</b> map, bounded <b>mpsc</b> events + live <b>ratatui</b> TUI (Ch 20–21, upgraded with cancel!)", "blue"),
+        box("src/duplicates.rs · src/trash.rs (Ch 22)", "Pure-Rust FIPS 180-4 <b>Sha256</b> 3-stage parallel dedup + non-clobbering <b>move_to_trash</b>", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Project C Milestone: COMPLETE", "10 modules · 20 unit tests · #![forbid(unsafe_code)] everywhere outside macos.rs · ready for Project F MCP tools (Ch 33)", "green")
+    + "</div>"
+    + '<div class="s" style="margin-top:10px">Orange marks Chapter 22 additions; blue is existing Ch 16–21 code (now wired to atomic ScanControl).</div>'
+)
+
+
