@@ -2757,7 +2757,7 @@ D["a341c0de-0013"] = _svg("August 20, 2026: the attack on arrayref", 268, "ar34"
 ])
 
 
-# Figure 34.14: the whole book (34.9)
+# Figure C.1: the whole book (Conclusion)
 D["a341c0de-0014"] = ("<h1>The whole way</h1>" + DOWN.join([
     band("Part I: Foundations", box("Ownership, types, traits, errors", "The rules, and why they exist", "blue"),
          box("Project A: textkit", "A library with a thin program on top", "acc")),
@@ -2768,5 +2768,5 @@ D["a341c0de-0014"] = ("<h1>The whole way</h1>" + DOWN.join([
     band("Part IV: Interop and platforms", box("C, linking, no_std", "Beyond Rust and beyond the operating system", "blue"),
          box("Project E: archive", "A safe wrapper around C code", "acc")),
     band("Part V: Production systems", box("Security, speed, tests, traces", "Ready for the bad day", "blue"),
-         box("Project F: the MCP server", "B, C, D and E, in the hands of Claude", "green")),
+         box("Project F: the MCP server", "B, C and D, in the hands of Claude", "green")),
 ]))
