@@ -900,8 +900,8 @@ D["c303e6ab-32bc"] = """<h1>Reading Criterion output: confidence intervals, thro
     # Baseline comparison bar at bottom
     '<rect x="2" y="238" width="624" height="66" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
     line_of(14, 258, "Comparing commits safely with named baselines:", 9.8, "ink", 700),
-    f'<text x="14" y="276" font-family="{CODE}" font-size="9.0" fill="var(--ink)">1. cargo bench -- --save-baseline before   # saves JSON estimates in target/criterion/</text>',
-    f'<text x="14" y="293" font-family="{CODE}" font-size="9.0" fill="var(--ink)">2. cargo bench -- --baseline before        # reports regressed / improved / no change (p &lt; 0.05)</text>',
+    f'<text x="14" y="276" font-family="{CODE}" font-size="9.0" fill="var(--ink)">1. cargo bench --bench NAME -- --save-baseline before   # saves JSON in target/criterion/</text>',
+    f'<text x="14" y="293" font-family="{CODE}" font-size="9.0" fill="var(--ink)">2. cargo bench --bench NAME -- --baseline before        # regressed / improved / no change</text>',
 ]) + "</svg>"
 
 
