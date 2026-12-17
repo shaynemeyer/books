@@ -1,15 +1,19 @@
 #![forbid(unsafe_code)]
 //! Project F (`mcp`): hand-rolled asynchronous Model Context Protocol (MCP)
-//! server skeleton over newline-delimited JSON-RPC 2.0 stdio.
+//! server over newline-delimited JSON-RPC 2.0 stdio, with concurrent request
+//! limits, timeouts, and bounded-queue backpressure (Chapter 24).
 
 pub mod jsonrpc;
+pub mod limits;
 pub mod mcp;
 pub mod transport;
 
 pub use jsonrpc::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND,
-    PARSE_ERROR, RequestId, RpcError, RpcRequest, RpcResponse, parse_request,
+    PARSE_ERROR, REQUEST_TIMEOUT, RequestId, RpcError, RpcRequest, RpcResponse, SERVER_OVERLOADED,
+    parse_request,
 };
+pub use limits::{ConcurrentStats, OverloadPolicy, ServerLimits, serve_stdio_limited};
 pub use mcp::{
     CallToolResult, MCP_PROTOCOL_VERSION, McpServer, ServerInfo, ToolContent, ToolDefinition,
     ToolRegistry,

@@ -2004,4 +2004,498 @@ D["723e92b1-ed0a"] = (
 )
 
 
+def word3(x, y, w, h, top, sub1, sub2, sub3, color):
+    return (
+        f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="4" '
+        f'fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+        + f'<text x="{x + w / 2}" y="{y + 17}" text-anchor="middle" font-size="10.8" font-weight="650" font-family="{CODE}" fill="var(--svg-ink)">{top}</text>'
+        + f'<text x="{x + w / 2}" y="{y + 33}" text-anchor="middle" font-size="9.6" fill="var(--svg-muted)">{sub1}</text>'
+        + f'<text x="{x + w / 2}" y="{y + 47}" text-anchor="middle" font-size="9.6" fill="var(--svg-muted)">{sub2}</text>'
+        + f'<text x="{x + w / 2}" y="{y + 61}" text-anchor="middle" font-size="9.6" fill="var(--svg-muted)">{sub3}</text>'
+    )
+
+
+def sqlite_batch_bars():
+    import math
+
+    rows = []
+    with (Path(__file__).resolve().parent / "sqlite_batch.csv").open() as f:
+        for row in csv.DictReader(f):
+            rows.append((row["id"], row["label"], float(row["median_ms"]), float(row["rows_per_sec"])))
+
+    baseline_ms = rows[0][2]
+    colors = {
+        "delete_autocommit": ("var(--acc-bg)", "var(--svg-red)"),
+        "wal_autocommit": ("var(--warm-bg)", "var(--warm-border)"),
+        "wal_batch_10": ("var(--blue-bg)", "var(--blue-border)"),
+        "wal_batch_100": ("var(--green-bg)", "var(--green-border)"),
+        "wal_batch_500": ("var(--green-bg)", "var(--green-border)"),
+    }
+
+    # Log10 scale from 0.05 ms to 250 ms
+    min_log = math.log10(0.05)
+    max_log = math.log10(250.0)
+    bar_x = 208
+    max_w = 224
+
+    def x_for_ms(ms: float) -> float:
+        frac = (math.log10(max(ms, 0.05)) - min_log) / (max_log - min_log)
+        return bar_x + max(6.0, min(max_w, frac * max_w))
+
+    out = []
+    # Vertical grid ticks at 0.1, 1, 10, 100 ms
+    for tick_ms, tick_lbl in [(0.1, "0.1 ms"), (1.0, "1 ms"), (10.0, "10 ms"), (100.0, "100 ms")]:
+        tx = x_for_ms(tick_ms)
+        out.append(
+            f'<path d="M{tx:.1f} 32 V214" stroke="var(--divider)" stroke-width="1" stroke-dasharray="3 3"/>'
+        )
+        out.append(cline(tx, 228, tick_lbl, 8.8, "muted", 600, CODE))
+
+    y = 40
+    for mode_id, label, ms, rps in rows:
+        fill, stroke = colors[mode_id]
+        w = x_for_ms(ms) - bar_x
+        speedup = baseline_ms / ms
+        speed_txt = "1x" if mode_id == "delete_autocommit" else f"{speedup:.0f}x"
+        out.append(line_of(2, y + 16, label, 9.4, "ink", 650))
+        out.append(
+            f'<rect x="{bar_x}" y="{y}" width="{w:.1f}" height="24" rx="3" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
+        )
+        out.append(
+            line_of(
+                bar_x + w + 7,
+                y + 16,
+                f"{ms:.2f} ms · {rps / 1000.0:,.1f}k/s ({speed_txt})",
+                8.9,
+                "ink",
+                650,
+                CODE,
+            )
+        )
+        y += 35
+    return "".join(out)
+
+
+# Chapter 24: concept map (24.0)
+D["a241d5f4-10e4"] = "<h1>Chapter 24 at a glance: concurrent architectures, backpressure, databases, and liveness</h1>" + DOWN.join([
+    band("Execution engines &amp; bridging (24.1, 24.2 and 24.3)",
+         box("Thread pools &amp; work stealing", "Fixed bounded queues vs Rayon Chase-Lev deques", "blue"),
+         box("Event loops &amp; reactors", "Single-threaded readiness/timer loops vs proactors", "blue"),
+         box("Hybrid sync/async", "spawn_blocking, dedicated !Sync actors &amp; Rayon oneshots", "blue")),
+    band("Stability &amp; durable writes (24.4 and 24.5)",
+         box("Backpressure &amp; flow control", "Little's Law, bounded queues, semaphores, load shedding &amp; tokens", "acc"),
+         box("Writing to a database", "SQLite ?1 params, WAL batched tx &amp; PostgreSQL pools/retries", "acc")),
+    band("Failure modes &amp; architecture choice (24.6 and 24.7)",
+         box("Deadlock, livelock &amp; starvation", "Coffman rules, MutexGuard across .await &amp; yield_now", "warm"),
+         box("Choosing a model", "Matching single-thread, pools, channels, mio, Tokio &amp; hybrid", "warm")),
+    band("Finish Part III (24.8)",
+         box("Project D COMPLETE (etl)", "CSV / JSONL / Parquet -&gt; SQLite &amp; Project B kvstore", "green"),
+         box("Project F hardened (mcp)", "Semaphore limits, load shedding, timeouts &amp; bounded replies", "green")),
+])
+
+
+# Chapter 24: Fixed thread pool vs Rayon work-stealing deques (24.1)
+D["b242e605-21f5"] = """<h1>Thread pools: central bounded FIFO queue vs Rayon's per-worker work-stealing deques</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("tp24") + "".join([
+    # Left panel: Fixed bounded queue
+    '<rect x="2" y="8" width="298" height="294" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(151, 29, "Fixed Thread Pool (Central Queue)", 11.0, "ink", 700),
+    word2(18, 42, 266, 56, "Submitters -&gt; bounded(cap) MPMC", "submit() blocks (backpressure)", "try_submit() sheds load if full", "box"),
+    '<path d="M90 98 V126" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#tp24)"/>',
+    '<path d="M151 98 V126" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#tp24)"/>',
+    '<path d="M212 98 V126" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#tp24)"/>',
+    word(18, 130, 82, 46, "Worker 0", "pulls FIFO", "warm"),
+    word(110, 130, 82, 46, "Worker 1", "pulls FIFO", "warm"),
+    word(202, 130, 82, 46, "Worker 2", "pulls FIFO", "warm"),
+    word3(18, 190, 266, 96, "Trade-offs &amp; sizing", "• Simple, predictable FIFO fairness", "• One shared queue = contention on tiny jobs", "• Drop closes tx -&gt; joins every worker cleanly", "grey"),
+
+    # Right panel: Rayon work-stealing
+    '<rect x="322" y="8" width="304" height="294" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(474, 29, "Rayon Work-Stealing Pool (Chase-Lev)", 11.0, "ink", 700),
+    word3(332, 42, 126, 78, "Worker 0 (busy)", "Local deque:", "push/pop LIFO (hot)", "[J4][J3][J2][J1]", "box"),
+    word3(490, 42, 126, 78, "Worker 1 (idle)", "Local deque empty!", "Steals FIFO from", "opposite end: [J1]", "acc"),
+    '<path d="M458 92 H486" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#tp24)"/>',
+    cline(474, 84, "steal", 8.6, "ink", 700),
+    word2(332, 132, 284, 58, "par_iter() recursive fork-join", "Splits slices in half -&gt; pushes right half", "Zero lock on local fast path!", "blue"),
+    word3(332, 202, 284, 84, "When to use Rayon", "• CPU-bound data parallelism (sized = cores)", "• Avoid blocking I/O inside Rayon workers!", "• ThreadPoolBuilder isolates custom pools", "box"),
+]) + "</svg>"
+
+
+# Chapter 24: Event loop / Reactor pattern vs Proactor (24.2)
+D["c243f716-3206"] = """<h1>Event loop &amp; Reactor pattern: multiplexing readiness and timers on one thread</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("re24") + "".join([
+    # Left: Event sources
+    word(2, 20, 152, 48, "Sockets / Pipes", "epoll / kqueue / AFD", "blue"),
+    word(2, 88, 152, 48, "Timer Heap", "BinaryHeap&lt;Reverse&gt;", "warm"),
+    word(2, 156, 152, 48, "Command Channel", "mio::Waker / wakeup", "acc"),
+
+    '<path d="M154 44 H208" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#re24)"/>',
+    '<path d="M154 112 H208" fill="none" stroke="var(--warm-border)" stroke-width="1.7" marker-end="url(#re24)"/>',
+    '<path d="M154 180 H208" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#re24)"/>',
+
+    # Center: Single-threaded reactor loop
+    '<rect x="212" y="14" width="212" height="204" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(318, 36, "Reactor Event Loop", 11.2, "ink", 700),
+    word(226, 48, 184, 42, "1. Sleep until next event", "timeout = next_timer - now", "box"),
+    '<path d="M318 90 V104" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#re24)"/>',
+    word(226, 106, 184, 42, "2. Fire due timers", "pop all deadline &lt;= now", "box"),
+    '<path d="M318 148 V162" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#re24)"/>',
+    word(226, 164, 184, 44, "3. Dispatch nonblocking", "never sleep/block here!", "acc"),
+
+    # Right: Reactor vs Proactor comparison
+    '<rect x="444" y="14" width="182" height="204" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(535, 36, "Reactor vs Proactor", 10.6, "ink", 700),
+    word3(454, 48, 162, 74, "Reactor (Readiness)", "OS says: 'fd is ready'", "App calls read()/write()", "epoll · kqueue · mio", "blue"),
+    word3(454, 134, 162, 74, "Proactor (Completion)", "OS copies bytes directly", "Notifies 'op finished'", "io_uring · Windows IOCP", "warm"),
+
+    # Bottom golden rule
+    '<rect x="2" y="232" width="624" height="66" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(14, 252, "Golden rule of every event loop (mio, Tokio, or custom TimerReactor):", 10.6, "ink", 700),
+    line_of(14, 270, "• A 200 ms synchronous disk read or SQLite query inside a handler stalls EVERY connection &amp; timer on that loop.", 9.5, "ink"),
+    line_of(14, 288, "• Offload blocking I/O and heavy CPU work across a hybrid boundary (Section 24.3) so handlers finish in microseconds.", 9.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 24: Hybrid sync/async architectures (24.3)
+D["d2440827-4317"] = """<h1>Hybrid sync/async architectures: four safe bridges (and one fatal panic)</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("hy24") + "".join([
+    # Left column: Async Tokio Runtime
+    '<rect x="2" y="8" width="186" height="232" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(95, 29, "Async Tokio Tasks", 11.0, "ink", 700),
+    word(14, 42, 162, 42, "1. Short blocking I/O", "tokio::task::spawn_blocking", "box"),
+    word(14, 92, 162, 42, "2. !Sync DB / KvEngine", "mpsc::Sender + oneshot", "box"),
+    word(14, 142, 162, 42, "3. Heavy CPU compute", "rayon::spawn + oneshot", "box"),
+    word(14, 192, 162, 38, "4. Sync -&gt; Async call", "Handle::block_on (outside!)", "box"),
+
+    # Arrows across the async/sync boundary
+    '<path d="M188 63 H262" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#hy24)"/>',
+    '<path d="M188 113 H262" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#hy24)"/>',
+    '<path d="M188 163 H262" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#hy24)"/>',
+    '<path d="M264 211 H190" fill="none" stroke="var(--warm-border)" stroke-width="1.7" marker-end="url(#hy24)"/>',
+
+    # Right column: Synchronous worlds
+    '<rect x="266" y="8" width="360" height="232" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(446, 29, "Synchronous / Blocking / CPU Worlds", 11.0, "ink", 700),
+    word(278, 42, 336, 42, "Tokio Blocking Pool (default max 512 threads)", "Great for fs calls &amp; short sync tools (Project F)", "box"),
+    word(278, 92, 336, 42, "Dedicated OS Actor Thread (rx.blocking_recv())", "Owns !Sync rusqlite::Connection or KvEngine — zero locks!", "green"),
+    word(278, 142, 336, 42, "Dedicated Rayon Pool (sized = CPU cores)", "Isolates CPU crunch from Tokio's blocking pool", "acc"),
+    word(278, 192, 336, 38, "External Plain OS Thread (NOT a Tokio worker)", "Holds cloned runtime Handle -&gt; calls handle.block_on(fut)", "warm"),
+
+    # Bottom trap box
+    '<rect x="2" y="252" width="624" height="52" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    line_of(14, 272, "FATAL TRAP: Calling Handle::current().block_on(...) INSIDE a Tokio worker thread panics immediately:", 10.2, "ink", 700),
+    line_of(14, 291, 'panic: "Cannot start a runtime from within a runtime" — verified by test in ch24/hybrid.rs!', 9.5, "ink", 650, CODE),
+]) + "</svg>"
+
+
+# Chapter 24: Backpressure & flow control mechanisms (24.4)
+D["e2451938-5428"] = """<h1>Backpressure &amp; flow control: four defenses against unbounded queues and OOM</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + marker("bp24") + "".join([
+    # Top row: Little's Law & unbounded trap
+    '<rect x="2" y="6" width="624" height="46" rx="4" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.4"/>',
+    line_of(14, 25, "Little's Law: L = lambda * W  (in-flight items = arrival rate x latency)", 10.5, "ink", 700, CODE),
+    line_of(14, 43, "When arrivals exceed capacity in an unbounded queue, queue depth L and wait time W grow without bound -&gt; OOM!", 9.5, "ink"),
+
+    # 2x2 grid of four defenses
+    # 1. Bounded channels
+    '<rect x="2" y="64" width="306" height="122" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 84, "1. Bounded Channels (Push Backpressure)", 10.6, "ink", 700),
+    word(14, 94, 84, 44, "Producer", "blocks/awaits", "box"),
+    '<path d="M98 116 H116" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#bp24)"/>',
+    word(120, 94, 80, 44, "[cap = 64]", "FULL!", "acc"),
+    '<path d="M200 116 H216" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#bp24)"/>',
+    word(220, 94, 78, 44, "Consumer", "slow sink", "box"),
+    line_of(14, 156, "Project D (crossbeam) &amp; Project F (tokio::mpsc)", 9.2, "ink", 650),
+    line_of(14, 174, "Memory strictly O(cap); slows upstream naturally.", 9.1, "muted"),
+
+    # 2. Semaphore permits
+    '<rect x="320" y="64" width="306" height="122" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(332, 84, "2. Semaphore Permits (Bounded Concurrency)", 10.6, "ink", 700),
+    word(332, 94, 134, 44, "acquire_owned()", "awaits free permit", "box"),
+    '<path d="M466 116 H476" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#bp24)"/>',
+    word(480, 94, 134, 44, "Permit (RAII)", "drop releases slot!", "green"),
+    line_of(332, 156, "Caps simultaneous in-flight tasks &amp; DB sockets.", 9.2, "ink", 650),
+    line_of(332, 174, "Zero leaks even when a task cancels or panics.", 9.1, "muted"),
+
+    # 3. Load shedding
+    '<rect x="2" y="196" width="306" height="122" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(14, 216, "3. Load Shedding (Fail Fast Under Overload)", 10.6, "ink", 700),
+    word(14, 226, 136, 44, "try_acquire()", "Err if saturated", "box"),
+    '<path d="M150 248 H168" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#bp24)"/>',
+    word(172, 226, 124, 44, "-32001 Busy", "or HTTP 429 / 503", "warm"),
+    line_of(14, 288, "Protects healthy in-flight work from collapsing", 9.2, "ink", 650),
+    line_of(14, 306, "when clients send more traffic than hardware fits.", 9.1, "muted"),
+
+    # 4. Token bucket
+    '<rect x="320" y="196" width="306" height="122" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    line_of(332, 216, "4. Token Bucket (Rate Limiting &amp; Bursts)", 10.6, "ink", 700),
+    word(332, 226, 134, 44, "Refill: R / sec", "capped at burst B", "box"),
+    '<path d="M466 248 H484" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#bp24)"/>',
+    word(488, 226, 126, 44, "try_take(cost)", "allow or throttle", "blue"),
+    line_of(332, 288, "Absorbs short bursts up to B while enforcing", 9.2, "ink", 650),
+    line_of(332, 306, "steady average rate R (ch24/backpressure.rs).", 9.1, "muted"),
+]) + "</svg>"
+
+
+# Chapter 24: SQL Injection vs Parameterized Queries (24.5)
+D["f2462a49-6539"] = """<h1>SQL injection vs parameterized queries: separating SQL grammar from untrusted bytes</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("sq24") + "".join([
+    # Top: UNSAFE string formatting
+    '<rect x="2" y="6" width="624" height="128" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    line_of(14, 26, "BROKEN: String interpolation mixes untrusted data into the SQL parser", 10.6, "ink", 700),
+    '<rect x="14" y="36" width="600" height="32" rx="3" fill="var(--box-bg)" stroke="var(--svg-red)" stroke-width="1.2"/>',
+    line_of(22, 56, 'format!("INSERT INTO events VALUES (\'{}\')", input)  // input = "\'); DROP TABLE events; --"', 8.8, "ink", 650, CODE),
+    '<path d="M314 68 V86" fill="none" stroke="var(--svg-red)" stroke-width="1.7" marker-end="url(#sq24)"/>',
+    '<rect x="14" y="90" width="290" height="34" rx="3" fill="var(--acc-bg)" stroke="var(--svg-red)"/>',
+    cline(159, 111, "Statement 1: INSERT INTO events VALUES ('')", 9.0, "ink", 650, CODE),
+    '<rect x="314" y="90" width="300" height="34" rx="3" fill="var(--acc-bg)" stroke="var(--svg-red)"/>',
+    cline(464, 111, "Statement 2: DROP TABLE events; -- (EXECUTED!)", 9.0, "ink", 700, CODE),
+
+    # Bottom: SAFE parameterized query
+    '<rect x="2" y="148" width="624" height="132" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(14, 168, "SAFE: Prepared statement compiles SQL grammar BEFORE binding ?1, ?2, ?3 values", 10.6, "ink", 700),
+    word2(14, 180, 286, 56, "1. Compile SQL template once", "INSERT INTO events (id, service, note)", "VALUES (?1, ?2, ?3)  -&gt; fixed AST", "box"),
+    '<path d="M300 208 H326" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#sq24)"/>',
+    word2(330, 180, 284, 56, "2. Bind bytes via sqlite3_bind_text", "?3 = \"'); DROP TABLE events; --\"", "Stored verbatim as TEXT — never parsed!", "blue"),
+    line_of(14, 258, "Reminder: ?1 binds VALUES only! Table/column names from config MUST be allow-listed (validate_identifier).", 9.4, "ink", 700),
+    line_of(14, 272, "Verified by unit tests in ch24/database.rs and project-d-etl/src/sqlite_sink.rs.", 9.1, "muted"),
+]) + "</svg>"
+
+
+# Chapter 24: One tx per row vs Batched Transactions + Backpressure (24.5)
+D["02473b5a-764a"] = """<h1>SQLite batching &amp; backpressure: amortizing fsync cost while bounding memory</h1>
+<svg viewBox="0 0 628 294" width="628" height="294">""" + marker("tx24") + "".join([
+    # Top panel: 1 tx per row
+    '<rect x="2" y="6" width="624" height="106" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(14, 26, "Autocommit (1 transaction per row): 500 rows = 500 BEGIN / COMMIT / fsync barriers!", 10.5, "ink", 700),
+    word(14, 38, 108, 36, "Row 1", "BEGIN+fsync", "warm"),
+    '<path d="M122 56 H138" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#tx24)"/>',
+    word(142, 38, 108, 36, "Row 2", "BEGIN+fsync", "warm"),
+    '<path d="M250 56 H266" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#tx24)"/>',
+    word(270, 38, 108, 36, "Row 3", "BEGIN+fsync", "warm"),
+    cline(408, 60, "... x 500 ...", 10.2, "ink", 700),
+    word(444, 38, 170, 36, "109.82 ms (4.6k rows/s)", "disk-barrier bound!", "box"),
+    line_of(14, 96, "Every row waits for journal creation, page write, fsync, and journal deletion before the next row starts.", 9.3, "ink"),
+
+    # Bottom panel: Batched transactions + bounded ETL backpressure
+    '<rect x="2" y="126" width="624" height="162" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(14, 146, "WAL + NORMAL + Batched Transactions (batch_size = B): 1 commit per B rows!", 10.5, "ink", 700),
+
+    word(14, 158, 114, 44, "Extract/Xform", "pauses if full", "blue"),
+    '<path d="M128 180 H148" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#tx24)"/>',
+    word(152, 158, 118, 44, "bounded(cap)", "max cap rows", "box"),
+    '<path d="M270 180 H290" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#tx24)"/>',
+    word(294, 158, 152, 44, "SqliteSink::pending", "buffers B rows (O(B))", "acc"),
+    '<path d="M446 180 H466" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#tx24)"/>',
+    word(470, 158, 144, 44, "1 TX + COMMIT", "prepare_cached", "green"),
+
+    '<rect x="14" y="214" width="600" height="62" rx="4" fill="var(--box-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+    line_of(24, 234, "• Peak RAM across the entire ETL pipeline is strictly O(channel_capacity + batch_size).", 9.5, "ink", 650),
+    line_of(24, 251, "• While SqliteSink commits a batch, bounded channels pause Extract &amp; Transform automatically.", 9.5, "ink"),
+    line_of(24, 268, "• On any row error inside a batch, dropping rusqlite::Transaction rolls back all B rows atomically!", 9.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 24: Real SQLite batching benchmark chart from sqlite_batch.csv (24.5)
+D["12484c6b-875b"] = """<h1>Measured on-disk SQLite insert time for 500 rows (log scale; lower ms is faster)</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    line_of(2, 16, "Median of 7 release runs · Apple M4 Pro · macOS 27.2 · APFS · Rust 1.100.0 · rusqlite 0.44.0 (sqlite_batch.csv)", 9.5, "muted"),
+    sqlite_batch_bars(),
+    '<rect x="2" y="242" width="624" height="48" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 260, "Switching DELETE+autocommit (109.82 ms) to WAL+NORMAL with 100-row batches (0.19 ms) is 581x faster!", 9.6, "ink", 650),
+    line_of(12, 278, "A single 500-row batch hits 0.11 ms (4.44M rows/s, 972x) while batch_size=100 keeps RAM tiny &amp; commits frequent.", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 24: Embedded SQLite vs Networked PostgreSQL (24.5)
+D["22495d7c-986c"] = """<h1>Embedded SQLite vs networked PostgreSQL: what changes once the database crosses a socket</h1>
+<svg viewBox="0 0 628 290" width="628" height="290">""" + marker("db24") + "".join([
+    # Left panel: Embedded SQLite
+    '<rect x="2" y="8" width="298" height="274" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(151, 29, "Embedded SQLite (In-Process)", 11.0, "ink", 700),
+    word2(16, 42, 270, 56, "Same OS process (rusqlite)", "Direct file syscalls (pread/pwrite)", "Zero network hops, zero TLS overhead", "box"),
+    '<path d="M151 98 V116" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#db24)"/>',
+    word2(16, 120, 270, 56, "Concurrency model", "WAL: many readers + 1 writer at a time", "Sync API -&gt; single writer actor in async", "blue"),
+    word3(16, 188, 270, 82, "SQL &amp; ETL ergonomics", "• Placeholders: ?1, ?2, ?3", "• Batched INSERT in explicit TX", "• Ideal for CLI, desktop &amp; local ETL", "box"),
+
+    # Right panel: Networked PostgreSQL
+    '<rect x="322" y="8" width="304" height="274" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(474, 29, "Networked PostgreSQL (Over TCP/TLS)", 11.0, "ink", 700),
+    word2(336, 42, 276, 56, "Async client + Connection Pool", "tokio-postgres / sqlx::PgPool", "Semaphore bounds active server sockets!", "box"),
+    '<path d="M474 98 V116" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#db24)"/>',
+    word2(336, 120, 276, 56, "Network failure boundary", "Lost TCP connections, timeouts &amp; retries", "Needs statement_timeout &amp; idempotent keys", "warm"),
+    word3(336, 188, 276, 82, "SQL &amp; ETL ergonomics", "• Placeholders: $1, $2, $3 (server-prepared)", "• Bulk loads: COPY FROM STDIN (not N INSERTs)", "• MVCC supports many concurrent writers", "box"),
+]) + "</svg>"
+
+
+# Chapter 24: Deadlock, Livelock and Starvation (24.6)
+D["324a6e8d-a97d"] = """<h1>Three liveness failures: deadlock, livelock, and cooperative/lock starvation</h1>
+<svg viewBox="0 0 628 338" width="628" height="338">""" + marker("lv24") + "".join([
+    # Column 1: Deadlock
+    '<rect x="2" y="8" width="200" height="322" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    cline(102, 29, "1. Deadlock", 11.0, "ink", 700),
+    cline(102, 45, "(zero progress forever)", 9.2, "muted"),
+    word(14, 56, 176, 44, "Thread A holds L1", "waits for L2", "box"),
+    word(14, 114, 176, 44, "Thread B holds L2", "waits for L1", "box"),
+    '<path d="M102 100 V112" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#lv24)"/>',
+    '<path d="M180 136 C196 136 196 78 184 78" fill="none" stroke="var(--svg-red)" stroke-width="1.5" marker-end="url(#lv24)"/>',
+    word3(14, 170, 176, 70, "Rust async variant", "std::MutexGuard across", ".await -&gt; !Send error", "or single-thread freeze!", "warm"),
+    word3(14, 248, 176, 70, "Fix (break cycle)", "Canonical lock order", "(a.id &lt; b.id) or drop", "guard before .await", "green"),
+
+    # Column 2: Livelock
+    '<rect x="214" y="8" width="200" height="322" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    cline(314, 29, "2. Livelock", 11.0, "ink", 700),
+    cline(314, 45, "(100% CPU, zero progress)", 9.2, "muted"),
+    word(226, 56, 176, 44, "Worker A: try_lock L2", "fails -&gt; drops L1", "box"),
+    word(226, 114, 176, 44, "Worker B: try_lock L1", "fails -&gt; drops L2", "box"),
+    '<path d="M314 100 V112" fill="none" stroke="var(--warm-border)" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#lv24)"/>',
+    word3(226, 170, 176, 70, "Why it happens", "Both workers retry in", "perfect lockstep like two", "people in a hallway!", "acc"),
+    word3(226, 248, 176, 70, "Fix", "Use ordered blocking", "locks OR add jittered", "exponential backoff", "green"),
+
+    # Column 3: Starvation
+    '<rect x="426" y="8" width="200" height="322" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(526, 29, "3. Starvation", 11.0, "ink", 700),
+    cline(526, 45, "(some tasks never run)", 9.2, "muted"),
+    word(438, 56, 176, 44, "Greedy Task / Readers", "monopolizes CPU or lock", "box"),
+    word(438, 114, 176, 44, "Victim Task / Writer", "ready, never scheduled!", "warm"),
+    '<path d="M526 100 V112" fill="none" stroke="var(--blue-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+    word3(438, 170, 176, 70, "Common Rust causes", "CPU loop without .await,", "unfair RwLock readers,", "always-ready biased select!", "acc"),
+    word3(438, 248, 176, 70, "Fix", "yield_now().await, move", "CPU to Rayon, or remove", "biased; on peer arms", "green"),
+]) + "</svg>"
+
+
+# Chapter 24: Concurrency Model Decision Tree (24.7)
+D["424b7f9e-ba8e"] = """<h1>Choosing a concurrency model: start simple and add only the machinery the workload demands</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("ch24") + "".join([
+    # Root question
+    word(194, 6, 240, 38, "Does single-threaded meet latency?", "Default baseline (Project A: textkit)", "green"),
+    '<path d="M194 25 H88 V54" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#ch24)"/>',
+    '<path d="M434 25 H528 V54" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#ch24)"/>',
+    line_of(112, 20, "YES", 9.2, "ink", 700),
+    line_of(462, 20, "NO", 9.2, "ink", 700),
+
+    word(12, 58, 152, 42, "Stay Single-Threaded", "Zero sync overhead!", "green"),
+
+    # Second question: High network concurrency?
+    word(392, 58, 232, 42, "1,000s of concurrent network I/O?", "Sockets, timers, RPC cancellation", "blue"),
+    '<path d="M392 79 H280 V120" fill="none" stroke="var(--warm-border)" stroke-width="1.6" marker-end="url(#ch24)"/>',
+    '<path d="M508 100 V120" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#ch24)"/>',
+    line_of(312, 74, "NO (CPU / Disk)", 9.0, "ink", 700),
+    line_of(516, 114, "YES (Network)", 9.0, "ink", 700),
+
+    # Left branch: CPU / Disk models (3 leaves)
+    '<rect x="2" y="124" width="340" height="178" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(172, 144, "Synchronous Multi-Threading Models", 10.4, "ink", 700),
+    word3(12, 154, 102, 138, "Data-Parallel", "Rayon par_iter()", "or thread::scope", "Batch CPU work", "blue"),
+    word3(122, 154, 102, 138, "Pipeline ETL", "Bounded crossbeam", "channels (O(cap))", "Project D: etl", "acc"),
+    word3(232, 154, 100, 138, "Shared Index", "RwLock + Atomics", "fast cancel/stats", "Project C: diskmap", "warm"),
+
+    # Right branch: Network / Async models (3 leaves)
+    '<rect x="356" y="124" width="270" height="178" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(491, 144, "Nonblocking &amp; Async Models", 10.4, "ink", 700),
+    word(366, 154, 250, 40, "Minimal deps / 1 core? -&gt; mio Reactor", "Project B: MioServer (Ch 19)", "box"),
+    word(366, 202, 250, 42, "Pure async network I/O? -&gt; Tokio", "select!, timeouts, async channels (Ch 23)", "box"),
+    word(366, 252, 250, 42, "Network + SQLite/CPU? -&gt; Hybrid Tokio", "spawn_blocking / sync actor (Project F!)", "green"),
+]) + "</svg>"
+
+
+# Chapter 24: Completed Project D (etl) Architecture (24.8)
+D["524c80af-cb9f"] = """<h1>Project D COMPLETE (etl): constant-memory CSV, JSONL &amp; Parquet to SQLite or Project B</h1>
+<svg viewBox="0 0 628 294" width="628" height="294">""" + marker("pd24") + "".join([
+    # Stage 1: Sources
+    '<rect x="2" y="10" width="166" height="206" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(85, 30, "Stage 1: Extract", 10.6, "ink", 700),
+    word(12, 42, 146, 46, "CsvLinesSource", "line-by-line BufRead", "box"),
+    word(12, 98, 146, 46, "JsonlSource (Ch 24)", "reusable line_buf", "acc"),
+    word(12, 154, 146, 52, "ParquetSource (Ch 24)", "1 row group at a time", "acc"),
+
+    # Channel 1
+    '<path d="M168 113 H204" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#pd24)"/>',
+    cline(186, 102, "bounded", 8.4, "ink", 700),
+    cline(186, 126, "O(cap)", 8.4, "muted"),
+
+    # Stage 2: Transform
+    '<rect x="208" y="48" width="156" height="130" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    cline(286, 68, "Stage 2: Transform", 10.4, "ink", 700),
+    word(218, 80, 136, 40, "FilterTransform", "drops Ok(None)", "box"),
+    word(218, 128, 136, 40, "MapTransform", "mutates Record", "box"),
+
+    # Channel 2
+    '<path d="M364 113 H400" fill="none" stroke="var(--warm-border)" stroke-width="1.8" marker-end="url(#pd24)"/>',
+    cline(382, 102, "bounded", 8.4, "ink", 700),
+    cline(382, 126, "O(cap)", 8.4, "muted"),
+
+    # Stage 3: Sinks
+    '<rect x="404" y="10" width="222" height="206" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(515, 30, "Stage 3: Load (Sinks)", 10.6, "ink", 700),
+    word3(414, 42, 202, 74, "SqliteSink (Ch 24 NEW!)", "rusqlite 0.44 bundled · WAL", "?1 params · batched TX (B)", "allow-listed SQL identifiers", "acc"),
+    word3(414, 126, 202, 80, "KvStoreSink (Ch 24 NEW!)", "Writes directly to Project B", "kvstore::KvEngine + CRC32!", "explicit close() surfaces fsync", "acc"),
+
+    # Footer
+    '<rect x="2" y="230" width="624" height="56" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 249, "Total memory: O(channel_capacity + batch_size + 1 row group) — processes gigabytes with flat RAM!", 9.8, "ink", 700),
+    line_of(14, 269, "#![forbid(unsafe_code)] · 11 unit tests · runs identically on macOS, Linux, and Windows.", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 24: Hardened Project F (mcp) Concurrent Request Limits & Backpressure (24.8)
+D["624d91b0-dca0"] = """<h1>Project F hardened (mcp): Semaphore limits, load shedding, timeouts &amp; bounded replies</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("pf24") + "".join([
+    # Reader loop
+    word3(2, 46, 146, 78, "1. Reader Loop", "select! { biased; }", "shutdown_rx vs", "read_bounded_line", "blue"),
+    '<path d="M148 85 H178" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#pf24)"/>',
+
+    # Semaphore Gate
+    '<rect x="182" y="10" width="166" height="164" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(265, 30, "2. Semaphore Gate", 10.4, "ink", 700),
+    cline(265, 45, "(max_in_flight)", 9.2, "muted", 650, CODE),
+    word(192, 54, 146, 48, "Backpressure mode", "acquire_owned().await", "green"),
+    word(192, 112, 146, 52, "ShedLoad mode", "try_acquire -&gt; -32001", "warm"),
+
+    # Arrow to worker JoinSet
+    '<path d="M348 78 H378" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#pf24)"/>',
+
+    # Worker tasks
+    '<rect x="382" y="10" width="244" height="164" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(504, 30, "3. JoinSet Worker Tasks", 10.4, "ink", 700),
+    word2(394, 42, 220, 56, "spawn_blocking(Arc&lt;McpServer&gt;)", "Sync tool handlers never stall Tokio;", "AtomicBool initialized =&gt; &amp;self!", "box"),
+    word2(394, 106, 220, 56, "tokio::time::timeout(deadline)", "Runaway tool -&gt; -32002 timeout;", "Permit drops via RAII on exit!", "warm"),
+
+    # Bounded reply channel + writer task (placed at y=216 so y=174..216 is a clean routing lane)
+    '<rect x="2" y="216" width="624" height="84" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    word(14, 228, 240, 60, "4. Bounded reply_tx / reply_rx", "mpsc::channel(reply_queue_capacity)", "blue"),
+    '<path d="M254 258 H292" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#pf24)"/>',
+    word2(296, 228, 318, 60, "5. Dedicated Stdout Writer Task", "Serializes every JSON line atomically (no interleaving!)", "Drains all in-flight tasks cleanly on EOF / watch shutdown", "green"),
+
+    # Arrows drawn on top in the clean y=174..216 lane
+    '<path d="M236 174 V212" fill="none" stroke="var(--svg-red)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#pf24)"/>',
+    line_of(12, 198, "fast -32001 reject bypasses workers", 8.9, "ink", 650),
+    '<path d="M504 174 V212" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#pf24)"/>',
+    line_of(342, 198, "completed &amp; timed-out replies", 8.9, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 24: Part III Milestone Card — Project D Complete & Project F Hardened (24.8)
+D["724ea2c1-edb1"] = (
+    "<h1>End of Part III: Project D (etl) COMPLETE and Project F (mcp) hardened</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Project D: Streaming ETL (DONE!)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Project F: MCP Server (Hardened)</div></div>'
+    + checks(
+        box("Ch 21 Core (Existing)", "Typed <b>Record</b>/<b>Value</b>, <b>CsvLinesSource</b>, <b>Filter</b>/<b>Map</b>, 3-stage bounded <b>run_pipeline</b>", "blue"),
+        box("Ch 23 Skeleton (Existing)", "JSON-RPC 2.0 <b>parse_request</b>, MCP <b>2025-11-25</b>, cancel-safe <b>read_bounded_line</b>", "blue"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Ch 24 Sources &amp; Sinks (NEW!)", "<b>JsonlSource</b>, <b>ParquetSource</b> (Snappy row groups), batched <b>SqliteSink</b> &amp; Project B <b>KvStoreSink</b>", "acc"),
+        box("Ch 24 Limits &amp; Backpressure (NEW!)", "<b>ServerLimits</b>, <b>Semaphore</b> Backpressure/ShedLoad (<b>-32001</b>), <b>timeout</b> (<b>-32002</b>), bounded replies", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Part III Milestone: COMPLETE (Ch 20–24)", "Projects C (diskmap) &amp; D (etl) finished · Project F ready for Part IV–V · All #![forbid(unsafe_code)] · Portable", "green")
+    + "</div>"
+    + '<div class="s" style="margin-top:10px">Orange marks Chapter 24 additions; blue marks existing Part III code. Part IV begins next with FFI (Chapter 25).</div>'
+)
+
+
+
 

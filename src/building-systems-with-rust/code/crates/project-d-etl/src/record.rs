@@ -26,6 +26,21 @@ impl Value {
             _ => None,
         }
     }
+
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Self::Float(n) => Some(*n),
+            Self::Int(n) => Some(*n as f64),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Self::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
 }
 
 /// One row flowing through the ETL pipeline, keyed deterministically by column name.
@@ -52,6 +67,14 @@ impl Record {
         self.with_field(key, Value::Int(value))
     }
 
+    pub fn with_float(self, key: impl Into<String>, value: f64) -> Self {
+        self.with_field(key, Value::Float(value))
+    }
+
+    pub fn with_bool(self, key: impl Into<String>, value: bool) -> Self {
+        self.with_field(key, Value::Bool(value))
+    }
+
     pub fn insert(&mut self, key: impl Into<String>, value: Value) {
         self.fields.insert(key.into(), value);
     }
@@ -66,6 +89,14 @@ impl Record {
 
     pub fn get_int(&self, key: &str) -> Option<i64> {
         self.fields.get(key).and_then(Value::as_i64)
+    }
+
+    pub fn get_float(&self, key: &str) -> Option<f64> {
+        self.fields.get(key).and_then(Value::as_f64)
+    }
+
+    pub fn get_bool(&self, key: &str) -> Option<bool> {
+        self.fields.get(key).and_then(Value::as_bool)
     }
 
     pub fn fields(&self) -> &BTreeMap<String, Value> {

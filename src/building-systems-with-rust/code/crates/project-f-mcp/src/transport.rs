@@ -86,7 +86,10 @@ where
     }
 }
 
-async fn write_response<W>(writer: &mut W, response: &RpcResponse) -> Result<(), TransportError>
+pub(crate) async fn write_response<W>(
+    writer: &mut W,
+    response: &RpcResponse,
+) -> Result<(), TransportError>
 where
     W: AsyncWrite + Unpin,
 {

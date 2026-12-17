@@ -14,6 +14,10 @@ pub const METHOD_NOT_FOUND: i32 = -32601;
 pub const INVALID_PARAMS: i32 = -32602;
 pub const INTERNAL_ERROR: i32 = -32603;
 
+/// Implementation-defined JSON-RPC 2.0 server error codes (`-32000` to `-32099`).
+pub const SERVER_OVERLOADED: i32 = -32001;
+pub const REQUEST_TIMEOUT: i32 = -32002;
+
 /// JSON-RPC 2.0 request identifier (number or string; null is rejected on requests).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -79,6 +83,20 @@ impl RpcError {
 
     pub fn internal(detail: impl Into<String>) -> Self {
         Self::new(INTERNAL_ERROR, format!("Internal error: {}", detail.into()))
+    }
+
+    pub fn overloaded(detail: impl Into<String>) -> Self {
+        Self::new(
+            SERVER_OVERLOADED,
+            format!("Server overloaded: {}", detail.into()),
+        )
+    }
+
+    pub fn timeout(detail: impl Into<String>) -> Self {
+        Self::new(
+            REQUEST_TIMEOUT,
+            format!("Request timeout: {}", detail.into()),
+        )
     }
 }
 

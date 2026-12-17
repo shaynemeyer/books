@@ -1,0 +1,6 @@
+id,label,rows,median_ms,rows_per_sec
+delete_autocommit,DELETE + autocommit (1 row/tx),500,109.824,4553
+wal_autocommit,WAL + NORMAL (1 row/tx),500,4.162,120143
+wal_batch_10,WAL + NORMAL (10 rows/tx),500,0.756,661120
+wal_batch_100,WAL + NORMAL (100 rows/tx),500,0.189,2649007
+wal_batch_500,WAL + NORMAL (500 rows/tx),500,0.113,4436203

@@ -5,19 +5,29 @@
 //! Extract -> Transform -> Load across bounded `crossbeam-channel` queues with
 //! automatic backpressure and zero-deadlock error teardown.
 //!
-//! Chapter 24 completes Project D with CSV/JSONL/Parquet streaming sources and
-//! batched SQLite / Project B (`kvstore`) sinks.
+//! Chapter 24 completes Project D with streaming CSV, JSON Lines
+//! ([`JsonlSource`]), and Apache Parquet ([`ParquetSource`]) sources feeding
+//! batched parameterized SQLite ([`SqliteSink`]) and Project B
+//! ([`KvStoreSink`]) sinks in constant memory.
 
 #![forbid(unsafe_code)]
 
 pub mod error;
+pub mod jsonl;
+pub mod kv_sink;
+pub mod parquet_source;
 pub mod pipeline;
 pub mod record;
+pub mod sqlite_sink;
 pub mod stage;
 
 pub use error::EtlError;
+pub use jsonl::JsonlSource;
+pub use kv_sink::KvStoreSink;
+pub use parquet_source::ParquetSource;
 pub use pipeline::{PipelineConfig, PipelineStats, run_pipeline};
 pub use record::{Record, Value};
+pub use sqlite_sink::{SqliteSink, SqliteSinkConfig, validate_identifier};
 pub use stage::{
     CountingSink, CsvLinesSource, FilterTransform, MapTransform, MemorySink, Sink, Source,
     Transform, VecSource,

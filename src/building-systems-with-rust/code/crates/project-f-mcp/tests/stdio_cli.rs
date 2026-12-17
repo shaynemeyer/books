@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
@@ -38,18 +39,20 @@ fn mcp_server_binary_speaks_jsonrpc_over_stdio() {
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines.len(), 3, "stdout lines: {lines:?}");
 
-    let r1: serde_json::Value = serde_json::from_str(lines[0]).expect("valid json 1");
-    assert_eq!(r1["id"], 1);
-    assert_eq!(r1["result"]["protocolVersion"], "2025-11-25");
+    // Concurrent workers may finish requests in any order; JSON-RPC 2.0 correlates
+    // responses by `id` rather than arrival order.
+    let mut by_id: BTreeMap<i64, serde_json::Value> = BTreeMap::new();
+    for (idx, line) in lines.iter().enumerate() {
+        let resp: serde_json::Value =
+            serde_json::from_str(line).unwrap_or_else(|e| panic!("valid json {}: {e}", idx + 1));
+        let id = resp["id"].as_i64().expect("integer response id");
+        assert!(by_id.insert(id, resp).is_none(), "duplicate id {id}");
+    }
 
-    let r2: serde_json::Value = serde_json::from_str(lines[1]).expect("valid json 2");
-    assert_eq!(r2["id"], 2);
-    assert_eq!(r2["result"]["tools"].as_array().unwrap().len(), 2);
-
-    let r3: serde_json::Value = serde_json::from_str(lines[2]).expect("valid json 3");
-    assert_eq!(r3["id"], 3);
+    assert_eq!(by_id[&1]["result"]["protocolVersion"], "2025-11-25");
+    assert_eq!(by_id[&2]["result"]["tools"].as_array().unwrap().len(), 2);
     assert!(
-        r3["result"]["content"][0]["text"]
+        by_id[&3]["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
             .contains("systems-rust-mcp")

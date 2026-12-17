@@ -5,6 +5,7 @@ use crate::jsonrpc::{RpcError, RpcRequest, RpcResponse};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Pinned MCP specification revision implemented by this Chapter 23 skeleton.
 pub const MCP_PROTOCOL_VERSION: &str = "2025-11-25";
@@ -114,10 +115,13 @@ impl ToolRegistry {
 }
 
 /// Stateful hand-rolled MCP server dispatching JSON-RPC 2.0 requests.
+///
+/// Uses an [`AtomicBool`] for the `initialized` flag so `&McpServer` can be
+/// shared via `Arc<McpServer>` across concurrent request tasks (Chapter 24).
 pub struct McpServer {
     info: ServerInfo,
     tools: ToolRegistry,
-    initialized: bool,
+    initialized: AtomicBool,
 }
 
 impl McpServer {
@@ -125,7 +129,7 @@ impl McpServer {
         Self {
             info,
             tools,
-            initialized: false,
+            initialized: AtomicBool::new(false),
         }
     }
 
@@ -181,7 +185,7 @@ impl McpServer {
     }
 
     pub fn is_initialized(&self) -> bool {
-        self.initialized
+        self.initialized.load(Ordering::Acquire)
     }
 
     pub fn tools_mut(&mut self) -> &mut ToolRegistry {
@@ -191,11 +195,11 @@ impl McpServer {
     /// Dispatches one validated JSON-RPC request or notification.
     ///
     /// Returns `None` for notifications (per JSON-RPC 2.0, notifications never receive a reply).
-    pub fn handle_request(&mut self, req: RpcRequest) -> Option<RpcResponse> {
+    pub fn handle_request(&self, req: RpcRequest) -> Option<RpcResponse> {
         let Some(id) = req.id else {
             // Notifications produce no response.
             if req.method == "notifications/initialized" {
-                self.initialized = true;
+                self.initialized.store(true, Ordering::Release);
             }
             return None;
         };
@@ -276,7 +280,7 @@ mod tests {
 
     #[test]
     fn mcp_lifecycle_and_tool_dispatch() {
-        let mut server = McpServer::with_starter_tools();
+        let server = McpServer::with_starter_tools();
         assert!(!server.is_initialized());
 
         let init = parse_request(
