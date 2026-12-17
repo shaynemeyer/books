@@ -5,18 +5,20 @@
 //! frame header sizing (`ZSTD_getFrameContentSize`), streaming `Read`/`Write`
 //! adapters, and panic-safe C-ABI callback trampolines.
 
+pub mod c_api;
 pub mod callback;
 pub mod error;
 pub mod frame;
 pub mod stream;
 
+pub use c_api::{LinkMode, archive_c_frame_content_size, archive_c_version_number, link_mode};
 pub use callback::{
     ReadCallback, WriteCallback, decompress_via_callbacks, decompress_with_closures,
 };
 pub use error::ArchiveError;
 pub use frame::{
-    ContentSize, FrameInfo, compress_bytes, decompress_bytes, inspect_frame, zstd_version,
-    zstd_version_number,
+    ContentSize, FrameInfo, compress_bytes, decompress_bytes, inspect_frame, inspect_frame_header,
+    zstd_version, zstd_version_number,
 };
 pub use stream::{Compressor, Decoder, Decompressor, Encoder, EndDirective, StreamProgress};
 
@@ -159,5 +161,35 @@ mod tests {
             decompress_bytes(truncated),
             Err(ArchiveError::TruncatedFrame)
         ));
+    }
+
+    #[test]
+    fn reports_link_mode_and_exposes_c_abi_header_inspection() {
+        assert_eq!(link_mode(), LinkMode::BundledStatic);
+        assert_eq!(archive_c_version_number(), zstd_version_number());
+
+        let payload = b"header sizing payload\n".repeat(100);
+        let compressed = compress_bytes(&payload, 3).unwrap();
+        // Only the first 18 bytes are needed to inspect the frame header.
+        let header_slice = &compressed[..compressed.len().min(18)];
+        assert_eq!(
+            inspect_frame_header(header_slice).unwrap(),
+            ContentSize::Known(payload.len() as u64)
+        );
+
+        let mut out_size = 0u64;
+        let rc = unsafe {
+            archive_c_frame_content_size(
+                header_slice.as_ptr(),
+                header_slice.len(),
+                &raw mut out_size,
+            )
+        };
+        assert_eq!(rc, 0);
+        assert_eq!(out_size, payload.len() as u64);
+        assert_eq!(
+            unsafe { archive_c_frame_content_size(core::ptr::null(), 0, &raw mut out_size) },
+            -1
+        );
     }
 }

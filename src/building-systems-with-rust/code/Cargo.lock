@@ -63,6 +63,7 @@ name = "book-examples"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "book-macros",
  "cc",
  "crossbeam-channel",
  "libc",
@@ -74,6 +75,15 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+]
+
+[[package]]
+name = "book-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -837,6 +847,7 @@ name = "project-c-diskmap"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "project-e-archive",
  "ratatui",
 ]
 
@@ -847,6 +858,7 @@ dependencies = [
  "crossbeam-channel",
  "parquet",
  "project-b-kvstore",
+ "project-e-archive",
  "rusqlite",
  "serde_json",
  "thiserror",

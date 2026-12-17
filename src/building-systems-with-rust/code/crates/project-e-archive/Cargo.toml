@@ -10,6 +10,11 @@ publish.workspace = true
 [lib]
 name = "archive"
 
+[features]
+default = []
+# Switch from bundled static C compilation to system dynamic libzstd via pkg-config.
+system-zstd = ["zstd-sys/pkg-config"]
+
 [dependencies]
 thiserror = "2.0.21"
 zstd-sys = { version = "2.0.16", default-features = false }

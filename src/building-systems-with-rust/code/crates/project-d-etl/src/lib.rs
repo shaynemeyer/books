@@ -20,6 +20,7 @@ pub mod pipeline;
 pub mod record;
 pub mod sqlite_sink;
 pub mod stage;
+pub mod zstd_source;
 
 pub use error::EtlError;
 pub use jsonl::JsonlSource;
@@ -32,3 +33,4 @@ pub use stage::{
     CountingSink, CsvLinesSource, FilterTransform, MapTransform, MemorySink, Sink, Source,
     Transform, VecSource,
 };
+pub use zstd_source::{ZstdCsvSource, ZstdJsonlSource};

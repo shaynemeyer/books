@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/book-examples",
+    "crates/book-macros",
     "crates/project-a-textkit",
     "crates/project-b-kvstore",
     "crates/project-c-diskmap",

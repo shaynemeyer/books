@@ -460,3 +460,400 @@ D["725e3150-ed62"] = (
     + "</div>"
     + '<div class="s" style="margin-top:10px">Orange marks Chapter 25 additions; dashed marks Chapter 26 linking and integration work.</div>'
 )
+
+
+# Chapter 26: Concept map (26.0)
+D["a261c4e5-10f6"] = "<h1>Chapter 26 at a glance: linking, binary formats, LTO, and procedural macros</h1>" + DOWN.join([
+    band("Crate outputs and linking models (26.1 and 26.2)",
+         box("Crate types", "bin, rlib, dylib, cdylib, staticlib &amp; proc-macro — metadata vs C ABI", "blue"),
+         box("Static vs dynamic linking", "Single binaries vs shared .so/.dylib/.dll, crt-static &amp; build.rs directives", "blue")),
+    band("Binary containers and optimization (26.3 and 26.4)",
+         box("ELF, Mach-O &amp; PE/COFF", "Code/data sections, PLT/GOT, LC_LOAD_DYLIB, IAT &amp; magic header inspection", "acc"),
+         box("Symbols &amp; LTO", "Hidden visibility, dead-code stripping, ThinLocal/Thin/Fat LTO &amp; strip", "acc")),
+    band("Exports, compile-time plugins &amp; shipping (26.5 to 26.7)",
+         box("Shared C libraries &amp; proc-macros", "C-ABI cdylib facades &amp; syn/quote derive, attribute, and function-like macros", "warm"),
+         box("Deployment &amp; distribution", "Linux musl/glibc, macOS @rpath/universal, Windows /MT &amp; split-debuginfo", "warm")),
+    band("Put it together (26.8)",
+         box("Project E milestone COMPLETE", "Static/dynamic build.rs modes; plugs into Project C (sizing) &amp; Project D (.zst ETL)", "green")),
+])
+
+
+# Chapter 26: Six crate types + real 16.3 KiB cdylib vs 18.1 MiB staticlib (26.1)
+D["b262d5f6-21a7"] = """<h1>Rust crate types: compiler metadata artifacts vs C-ABI native library outputs</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + "".join([
+    # Left group: Rust-to-Rust artifacts
+    '<rect x="2" y="8" width="302" height="218" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(153, 28, "Rust-to-Rust (embeds rustc metadata)", 10.6, "ink", 700),
+    word2(14, 40, 278, 54, "rlib (default lib)", "Static Rust archive (.rlib) for cargo crates", "Consumed by rustc for static bins &amp; staticlibs", "box"),
+    word2(14, 102, 278, 54, "dylib", "Dynamic Rust library (.so / .dylib / .dll)", "Requires exact same rustc version (unstable ABI)", "box"),
+    word2(14, 164, 278, 54, "proc-macro", "Host-platform dynamic compiler plugin", "Loaded by rustc itself during macro expansion!", "acc"),
+
+    # Right group: Foreign / C-ABI artifacts
+    '<rect x="324" y="8" width="302" height="218" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(475, 28, "C-ABI Native Outputs (for C/C++/Python)", 10.6, "ink", 700),
+    word2(336, 40, 278, 54, "cdylib  (measured: 16.3 KiB!)", "Shared library (.so / .dylib / .dll)", "Dead-strips unused std; exports only C symbols", "box"),
+    word2(336, 102, 278, 54, "staticlib  (measured: 18.1 MiB!)", "Native static archive (.a / .lib)", "Bundles std .o files; final C linker dead-strips", "box"),
+    word2(336, 164, 278, 54, "bin (default executable)", "Standalone runnable program (ELF/Mach-O/PE)", "Links all rlibs &amp; native libs into one binary", "warm"),
+
+    # Bottom real measurement note
+    '<rect x="2" y="238" width="624" height="66" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 259, "Real measurement (Rust 1.100.0, macOS Apple silicon, -O on 1 exported extern &quot;C&quot; fn):", 10, "ink", 700),
+    line_of(14, 279, "cdylib = 16,736 bytes (1 symbol: _public_add)  |  staticlib = 18,932,216 bytes (unlinked std objects)", 9.6, "ink", 600, CODE),
+]) + "</svg>"
+
+
+# Chapter 26: Static vs dynamic linking side-by-side (26.2)
+D["c263e6a7-32b8"] = """<h1>Static vs dynamic linking: compile-time bundling vs runtime shared-library loading</h1>
+<svg viewBox="0 0 628 308" width="628" height="308">""" + marker("lk26") + "".join([
+    # Left: Static linking
+    '<rect x="2" y="8" width="298" height="292" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(151, 28, "Static Linking (.a / .lib / .rlib)", 11, "ink", 700),
+    word(16, 42, 128, 44, "app.o", "Your Rust code", "box"),
+    word(158, 42, 128, 44, "libzstd.a", "Bundled C objects", "acc"),
+    '<path d="M80 86 L136 116" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#lk26)"/>',
+    '<path d="M222 86 L166 116" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#lk26)"/>',
+    word2(16, 120, 270, 56, "Self-contained executable", "All zstd machine code copied in", "Dead-code stripped + cross-LTO ready", "green"),
+    word3(16, 188, 270, 98, "Trade-offs", "+ Zero missing-.so / version skew", "+ Instant startup; 1 file to copy", "- Larger binary; rebuild to patch C lib", "grey"),
+
+    # Right: Dynamic linking
+    '<rect x="328" y="8" width="298" height="292" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(477, 28, "Dynamic Linking (.so / .dylib / .dll)", 11, "ink", 700),
+    word(342, 42, 128, 44, "app binary", "PLT / IAT stubs", "box"),
+    word(484, 42, 128, 44, "libzstd.so.1", "Installed on OS", "acc"),
+    '<path d="M406 86 L462 116" fill="none" stroke="var(--warm-border)" stroke-width="1.6" marker-end="url(#lk26)"/>',
+    '<path d="M548 86 L492 116" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#lk26)"/>',
+    word2(342, 120, 270, 56, "OS Loader (ld.so / dyld / PE)", "Resolves @rpath / $ORIGIN at launch", "Shares read-only code pages in RAM", "blue"),
+    word3(342, 188, 270, 98, "Trade-offs", "+ Smaller binary; OS security patches", "+ Shared memory across processes", "- SONAME / DLL-hell runtime failures!", "grey"),
+]) + "</svg>"
+
+
+# Chapter 26: build.rs linking pipeline (26.2)
+D["d264f7b8-43c9"] = """<h1>How Cargo build.rs steers rustc and the system linker via cargo:: directives</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("br26") + "".join([
+    # Step 1: build.rs
+    '<rect x="2" y="10" width="196" height="190" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(100, 30, "1. build.rs (host bin)", 10.6, "ink", 700),
+    word2(14, 42, 172, 66, "Detects features/env", "CARGO_FEATURE_*", "cc::Build or pkg-config", "box"),
+    word2(14, 118, 172, 70, "Prints to stdout", "cargo::rustc-link-lib", "cargo::rustc-cfg", "acc"),
+
+    '<path d="M198 105 H224" fill="none" stroke="var(--warm-border)" stroke-width="1.7" marker-end="url(#br26)"/>',
+
+    # Step 2: Cargo -> rustc
+    '<rect x="228" y="10" width="184" height="190" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(320, 30, "2. Cargo -&gt; rustc", 10.6, "ink", 700),
+    word2(240, 42, 160, 66, "Passes compiler flags", "--cfg archive_link_mode", "--check-cfg ...", "box"),
+    word2(240, 118, 160, 70, "Passes linker flags", "-L native=OUT_DIR", "-l static=zstd / dylib", "box"),
+
+    '<path d="M412 105 H438" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#br26)"/>',
+
+    # Step 3: System Linker
+    '<rect x="442" y="10" width="184" height="190" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(534, 30, "3. System Linker", 10.6, "ink", 700),
+    word2(454, 42, 160, 66, "ld / lld / link.exe", "Resolves C + Rust", "symbol tables", "box"),
+    word2(454, 118, 160, 70, "Emits final artifact", "Verified executable", "or shared library", "green"),
+
+    # Footer
+    '<rect x="2" y="214" width="624" height="64" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 235, "Always emit cargo::rerun-if-changed / cargo::rerun-if-env-changed — otherwise Cargo re-runs build.rs", 9.8, "ink", 700),
+    line_of(14, 255, "on every file edit! Modern double-colon cargo:: syntax (Rust 1.77+) also checks cfg typos via rustc-check-cfg.", 9.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 26: Executable formats: ELF vs Mach-O vs PE/COFF (26.3)
+D["e265a8c9-54da"] = """<h1>Executable container anatomy: ELF (Linux), Mach-O (macOS), and PE/COFF (Windows)</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + "".join([
+    # Column 1: ELF (Linux)
+    '<rect x="2" y="8" width="198" height="260" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(101, 28, "ELF (Linux / BSD)", 11, "ink", 700),
+    word(14, 38, 174, 40, "Magic: 7F 45 4C 46", "\\x7fELF + class 64-bit", "acc"),
+    word(14, 84, 174, 40, ".text &amp; .rodata", "RX code + R constants", "box"),
+    word(14, 130, 174, 40, ".data &amp; .bss", "RW globals + zero-init", "box"),
+    word(14, 176, 174, 40, ".plt / .got / .dynamic", "DT_NEEDED + $ORIGIN", "warm"),
+    word(14, 222, 174, 38, "Inspect tools", "readelf · objdump · ldd", "grey"),
+
+    # Column 2: Mach-O (macOS)
+    '<rect x="215" y="8" width="198" height="260" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(314, 28, "Mach-O (macOS)", 11, "ink", 700),
+    word(227, 38, 174, 40, "Magic: CF FA ED FE", "MH_MAGIC_64 (or FAT)", "acc"),
+    word(227, 84, 174, 40, "__TEXT (__text)", "RX code + __unwind_info", "box"),
+    word(227, 130, 174, 40, "__DATA / __DATA_CONST", "RW globals + GOT ptrs", "box"),
+    word(227, 176, 174, 40, "__LINKEDIT + Load Cmds", "LC_LOAD_DYLIB + @rpath", "warm"),
+    word(227, 222, 174, 38, "Inspect tools", "otool -L · nm · lipo", "grey"),
+
+    # Column 3: PE/COFF (Windows)
+    '<rect x="428" y="8" width="198" height="260" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(527, 28, "PE/COFF (Windows)", 11, "ink", 700),
+    word(440, 38, 174, 40, "Magic: 4D 5A (MZ)", "DOS stub -&gt; PE\\0\\0 hdr", "acc"),
+    word(440, 84, 174, 40, ".text &amp; .rdata", "RX code + R constants", "box"),
+    word(440, 130, 174, 40, ".data &amp; .pdata", "RW globals + SEH unwind", "box"),
+    word(440, 176, 174, 40, ".idata (IAT) &amp; .edata", "DLL imports &amp; exports", "warm"),
+    word(440, 222, 174, 38, "Inspect tools", "dumpbin /dependents", "grey"),
+
+    # Footer
+    '<rect x="2" y="280" width="624" height="38" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 303, "Live CI check in ch26/formats.rs: opens std::env::current_exe() and verifies Mach-O on macOS, ELF on Linux, PE on Windows!", 9.5, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 26: Dynamic symbol resolution (PLT / GOT / IAT) (26.3)
+D["f266b9da-65eb"] = """<h1>How dynamic calls cross library boundaries: PLT/Stubs and GOT/IAT indirection</h1>
+<svg viewBox="0 0 628 268" width="628" height="268">""" + marker("pt26") + "".join([
+    # Step 1: Call site in .text
+    word2(2, 34, 152, 76, "1. Caller (.text)", "call ZSTD_version@PLT", "(read-only RX code)", "blue"),
+    '<path d="M154 72 H184" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#pt26)"/>',
+
+    # Step 2: PLT / Stub
+    word2(188, 34, 134, 76, "2. PLT / Stub", "jmp *GOT[slot]", "(tiny jump pad)", "warm"),
+    '<path d="M322 72 H352" fill="none" stroke="var(--warm-border)" stroke-width="1.7" marker-end="url(#pt26)"/>',
+
+    # Step 3: GOT / IAT
+    word2(356, 34, 124, 76, "3. GOT / IAT", "Patched ptr -&gt;", "0x7f..a400", "acc"),
+    '<path d="M480 72 H508" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#pt26)"/>',
+
+    # Step 4: Shared lib
+    word2(512, 34, 114, 76, "4. libzstd.so", "Actual C fn", "body runs!", "green"),
+
+    # Dynamic loader arrow patching GOT
+    '<rect x="148" y="144" width="372" height="54" rx="4" fill="var(--grey-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(334, 166, "OS Dynamic Loader (ld.so / dyld / Windows Loader)", 10.2, "ink", 700),
+    cline(334, 184, "Patches GOT / IAT with ASLR address (then RELRO marks read-only!)", 9.2, "muted"),
+    '<path d="M418 144 V114" fill="none" stroke="var(--acc-border)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#pt26)"/>',
+
+    # Footer
+    '<rect x="2" y="212" width="624" height="48" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(14, 232, "Why indirection? Sharing one read-only .text page across processes requires position-independent code (PIC):", 9.8, "ink", 700),
+    line_of(14, 249, "only the tiny per-process GOT/IAT table is patched for each process&#39;s randomized ASLR load address.", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 26: Symbol visibility & dead-code stripping in cdylib (26.4)
+D["0267caeb-76fc"] = """<h1>Symbol visibility in cdylib: only explicit C exports survive dead-code stripping</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("sv26") + "".join([
+    # Left: Rust crate source
+    '<rect x="2" y="8" width="264" height="232" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(134, 28, "Crate Source (cdylib)", 10.8, "ink", 700),
+    word2(12, 40, 244, 58, "#[unsafe(no_mangle)] extern &quot;C&quot;", "fn public_add(a: u32, b: u32)", "Explicit public C ABI root", "green"),
+    word2(12, 106, 244, 58, "pub fn rust_helper() / internal()", "Mangled, default hidden visibility", "Inlined or kept internal only", "warm"),
+    word2(12, 172, 244, 58, "Unused std &amp; dependency code", "Unreachable from any C root", "Marked dead by linker GC!", "grey"),
+
+    # Arrow through linker GC
+    '<path d="M266 124 H356" fill="none" stroke="var(--acc-border)" stroke-width="1.9" marker-end="url(#sv26)"/>',
+    cline(311, 102, "-dead_strip", 9.2, "ink", 700, CODE),
+    cline(311, 115, "--gc-sections", 8.8, "muted", 600, CODE),
+
+    # Right: Output libmylib.dylib
+    '<rect x="360" y="8" width="266" height="232" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(493, 28, "Final libmylib.dylib (16.3 KiB)", 10.8, "ink", 700),
+    word2(372, 42, 242, 66, "Exported Symbols (nm -gU)", "0000000000000330 T _public_add", "(ONLY 1 global symbol!)", "acc"),
+    word2(372, 122, 242, 102, "Why minimal exports matter", "• Smaller attack &amp; ABI surface", "• Faster dynamic loader startup", "box"),
+
+    # Footer
+    '<rect x="2" y="250" width="624" height="38" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 273, "Use #[unsafe(export_name = &quot;...&quot;)] to rename a C symbol cleanly while keeping idiomatic Rust names internally.", 9.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 26: LTO spectrum (26.4)
+D["1268dbfc-870d"] = """<h1>Link-Time Optimization (LTO) spectrum: build speed vs cross-crate inlining</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + "".join([
+    # 4 columns across 628px
+    '<rect x="2" y="10" width="149" height="232" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    cline(76, 30, "lto = &quot;off&quot;", 10.6, "ink", 700, CODE),
+    word2(10, 42, 133, 58, "Scope", "Each CGU alone", "Zero cross-CGU", "box"),
+    word2(10, 108, 133, 58, "Link time", "Fastest", "dev builds", "green"),
+    word2(10, 174, 133, 58, "Runtime", "Missed inlines", "largest binary", "warm"),
+
+    '<rect x="161" y="10" width="149" height="232" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(235, 30, "lto = false", 10.6, "ink", 700, CODE),
+    word2(169, 42, 133, 58, "Scope (default)", "ThinLocal LTO", "within own crate", "box"),
+    word2(169, 108, 133, 58, "Link time", "Fast", "release default", "green"),
+    word2(169, 174, 133, 58, "Runtime", "Good local opts", "no dep inlining", "blue"),
+
+    '<rect x="320" y="10" width="149" height="232" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(394, 30, "lto = &quot;thin&quot;", 10.6, "ink", 700, CODE),
+    word2(328, 42, 133, 58, "Scope (sweet spot)", "Whole dep graph", "in parallel!", "acc"),
+    word2(328, 108, 133, 58, "Link time", "Moderate", "multicore scale", "green"),
+    word2(328, 174, 133, 58, "Runtime", "Near-fat speed", "great size drop", "green"),
+
+    '<rect x="479" y="10" width="147" height="232" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(552, 30, "lto = &quot;fat&quot;", 10.6, "ink", 700, CODE),
+    word2(487, 42, 131, 58, "Scope (max)", "Single LLVM IR", "module for all", "acc"),
+    word2(487, 108, 131, 58, "Link time", "Slowest + high", "RAM at link!", "warm"),
+    word2(487, 174, 131, 58, "Runtime", "Max inlining &amp;", "smallest binary", "green"),
+
+    # Footer
+    '<rect x="2" y="254" width="624" height="50" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 274, "Production tip: start with lto = &quot;thin&quot; and strip = &quot;symbols&quot; (or split-debuginfo) in [profile.release].", 9.8, "ink", 700),
+    line_of(14, 292, "Pair codegen-units = 1 + lto = &quot;fat&quot; only when release-build latency is worth the last few percent.", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 26: Building a C-callable shared library surface (26.5)
+D["2269ec0d-981e"] = """<h1>Designing a C-callable Rust shared library: opaque handles, status codes &amp; panic shields</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("sh26") + "".join([
+    # Left: C Caller + Header
+    '<rect x="2" y="8" width="236" height="218" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(120, 28, "C Caller + book_acc.h", 10.8, "ink", 700),
+    word2(14, 42, 212, 56, "Opaque forward decl", "typedef struct Acc Acc;", "C never sees Rust fields", "box"),
+    word3(14, 106, 212, 74, "Lifecycle calls", "Acc *a = acc_new();", "acc_push(a, 42); // 0/-1", "acc_free(a); // NULL OK", "blue"),
+    line_of(14, 204, "Header generated via cbindgen", 9.2, "muted"),
+
+    '<path d="M238 117 H278" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#sh26)"/>',
+    cline(258, 105, "C ABI", 9.2, "ink", 700),
+
+    # Right: Rust cdylib
+    '<rect x="282" y="8" width="344" height="218" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(454, 28, "Rust Shared Library (cdylib / staticlib)", 10.8, "ink", 700),
+    word2(294, 42, 154, 58, "1. Null checks", "if acc.is_null()", "return -1; (no UB)", "warm"),
+    word2(460, 42, 154, 58, "2. Panic shield", "catch_unwind(...)", "never abort host!", "acc"),
+    word2(294, 110, 154, 58, "3. Box::into_raw", "Rust allocates", "hands *mut to C", "box"),
+    word2(460, 110, 154, 58, "4. Box::from_raw", "acc_free reclaims", "on Rust allocator", "box"),
+    line_of(294, 202, "All exports: #[unsafe(no_mangle)] pub extern &quot;C&quot; fn", 9.4, "ink", 650, CODE),
+
+    # Footer
+    '<rect x="2" y="238" width="624" height="40" rx="4" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(14, 262, "Every C-facing export obeys four rules: validate pointers, catch panics, return integer codes, match allocators.", 9.8, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 26: Procedural macro expansion pipeline (26.6)
+D["326afd1e-a92f"] = """<h1>Procedural macro expansion: a compiled Rust plugin transforming TokenStreams inside rustc</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("pm26") + "".join([
+    # Step 1: User source
+    word3(2, 34, 134, 88, "1. User Source", "#[derive(FieldNames)]", "struct ArchiveHeader", "{ path: String, ... }", "blue"),
+    '<path d="M136 78 H164" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#pm26)"/>',
+
+    # Step 2: rustc front end
+    word3(168, 34, 112, 88, "2. rustc Lexer", "Tokenizes AST", "Loads compiled", "libbook_macros", "warm"),
+    '<path d="M280 78 H308" fill="none" stroke="var(--warm-border)" stroke-width="1.7" marker-end="url(#pm26)"/>',
+
+    # Step 3: proc-macro crate
+    '<rect x="312" y="14" width="164" height="128" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(394, 34, "3. book-macros plugin", 10.4, "ink", 700),
+    word(322, 44, 144, 40, "syn (parse AST)", "TokenStream -&gt; DeriveInput", "box"),
+    word(322, 92, 144, 40, "quote! { impl ... }", "AST -&gt; TokenStream", "box"),
+
+    '<path d="M476 78 H504" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#pm26)"/>',
+
+    # Step 4: Type & borrow check
+    word3(508, 34, 118, 88, "4. rustc Checks", "Type-checks &amp;", "borrow-checks", "generated code!", "green"),
+
+    # Bottom error path
+    '<rect x="2" y="164" width="624" height="118" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 185, "Compile-time error reporting with syn::Error::new_spanned(&amp;input.ident, &quot;...&quot;):", 10.4, "ink", 700),
+    word2(14, 198, 290, 72, "Wrong target (enum BadTarget)", "Macro returns err.to_compile_error()", "Expands to compile_error! at exact span!", "warm"),
+    '<path d="M304 234 H334" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#pm26)"/>',
+    word2(338, 198, 276, 72, "rustc points straight at user&#39;s enum!", "error: FieldNames can only be derived", "for structs with named fields", "acc"),
+]) + "</svg>"
+
+
+# Chapter 26: Three procedural macro flavors side by side (26.6)
+D["426b0e2f-ba40"] = """<h1>The three procedural macro flavors implemented in crates/book-macros</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    # Flavor 1: Derive
+    '<rect x="2" y="8" width="198" height="232" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(101, 28, "1. Derive Macro", 11, "ink", 700),
+    word2(14, 40, 174, 58, "Invocation", "#[derive(FieldNames)]", "struct ArchiveHeader", "box"),
+    word2(14, 106, 174, 58, "Behavior", "Appends new items", "(keeps struct intact)", "green"),
+    word2(14, 172, 174, 58, "Helper attributes", "#[field_name(skip)]", "Like serde &amp; thiserror", "acc"),
+
+    # Flavor 2: Attribute
+    '<rect x="215" y="8" width="198" height="232" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(314, 28, "2. Attribute Macro", 11, "ink", 700),
+    word2(227, 40, 174, 58, "Invocation", "#[audit_tag(&quot;ch26&quot;)]", "pub fn validate(...)", "box"),
+    word2(227, 106, 174, 58, "Behavior", "Receives attr + item;", "replaces the item!", "warm"),
+    word2(227, 172, 174, 58, "Examples in wild", "#[tokio::main]", "#[tracing::instrument]", "blue"),
+
+    # Flavor 3: Function-like
+    '<rect x="428" y="8" width="198" height="232" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(527, 28, "3. Function-Like", 11, "ink", 700),
+    word2(440, 40, 174, 58, "Invocation", "make_status_codes!{", "  STATUS_OK = 0, }", "box"),
+    word2(440, 106, 174, 58, "Behavior", "Parses custom DSL", "via syn::parse::Parse", "green"),
+    word2(440, 172, 174, 58, "Examples in wild", "sqlx::query!(...)", "html!(...)", "blue"),
+
+    # Footer
+    '<rect x="2" y="252" width="624" height="36" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 274, "Rule: proc-macro crates must be separate Cargo packages ([lib] proc-macro = true) compiled for the HOST target!", 9.6, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 26: Cross-platform deployment matrix (26.7)
+D["526c1f40-cb51"] = """<h1>Shipping Rust systems binaries across Linux, macOS, and Windows</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    # Linux
+    '<rect x="2" y="8" width="198" height="214" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(101, 28, "Linux Deployment", 11, "ink", 700),
+    word2(14, 40, 174, 54, "musl static target", "x86_64/aarch64-musl", "Zero glibc floor (Alpine)", "green"),
+    word2(14, 102, 174, 54, "glibc dynamic target", "Build on oldest distro", "glibc is backward-compat", "warm"),
+    word(14, 164, 174, 46, "Co-located .so", "-Wl,-rpath,$ORIGIN", "box"),
+
+    # macOS
+    '<rect x="215" y="8" width="198" height="214" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(314, 28, "macOS Deployment", 11, "ink", 700),
+    word2(227, 40, 174, 54, "Always dynamic libSystem", "Never static syscalls;", "libSystem is the OS ABI", "box"),
+    word2(227, 102, 174, 54, "Universal fat binary", "lipo -create arm64 x64", "codesign required on ARM", "acc"),
+    word(227, 164, 174, 46, "Bundled .dylib", "@executable_path / @rpath", "box"),
+
+    # Windows
+    '<rect x="428" y="8" width="198" height="214" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(527, 28, "Windows Deployment", 11, "ink", 700),
+    word2(440, 40, 174, 54, "Default MSVC (/MD)", "Needs VCRUNTIME140.dll", "or Windows UCRT", "warm"),
+    word2(440, 102, 174, 54, "+crt-static (/MT)", "Embeds CRT into .exe", "Single-file deploy!", "green"),
+    word(440, 164, 174, 46, "Debug symbols", "Separate .pdb file", "box"),
+
+    # Bottom debuginfo strip
+    '<rect x="2" y="234" width="624" height="54" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 254, "Release size vs crash diagnostics: use strip = &quot;symbols&quot; for smallest binaries, or split-debuginfo = &quot;packed&quot;", 9.8, "ink", 700),
+    line_of(14, 273, "to ship tiny binaries while archiving separate .dSYM / .dwp / .pdb symbol files for production stack traces!", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 26: Project E plugged into Projects C and D (26.8)
+D["626d2051-dc62"] = """<h1>Project E milestone complete: libzstd linking modes plugged into Projects C and D</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("ce26") + "".join([
+    # Center-left: Project E
+    '<rect x="2" y="24" width="234" height="222" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(119, 44, "Project E (project-e-archive)", 10.8, "ink", 700),
+    word2(14, 56, 210, 56, "build.rs Linking Modes", "Default: BundledStatic (cc)", "--features system-zstd: pkg-config", "warm"),
+    word2(14, 120, 210, 56, "Safe Rust API (zero unsafe)", "inspect_frame_header (18 B!)", "Decoder&lt;R&gt; (Send + Read)", "box"),
+    word2(14, 184, 210, 52, "C-ABI Exports (c_api.rs)", "archive_c_version_number", "archive_c_frame_content_size", "green"),
+
+    # Arrows to Project C (top right) and Project D (bottom right)
+    '<path d="M236 86 H286" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#ce26)"/>',
+    '<path d="M236 184 H286" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#ce26)"/>',
+
+    # Top right: Project C
+    '<rect x="290" y="10" width="336" height="114" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(458, 30, "Project C (project-c-diskmap) — Archive Sizing", 10.6, "ink", 700),
+    word3(302, 40, 312, 74, "src/archive.rs (zero new unsafe!)", "inspect_zstd_archive reads ONLY 18 header bytes!", "summarize_zstd_dir reports compressed vs expanded", "size &amp; expansion_ratio() across directory trees", "box"),
+
+    # Bottom right: Project D -> Project B
+    '<rect x="290" y="138" width="336" height="114" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(458, 158, "Project D (etl) -&gt; Project B (kvstore)", 10.6, "ink", 700),
+    word3(302, 168, 312, 74, "src/zstd_source.rs (#![forbid(unsafe_code)]!)", "ZstdCsvSource &amp; ZstdJsonlSource wrap Decoder&lt;R&gt;", "Streams .csv.zst / .jsonl.zst in constant RAM", "straight into SqliteSink or Project B KvStoreSink!", "box"),
+
+    # Footer
+    '<rect x="2" y="264" width="624" height="40" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 288, "All FFI unsafe stays confined inside Project E — Projects C and D consume Zstandard through 100% safe Rust traits!", 9.6, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 26: Project E Milestone Complete Card (26.8)
+D["726e3162-ed73"] = (
+    "<h1>Project E COMPLETE (project-e-archive) and integrated across the workspace</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Chapter 25 Core (Existing)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Chapter 26 Additions (NEW!)</div></div>'
+    + checks(
+        box("Safe libzstd Wrapper", "Opaque <b>NonNull</b> handles, <b>Drop</b>, <b>Send + !Sync</b>, auto-reset, <b>Encoder</b>/<b>Decoder</b>, callback trampolines", "blue"),
+        box("Linking &amp; C-ABI Exports", "<b>build.rs</b> static vs <b>system-zstd</b> dynamic linking, <b>inspect_frame_header</b> (18 B), C-ABI <b>c_api.rs</b>", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("book-macros (NEW!)", "Real <b>proc-macro</b> crate: <b>#[derive(FieldNames)]</b>, <b>#[audit_tag]</b>, <b>make_status_codes!</b>", "acc"),
+        box("Projects C &amp; D Integration (NEW!)", "<b>diskmap::summarize_zstd_dir</b> (Project C) &amp; <b>etl::ZstdJsonlSource</b> -&gt; Project B (Project D)", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Project E Milestone: COMPLETE", "7 Project E tests + 1 !Sync doctest · 21 Project C tests · 13 Project D tests · 7 Ch 26 tests + 1 macro doctest", "green")
+    + "</div>"
+    + '<div class="s" style="margin-top:10px">Orange marks Chapter 26 additions; blue marks existing Chapter 25 code. Part IV concludes next in Chapter 27 (no_std).</div>'
+)

@@ -34,28 +34,35 @@ pub fn zstd_version_number() -> u32 {
     unsafe { zstd_sys::ZSTD_versionNumber() }
 }
 
-/// Inspects a complete Zstandard frame's compressed size and header-declared content size.
-pub fn inspect_frame(frame: &[u8]) -> Result<FrameInfo, ArchiveError> {
-    if frame.is_empty() {
+/// Inspects only the leading frame header bytes (up to 18 bytes suffice per RFC 8878)
+/// to determine the declared uncompressed content size in O(1) time without reading the full file.
+pub fn inspect_frame_header(header: &[u8]) -> Result<ContentSize, ArchiveError> {
+    if header.is_empty() {
         return Err(ArchiveError::InvalidFrameHeader);
     }
 
-    // SAFETY: `frame.as_ptr()` is valid for `frame.len()` bytes for this synchronous call.
-    let raw_content =
-        unsafe { zstd_sys::ZSTD_getFrameContentSize(frame.as_ptr().cast::<c_void>(), frame.len()) };
+    // SAFETY: `header.as_ptr()` is valid for `header.len()` bytes for this synchronous call.
+    let raw_content = unsafe {
+        zstd_sys::ZSTD_getFrameContentSize(header.as_ptr().cast::<c_void>(), header.len())
+    };
 
     // In C, these sentinels are `(0ULL - 1)` and `(0ULL - 2)`. Bindgen emits `i32`
     // (`-1` and `-2`), so casting via `i32 as u64` sign-extends to `u64::MAX` / `u64::MAX - 1`.
     let unknown_sentinel = zstd_sys::ZSTD_CONTENTSIZE_UNKNOWN as u64;
     let error_sentinel = zstd_sys::ZSTD_CONTENTSIZE_ERROR as u64;
 
-    let content_size = if raw_content == error_sentinel {
-        return Err(ArchiveError::InvalidFrameHeader);
+    if raw_content == error_sentinel {
+        Err(ArchiveError::InvalidFrameHeader)
     } else if raw_content == unknown_sentinel {
-        ContentSize::Unknown
+        Ok(ContentSize::Unknown)
     } else {
-        ContentSize::Known(raw_content)
-    };
+        Ok(ContentSize::Known(raw_content))
+    }
+}
+
+/// Inspects a complete Zstandard frame's compressed size and header-declared content size.
+pub fn inspect_frame(frame: &[u8]) -> Result<FrameInfo, ArchiveError> {
+    let content_size = inspect_frame_header(frame)?;
 
     // SAFETY: `frame.as_ptr()` is valid for `frame.len()` bytes.
     let compressed_size = check_zstd(unsafe {
