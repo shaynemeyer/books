@@ -612,7 +612,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 - [x] State the Rust edition and minimum supported Rust version (MSRV) in the Introduction, as How PDF Works does
 - [ ] Tag a checkpoint per chapter (`rust-ch05-end`, `rust-ch10-end`, …) so readers can jump in anywhere
 - [x] Add a CI workflow (format, Clippy and tests on macOS, Linux and Windows; Project C's macOS module is tested on macOS only)
-- [ ] Add a `fuzz/` folder for Project B
+- [x] Add a `fuzz/` folder for Project B
 - [ ] Decide on the SQLite library for Project D
 - [ ] Decide on the C library for Project E (libarchive recommended, zstd as a simpler fallback)
 

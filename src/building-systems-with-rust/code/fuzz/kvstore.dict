@@ -1,0 +1,12 @@
+# libFuzzer dictionary for Project B (`kvstore`) binary records and wire commands.
+# Record kinds (byte 20: 1 = Put, 2 = Delete) + zero reserved tail (bytes 21..24)
+put_tail="\x01\x00\x00\x00"
+del_tail="\x02\x00\x00\x00"
+# Common wire protocol verbs (libFuzzer dictionary syntax uses \xHH escapes)
+cmd_ping="PING\x0D\x0A"
+cmd_get="GET "
+cmd_set="SET "
+cmd_del="DEL "
+cmd_compact="COMPACT\x0D\x0A"
+cmd_quit="QUIT\x0D\x0A"
+crlf="\x0D\x0A"

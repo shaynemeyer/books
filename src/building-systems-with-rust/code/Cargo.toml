@@ -10,6 +10,8 @@ members = [
     "crates/project-e-archive",
     "crates/project-f-mcp",
 ]
+# Fuzz targets (Chapter 31) live in their own package because cargo-fuzz requires nightly.
+exclude = ["fuzz"]
 
 [workspace.package]
 edition = "2024"

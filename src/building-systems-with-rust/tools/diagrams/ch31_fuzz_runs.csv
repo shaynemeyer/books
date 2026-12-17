@@ -1,0 +1,7 @@
+target,seed,seconds,runs,exec_per_sec,cov,ft,corp_count,saved_files,files_with_valid_record,crashes
+record_parser,1,30,6457854,208317,377,820,219,217,12,0
+record_parser,2,30,7437733,239926,388,985,240,236,34,0
+record_parser,3,30,5990237,193233,384,879,235,233,19,0
+structured_records,1,30,2148729,69313,294,1302,194,193,,0
+structured_records,2,30,2134839,68865,294,1311,198,197,,0
+structured_records,3,30,1771297,57138,294,1310,198,197,,0

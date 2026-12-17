@@ -1461,3 +1461,423 @@ D["730e3156-ed77"] = (
     + box("Chapter 30 Complete", "Every Ch 29 speedup is now backed by 95% CIs, flame graphs, alloc tests, &amp; asm · Next: Chapter 31 (Testing &amp; Fuzzing!)", "blue")
     + "</div>"
 )
+
+
+# ==============================================================================
+# Chapter 31: Testing, Debugging and Reliability (14 figures)
+# ==============================================================================
+
+# Figure 31.1: Chapter 31 Concept Map (31.0)
+D["a311c5ea-110b"] = "<h1>Chapter 31 at a glance: Testing, Debugging, and Reliability</h1>" + DOWN.join([
+    band("Deterministic and generative tests (31.1 and 31.2)",
+         box("Unit, integration &amp; doc tests", "Private #[cfg(test)], black-box tests/*.rs, trait fakes, compile_fail doctests", "blue"),
+         box("Property-based testing", "proptest 1.12.0 strategies, ValueTree shrinking, stateful BTreeMap oracles", "blue")),
+    band("Automated adversarial &amp; UB verification (31.3 and 31.4)",
+         box("Coverage-guided fuzzing", "cargo-fuzz (libFuzzer) + sancov + Arbitrary + dictionaries; AFL++ &amp; Honggfuzz", "acc"),
+         box("Miri UB interpreter", "Byte-level init &amp; provenance checks, Stacked Borrows vs Tree Borrows, FFI wall", "acc")),
+    band("Native runtime instrumentation &amp; post-mortem diagnostics (31.5 and 31.6)",
+         box("Sanitizers: ASan, TSan, MSan", "Shadow memory &amp; redzones (ASan), vector-clock races (TSan), uninit (MSan)", "warm"),
+         box("Debugging &amp; core dumps", "dbg!, #[track_caller], rust-lldb + DWARF/.dSYM, ulimit -c, coredumpctl &amp; /cores", "warm")),
+    band("Put it together across Projects B, C, and E (31.7)",
+         box("Project B (kvstore)", "proptest crash-recovery &amp; WAL oracle + fuzz/ libFuzzer targets (208k exec/s) + Miri", "green"),
+         box("Projects E &amp; C", "Project E archive verified with Miri + ASan (8/8); Project C diskmap TSan (23/23)", "green")),
+])
+
+
+# Figure 31.2: Rust's three test compilation targets & deterministic trait fakes (31.1)
+D["b312d6fb-221c"] = """<h1>Rust's three test compilation boundaries and trait-based deterministic fakes</h1>
+<svg viewBox="0 0 628 318" width="628" height="318">""" + marker("t31") + "".join([
+    # Row 1: Three compilation boundaries
+    '<rect x="2" y="8" width="198" height="150" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(101, 28, "1. Unit Tests (#[cfg(test)])", 10.0, "ink", 700),
+    word2(12, 38, 178, 52, "Compiled INSIDE crate", "Sees private functions,", "fields &amp; helper modules", "box"),
+    word2(12, 96, 178, 52, "Zero release cost", "Stripped completely from", "cargo build --release", "green"),
+
+    '<rect x="215" y="8" width="198" height="150" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(314, 28, "2. Integration (tests/*.rs)", 10.0, "ink", 700),
+    word2(225, 38, 178, 52, "Separate external crate", "Public API only — catches", "missing pub / re-exports", "box"),
+    word2(225, 96, 178, 52, "Each file = 1 binary", "Share helpers in", "tests/common/mod.rs", "warm"),
+
+    '<rect x="428" y="8" width="198" height="150" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(527, 28, "3. Doc Tests (rustdoc)", 10.0, "ink", 700),
+    word2(438, 38, 178, 52, "Docs that cannot rot", "Runs /// examples as", "external callers (merged)", "box"),
+    word2(438, 96, 178, 52, "Negative API proofs", "compile_fail,E0277 proves", "misuse fails at compile time", "green"),
+
+    # Row 2: Trait-based fake clock
+    '<rect x="2" y="170" width="624" height="140" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.4"/>',
+    line_of(14, 190, "Replacing flaky wall-clock sleeps with a zero-overhead trait boundary (ch31/test_patterns.rs)", 10.1, "ink", 700),
+    word2(14, 202, 184, 62, "Production caller", "RateLimiter&lt;SystemClock&gt;", "calls real Instant / OS clock", "box"),
+    '<path d="M198 233 H226" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#t31)"/>',
+    word2(230, 202, 168, 62, "trait Clock", "fn now_ms(&amp;self) -&gt; u64", "monomorphized: 0 vtable cost", "blue"),
+    '<path d="M430 233 H402" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#t31)"/>',
+    word2(434, 202, 180, 62, "Deterministic test", "RateLimiter&lt;FakeClock&gt;", "advance(31) in 0 ns, 0 flakes!", "green"),
+    line_of(14, 286, "Rule: inject time, randomness, and I/O via traits — never sleep() in unit tests or depend on external clocks.", 8.9, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.3: Proptest Strategy -> ValueTree -> simplify()/complicate() shrinking loop (31.2)
+D["c313e7ac-332d"] = """<h1>proptest: ValueTree shrinking and model-based oracles</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + marker("p31") + "".join([
+    # Top panel: Shrinking trace on buggy_average(a, b) = a.wrapping_add(b) / 2
+    '<rect x="2" y="8" width="624" height="162" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Illustrative ValueTree shrink of buggy_average(a, b): lower each coordinate until the test would pass", 9.8, "ink", 700),
+
+    word2(14, 38, 126, 56, "Random failure", "(a = 200, b = 150)", "sum 350 wraps -&gt; 47!", "acc"),
+    '<path d="M140 66 H166" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    word2(170, 38, 134, 56, "simplify() a -&gt; 100", "(100, 150) = 250", "PASSES (too small!)", "green"),
+    '<path d="M304 66 H330" fill="none" stroke="var(--warm-border)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    word2(334, 38, 136, 56, "complicate() a -&gt; 106", "(106, 150) = 256", "FAILS (new smallest!)", "warm"),
+    '<path d="M470 66 H496" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    word2(500, 38, 114, 56, "Local minimum", "(106, 150)", "a + b == 256!", "acc"),
+
+    '<rect x="14" y="106" width="600" height="52" rx="4" fill="var(--box-bg)" stroke="var(--grey-border)" stroke-width="1.1"/>',
+    line_of(24, 125, "Why ValueTree beats stateless type shrinking (QuickCheck): shrinking stays inside the Strategy's invariants!", 9.0, "ink", 700),
+    line_of(24, 145, "If your strategy generates valid ranges (1..=8) or regex paths, simplify()/complicate() never violates those bounds.", 8.6, "muted"),
+
+    # Bottom panel: Model-based / stateful oracle
+    '<rect x="2" y="182" width="624" height="136" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 202, "2. Stateful model-based testing: drive System Under Test and reference oracle with identical ops", 9.8, "ink", 700),
+    word2(14, 214, 158, 72, "Generated Vec&lt;Op&gt;", "[Put(k1, v), Del(k1),", "Compact, Restart, ...]", "box"),
+    '<path d="M172 238 L212 226" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    '<path d="M172 262 L212 274" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    word(216, 208, 174, 40, "KvEngine (on disk + WAL)", "real files, CRC32, compaction", "acc"),
+    word(216, 254, 174, 40, "BTreeMap (in memory)", "trivial 10-line reference model", "blue"),
+    '<path d="M390 229 L434 246" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    '<path d="M390 273 L434 256" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#p31)"/>',
+    word2(438, 214, 176, 72, "prop_assert_eq!", "Compare len, get(),", "and get_into() every step", "green"),
+    line_of(14, 306, "Verified in project-b-kvstore/tests/crash_recovery_proptest.rs (plus torn-tail &amp; WAL crash injection!).", 8.5, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.4: Coverage-guided fuzzing feedback loop (31.3)
+D["d314f8bd-443e"] = """<h1>Coverage-guided fuzzing loop: libFuzzer + SanitizerCoverage (sancov) + ASan</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("f31") + "".join([
+    '<rect x="2" y="8" width="624" height="280" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+
+    # Top row: Corpus -> Mutator -> Target
+    word2(16, 26, 152, 74, "1. Seed Corpus", "fuzz/corpus/&lt;target&gt;/", "+ kvstore.dict tokens", "blue"),
+    '<path d="M168 63 H204" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#f31)"/>',
+    word2(208, 26, 178, 74, "2. Entropic Mutator", "Bit flip, insert, erase,", "splice, dictionary, CMP", "warm"),
+    '<path d="M386 63 H422" fill="none" stroke="var(--warm-border)" stroke-width="1.8" marker-end="url(#f31)"/>',
+    word2(426, 26, 186, 74, "3. Fuzz Target (+ ASan)", "fuzz_target!(|data| ...)", "8-bit edge counters + CMP", "acc"),
+
+    # Branch down from Target to Decision
+    '<path d="M519 100 V132" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#f31)"/>',
+
+    # Decision row
+    word2(426, 136, 186, 68, "4. Run outcome", "crash/panic/ASan: save to", "artifacts/crash-*; else -&gt;", "acc"),
+    '<path d="M426 170 H390" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#f31)"/>',
+    word2(208, 136, 178, 68, "5. New edge or feature?", "sancov PC table saw a", "new branch or loop count", "green"),
+    # Feedback loop back to Corpus!
+    '<path d="M208 170 H92 V104" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#f31)"/>',
+    line_of(100, 162, "yes: keep it", 8.6, "ink", 700),
+    line_of(100, 188, "(REDUCE trims)", 8.2, "muted"),
+
+    # Footer bar: crash -> tmin -> regression unit test
+    '<rect x="16" y="220" width="596" height="54" rx="4" fill="var(--box-bg)" stroke="var(--blue-border)" stroke-width="1.2"/>',
+    line_of(28, 240, "Production feedback pipeline: crash artifact -&gt; cargo fuzz tmin (minimize bytes) -&gt; permanent #[test] in cargo test!", 9.0, "ink", 700),
+    line_of(28, 260, "Why it beats random testing: sancov edge counters + trace-compares steer mutations past magic bytes &amp; length checks.", 8.6, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.5: Data-driven real Project B libFuzzer chart (31.3)
+def _ch31_fuzz_runs_figure() -> str:
+    rows = _read_csv("ch31_fuzz_runs.csv")
+
+    def median(target: str, column: str) -> int:
+        return sorted(int(r[column]) for r in rows if r["target"] == target)[1]
+
+    def total(target: str, column: str) -> int:
+        return sum(int(r[column]) for r in rows if r["target"] == target)
+
+    raw, strc = "record_parser", "structured_records"
+    raw_eps, strc_eps = median(raw, "exec_per_sec"), median(strc, "exec_per_sec")
+    raw_ft, strc_ft = median(raw, "ft"), median(strc, "ft")
+    valid, saved = total(raw, "files_with_valid_record"), total(raw, "saved_files")
+
+    def bar(y: int, label: str, width: float, color: str, text: str) -> str:
+        return (line_of(14, y + 13, label, 8.9, "ink", 650)
+                + f'<rect x="190" y="{y}" width="{width:.1f}" height="18" rx="3" fill="var(--{color}-border)"/>'
+                + line_of(198 + width, y + 13, text, 8.6, "ink", 700))
+
+    return """<h1>Real Project B fuzzing runs: raw bytes vs. structured input</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + "".join([
+        '<rect x="2" y="8" width="624" height="118" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+        line_of(14, 28, f"1. Speed: raw bytes run {raw_eps / strc_eps:.1f}x faster (median of 3 seeds, 30 s each, release + ASan)", 9.7, "ink", 700),
+        bar(45, "record_parser (raw + dict)", raw_eps / 250_000 * 270, "blue", f"{raw_eps:,} exec/s"),
+        bar(79, "structured_records (Arbitrary)", strc_eps / 250_000 * 270, "acc", f"{strc_eps:,} exec/s"),
+        line_of(14, 116, f"{total(raw, 'runs') + total(strc, 'runs'):,} runs in total, with 0 crashes, 0 parser disagreements, and 0 ASan reports.", 8.5, "muted"),
+
+        '<rect x="2" y="138" width="624" height="164" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+        line_of(14, 158, "2. Coverage features (ft) that libFuzzer counted in each target (median of 3 seeds)", 9.7, "ink", 700),
+        bar(175, "record_parser (raw + dict)", raw_ft / 1_400 * 270, "blue", f"{raw_ft:,} ft (cov {median(raw, 'cov')})"),
+        bar(209, "structured_records (Arbitrary)", strc_ft / 1_400 * 270, "green", f"{strc_ft:,} ft (cov {median(strc, 'cov')})"),
+
+        '<rect x="14" y="242" width="600" height="48" rx="4" fill="var(--box-bg)" stroke="var(--green-border)" stroke-width="1.1"/>',
+        line_of(24, 260, f"Raw bytes do get past the CRC32: {valid} of {saved} saved inputs hold a valid record, because libFuzzer traces compares.", 8.8, "ink", 700),
+        line_of(24, 278, "structured_records starts from valid multi-record logs. Its features include its own code, so compare with care.", 8.4, "muted"),
+    ]) + "</svg>"
+
+
+D["e315a9ce-554f"] = _ch31_fuzz_runs_figure()
+
+
+# Figure 31.6: Comparing Rust's three fuzzers (31.3)
+D["f316badf-6650"] = """<h1>Rust fuzzing engines compared: cargo-fuzz (libFuzzer), afl.rs (AFL++), and honggfuzz-rs</h1>
+<svg viewBox="0 0 628 280" width="628" height="280">""" + "".join([
+    '<rect x="2" y="8" width="200" height="224" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(102, 28, "cargo-fuzz (libFuzzer)", 10.2, "ink", 700),
+    word2(12, 38, 180, 52, "In-process loop", "Same process per input;", "200k exec/s on Project B", "box"),
+    word2(12, 98, 180, 54, "Toolchain &amp; setup", "Nightly rustc + sancov", "+ built-in ASan/MSan", "warm"),
+    word2(12, 160, 180, 62, "Best fit", "Default Rust choice:", "parsers, codecs, OSS-Fuzz", "green"),
+
+    '<rect x="214" y="8" width="200" height="224" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(314, 28, "afl.rs (AFL / AFL++)", 10.2, "ink", 700),
+    word2(224, 38, 180, 52, "Forkserver + persistent", "Survives hard crashes;", "CMPLOG &amp; multi-core sync", "box"),
+    word2(224, 98, 180, 54, "Toolchain &amp; setup", "cargo afl build/fuzz;", "works on Linux &amp; macOS", "warm"),
+    word2(224, 160, 180, 62, "Best fit", "Long multi-core campaigns", "and stateful/C-heavy bins", "blue"),
+
+    '<rect x="426" y="8" width="200" height="224" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(526, 28, "honggfuzz-rs", 10.2, "ink", 700),
+    word2(436, 38, 180, 52, "SW + HW feedback", "Persistent mode + Linux", "Intel PT / perf counters", "box"),
+    word2(436, 98, 180, 54, "Toolchain &amp; setup", "cargo hfuzz run;", "multi-threaded out of box", "warm"),
+    word2(436, 160, 180, 62, "Best fit", "Multi-threaded security", "fuzzing &amp; hardware traces", "green"),
+
+    '<rect x="2" y="242" width="624" height="30" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 261, "All three share the same principle: keep the fuzz harness pure, fast, deterministic, and free of disk/network I/O.", 9.1, "ink", 650),
+]) + "</svg>"
+
+
+# Figure 31.7: How Miri interprets MIR — Stacked Borrows vs. Tree Borrows (31.4)
+D["0317cbe0-7761"] = """<h1>Inside Miri: per-byte shadow metadata, Stacked Borrows, and Tree Borrows</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + marker("m31") + "".join([
+    # Top band: Miri byte model
+    '<rect x="2" y="8" width="624" height="92" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Every byte in Miri's abstract machine carries shadow metadata (not just 8 hardware bits)", 9.8, "ink", 700),
+    word(14, 38, 138, 48, "Value bits", "0x2A or Uninit!", "box"),
+    word(164, 38, 146, 48, "Provenance tag", "allocation + &lt;tag&gt;", "acc"),
+    word(322, 38, 144, 48, "Alignment &amp; bounds", "exact allocation size", "warm"),
+    word(478, 38, 136, 48, "Aliasing state", "borrow stack or tree", "green"),
+
+    # Left panel: Stacked Borrows
+    '<rect x="2" y="112" width="306" height="206" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(14, 132, "2a. Stacked Borrows (default, POPL 2020)", 9.8, "ink", 700),
+    word(14, 142, 282, 38, "Top: Unique &lt;r2&gt; (&amp;mut x)", "Pops &lt;p1&gt; off the stack on creation!", "acc"),
+    word(14, 186, 282, 36, "Popped: SharedReadWrite &lt;p1&gt;", "Permanently dead — write via *p1 = UB", "grey"),
+    word(14, 228, 282, 36, "Base: Unique &lt;x&gt; (owner)", "Original allocation root", "box"),
+    line_of(14, 284, "Rejects *p1 = 7 after &amp;mut x was created,", 8.5, "ink", 600),
+    line_of(14, 299, "a pattern that Tree Borrows accepts.", 8.5, "muted"),
+
+    # Right panel: Tree Borrows
+    '<rect x="320" y="112" width="306" height="206" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(332, 132, "2b. Tree Borrows (-Zmiri-tree-borrows, PLDI 2025)", 9.5, "ink", 700),
+    word(392, 140, 162, 40, "Parent &lt;p&gt;", "let p: *mut u32 = &amp;mut x", "box"),
+    '<path d="M445 180 L396 198" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#m31)"/>',
+    '<path d="M501 180 L550 198" fill="none" stroke="var(--acc-border)" stroke-width="1.5" marker-end="url(#m31)"/>',
+    word2(332, 202, 134, 56, "Child &lt;r1&gt;", "Disabled when", "sibling &lt;r2&gt; writes!", "grey"),
+    word2(480, 202, 134, 56, "Child &lt;r2&gt;", "Reserved -&gt; Active", "on first write", "green"),
+    line_of(332, 274, "Rejects *r1 = 7 after *r2 = 99 (two live &amp;mut).", 8.5, "ink", 600),
+    line_of(332, 288, "On 30,000 popular crates, it rejected 54% fewer", 8.5, "ink", 600),
+    line_of(332, 302, "test cases than Stacked Borrows did.", 8.5, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.8: Real Miri diagnostic anatomy & FFI boundary wall (31.4)
+D["1318dcf1-8872"] = """<h1>Reading a real Miri UB trace and navigating Miri's C FFI boundary</h1>
+<svg viewBox="0 0 628 312" width="628" height="312">""" + marker("u31") + "".join([
+    # Panel 1: Real Miri Stacked Borrows trace from ch31/miri_lab.rs
+    '<rect x="2" y="8" width="624" height="156" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Real Miri output on ch31::miri_lab::intentional_aliasing_ub (nightly 1.102.0-nightly)", 9.6, "ink", 700),
+    word2(14, 38, 184, 72, "Step 1: Tag created", "let p1 = &amp;raw mut x;", "&lt;1610146&gt; SharedReadWrite", "blue"),
+    '<path d="M198 74 H222" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#u31)"/>',
+    word2(226, 38, 184, 72, "Step 2: Tag invalidated", "let r2 = &amp;mut x;", "Unique retag pops &lt;1610146&gt;", "warm"),
+    '<path d="M410 74 H434" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#u31)"/>',
+    word2(438, 38, 176, 72, "Step 3: Faulting write", "unsafe { *p1 = 7; }", "UB: tag missing from stack!", "acc"),
+    '<rect x="14" y="120" width="600" height="32" rx="4" fill="var(--box-bg)" stroke="var(--grey-border)" stroke-width="1.0"/>',
+    line_of(24, 140, "Miri points to all three source spans: creation (line 77), invalidation (line 78), and use (line 82).", 8.8, "ink", 650),
+
+    # Panel 2: Miri's FFI wall on Project E (`archive`)
+    '<rect x="2" y="176" width="624" height="128" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 196, "2. Miri's FFI limit on Project E (archive): split pure-Rust Miri tests from native ASan runs", 9.6, "ink", 700),
+    word2(14, 208, 288, 82, "Pure-Rust FFI guards (miri_safe test)", "archive_c_frame_content_size(null, ...)", "PASSES Miri (0.23 s) — Rust pointers verified!", "green"),
+    word2(326, 208, 288, 82, "Compiled C call (ZSTD_versionString)", "error: unsupported operation: can't call", "foreign function on macOS -&gt; hand off to ASan!", "warm"),
+]) + "</svg>"
+
+
+# Figure 31.9: AddressSanitizer shadow memory & redzones (31.5)
+D["2319ed02-9983"] = """<h1>AddressSanitizer (ASan): 8:1 shadow memory and poisoned heap redzones</h1>
+<svg viewBox="0 0 628 298" width="628" height="298">""" + marker("a31") + "".join([
+    # Top: Application Heap Layout
+    '<rect x="2" y="8" width="624" height="114" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 28, "1. Application heap layout under -Zsanitizer=address (each slot = 8 bytes)", 9.8, "ink", 700),
+
+    '<rect x="16" y="42" width="112" height="44" rx="3" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    cline(72, 60, "Left Redzone", 8.8, "ink", 700),
+    cline(72, 75, "poisoned", 8.0, "muted"),
+
+    '<rect x="132" y="42" width="212" height="44" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(238, 60, "Live Allocation (e.g. 20 bytes)", 8.8, "ink", 700),
+    cline(238, 75, "8 B + 8 B + 4 B valid | 4 B pad", 8.0, "muted"),
+
+    '<rect x="348" y="42" width="120" height="44" rx="3" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    cline(408, 60, "Right Redzone", 8.8, "ink", 700),
+    cline(408, 75, "catches OOB +1!", 8.0, "muted"),
+
+    '<rect x="472" y="42" width="140" height="44" rx="3" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(542, 60, "Quarantine (freed)", 8.8, "ink", 700),
+    cline(542, 75, "catches UAF!", 8.0, "muted"),
+
+    line_of(16, 108, "ASan replaces malloc and free for Rust and C alike, and puts poisoned guard bands around every heap object.", 8.5, "muted"),
+
+    # Mapping arrow
+    '<path d="M314 122 V148" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#a31)"/>',
+    line_of(326, 140, "shadow_addr = (addr &gt;&gt; 3) + ShadowOffset", 9.0, "ink", 700),
+
+    # Bottom: Shadow Memory bytes
+    '<rect x="2" y="152" width="624" height="136" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 172, "2. Shadow memory (1 byte encodes accessibility of 8 application bytes)", 9.8, "ink", 700),
+
+    word(16, 184, 112, 50, "0xFA", "Heap left redzone", "acc"),
+    word(132, 184, 68, 50, "0x00", "8 B valid", "green"),
+    word(204, 184, 68, 50, "0x00", "8 B valid", "green"),
+    word(276, 184, 68, 50, "0x04", "4 B valid", "green"),
+    word(348, 184, 120, 50, "0xFA", "Heap right redzone", "acc"),
+    word(472, 184, 140, 50, "0xFD", "Freed heap (UAF)", "warm"),
+
+    line_of(16, 256, "Every instrumented load and store checks its shadow byte first. The typical slowdown is about 2x.", 8.7, "ink", 650),
+    line_of(16, 274, "C code is only checked if it is instrumented too: build it with upstream Clang, not Apple Clang, on macOS.", 8.4, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.10: ThreadSanitizer happens-before & data race detection + MSan note (31.5)
+D["331afe13-aa94"] = """<h1>ThreadSanitizer: happens-before edges vs. a real data race</h1>
+<svg viewBox="0 0 628 320" width="628" height="320">""" + marker("ts31") + "".join([
+    # Left: Synchronized (Project C diskmap)
+    '<rect x="2" y="8" width="304" height="224" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Synchronized (Project C diskmap: 23/23 clean)", 9.5, "ink", 700),
+    line_of(14, 54, "Worker 1", 8.8, "ink", 700),
+    '<line x1="78" y1="50" x2="290" y2="50" stroke="var(--green-border)" stroke-width="2"/>',
+    word(82, 62, 92, 42, "lock(Mutex)", "write batch", "box"),
+    word(184, 62, 102, 42, "unlock(Mutex)", "Release clock", "green"),
+
+    '<path d="M235 104 L165 144" fill="none" stroke="var(--green-border)" stroke-width="2" marker-end="url(#ts31)"/>',
+    line_of(205, 134, "happens-before", 8.2, "ink", 700),
+
+    line_of(14, 166, "Worker 2", 8.8, "ink", 700),
+    '<line x1="78" y1="162" x2="290" y2="162" stroke="var(--green-border)" stroke-width="2"/>',
+    word(116, 174, 168, 42, "lock(Mutex) -&gt; read", "Acquire merges vector clock!", "green"),
+
+    # Right: Unsynchronized data race (ch31/sanitizers.rs:69)
+    '<rect x="322" y="8" width="304" height="224" rx="5" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    line_of(334, 28, "2. Real TSan catch (sanitizers.rs:69, SIGABRT)", 9.5, "ink", 700),
+    line_of(334, 54, "Thread T2", 8.8, "ink", 700),
+    '<line x1="402" y1="50" x2="612" y2="50" stroke="var(--svg-red)" stroke-width="2"/>',
+    word(412, 62, 192, 42, "Previous write (8 B)", "*s.ptr() += 1 at 0x16f60d4b8", "acc"),
+
+    cline(474, 132, "NO synchronization edge! (concurrent clocks)", 8.6, "ink", 700),
+
+    line_of(334, 166, "Thread T3", 8.8, "ink", 700),
+    '<line x1="402" y1="162" x2="612" y2="162" stroke="var(--svg-red)" stroke-width="2"/>',
+    word(412, 174, 192, 42, "Read of size 8 (RACE!)", "TSan aborts with both stacks!", "acc"),
+
+    # Bottom bar: TSan/MSan trade-offs
+    '<rect x="2" y="244" width="624" height="68" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(14, 264, "TSan overhead: 5-15x CPU, 5-10x RAM; always pair with -Zbuild-std so std::sync internals are instrumented.", 8.8, "ink", 700),
+    line_of(14, 283, "MemorySanitizer (-Zsanitizer=memory, ~3x CPU): catches uninitialized reads on Linux/FreeBSD (not macOS);", 8.6, "muted"),
+    line_of(14, 299, "requires EVERY crate + C dependency + std to be MSan-instrumented, or uninstrumented writes trigger false positives.", 8.6, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.11: Debugging & Post-Mortem Core Dump Pipeline (31.6)
+D["431b0f24-bba5"] = """<h1>Debugging and post-mortem core dumps: from live panic to rust-lldb inspection</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("d31") + "".join([
+    # Top: Fast in-process diagnostics
+    '<rect x="2" y="8" width="624" height="114" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. Fast everyday Rust debugging before reaching for an interactive debugger", 9.8, "ink", 700),
+    word2(14, 38, 188, 70, "dbg!(expr)", "Prints file:line + Debug", "to stderr &amp; returns value", "box"),
+    word2(218, 38, 192, 70, "#[track_caller]", "Location::caller() points", "to call site, not helper!", "green"),
+    word2(426, 38, 188, 70, "RUST_BACKTRACE=1", "Full stack frames via", "DWARF / .dSYM / .pdb", "warm"),
+
+    # Bottom: Core dump post-mortem workflow
+    '<rect x="2" y="134" width="624" height="154" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 154, "2. Post-mortem crash analysis with rust-lldb / rust-gdb and split debuginfo", 9.8, "ink", 700),
+
+    word2(14, 166, 146, 74, "Release crash", "panic = \"abort\" or", "SIGSEGV / SIGABRT", "acc"),
+    '<path d="M160 203 H184" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#d31)"/>',
+    word2(188, 166, 204, 74, "OS Core Capture", "Linux: systemd-coredump", "macOS: /cores, once signed", "warm"),
+    '<path d="M392 203 H416" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#d31)"/>',
+    word2(420, 166, 194, 74, "rust-lldb -c core -f bin", "lldb_lookup.py formats", "String, Vec, enums + bt", "blue"),
+
+    line_of(14, 260, "Production tip: ship stripped binaries + archive matching split debuginfo (.dSYM / .dwp / .pdb) per release commit!", 8.8, "ink", 700),
+    line_of(14, 276, "macOS writes no core unless ulimit -c allows it and the binary is signed with get-task-allow.", 8.4, "muted"),
+]) + "</svg>"
+
+
+# Figure 31.12: Project B (kvstore) Three-Layer Reliability Architecture (31.7)
+D["531c1035-ccb6"] = """<h1>Project B (kvstore): three-layer reliability architecture built in Chapter 31</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("b31") + "".join([
+    '<rect x="2" y="8" width="624" height="294" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+
+    # Layer 1: Proptest
+    '<rect x="14" y="20" width="600" height="80" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(26, 40, "Layer 1: Property-Based Crash Recovery (tests/crash_recovery_proptest.rs · proptest 1.12.0)", 9.6, "ink", 700),
+    word(26, 48, 184, 42, "128x Record &amp; Bit-Flip", "Round-trip + 1-bit CRC32", "box"),
+    word(222, 48, 184, 42, "16x Stateful Model", "Put/Del/Compact/Restart", "box"),
+    word(418, 48, 184, 42, "16x Torn-Tail + WAL", "Injected crash == BTreeMap", "green"),
+
+    # Layer 2: Fuzzing
+    '<rect x="14" y="112" width="600" height="80" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(26, 132, "Layer 2: Coverage-Guided Fuzzing (code/fuzz/ · libfuzzer-sys 0.4.13 + arbitrary 1.5.0 + ASan)", 9.6, "ink", 700),
+    word(26, 140, 278, 42, "record_parser (208,317/s · 19.9M runs)", "Raw bytes + kvstore.dict: safe vs BufferView", "box"),
+    word(316, 140, 286, 42, "structured_records (68,865/s · 6.1M runs)", "Arbitrary valid logs + corruption + truncation", "green"),
+
+    # Layer 3: Miri
+    '<rect x="14" y="204" width="600" height="84" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(26, 224, "Layer 3: Miri Undefined Behavior Audit (cargo +nightly miri test · 0 UB)", 9.6, "ink", 700),
+    word(26, 232, 278, 44, "--no-default-features (9/9 tests · 1.28 s)", "BufferView raw pointers, unaligned reads, CRC", "box"),
+    word(316, 232, 286, 44, "buffer:: ReadBuffer (4/4 tests · 0.69 s)", "MaybeUninit spare_capacity &amp; advance()", "green"),
+]) + "</svg>"
+
+
+# Figure 31.13: Cross-Project Verification Matrix — Projects E & C (31.7)
+D["631d2146-ddc7"] = """<h1>Project E (archive) and Project C (diskmap): Miri, ASan, and TSan audit results</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    # Left: Project E (archive)
+    '<rect x="2" y="8" width="306" height="278" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(155, 28, "Project E: archive (C FFI Wrapper)", 10.2, "ink", 700),
+    word2(14, 40, 282, 66, "Miri (pure-Rust guard slice)", "miri_safe_c_api_null_guards_and_error_paths", "1/1 PASS (0.23 s) · C calls stop at FFI wall", "green"),
+    word2(14, 116, 282, 72, "AddressSanitizer (-Zsanitizer=address)", "All 8 tests: compress, stream, panic trampoline,", "Send across threads, C ABI exports: 8/8 PASS!", "green"),
+    word2(14, 198, 282, 76, "C code instrumented with upstream Clang", "CC=.../llvm/bin/clang CFLAGS=-fsanitize=address;", "Apple Clang's ASan fails to link with rustc's", "warm"),
+
+    # Right: Project C (diskmap)
+    '<rect x="320" y="8" width="306" height="278" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(473, 28, "Project C: diskmap (Parallel Scanner)", 10.2, "ink", 700),
+    word2(332, 40, 282, 66, "ThreadSanitizer (-Zsanitizer=thread)", "Rebuilt std with -Zbuild-std on arm64;", "parallel walk, RwLock, Atomics, duplicates", "blue"),
+    word2(332, 116, 282, 72, "Clean verification result", "23/23 tests PASS in 0.06 s with ZERO data", "races reported in the parallel scanner", "green"),
+    word2(332, 198, 282, 76, "False positive: errno of a finished thread", "macOS reuses its memory for a new thread, so", "parallel runs may warn; --test-threads=1 is clean", "warm"),
+]) + "</svg>"
+
+
+# Figure 31.14: Chapter 31 Milestone Card (31.7)
+D["731e3257-eed8"] = (
+    "<h1>Chapter 31 milestone: proptest, libFuzzer, Miri, ASan, and TSan across Projects B, C, and E</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Built &amp; Audited in Chapter 31 (NEW!)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Verified Outcomes</div></div>'
+    + checks(
+        box("Project B: proptest + code/fuzz/", "<b>crash_recovery_proptest.rs</b> (128+16+16 cases) + standalone <b>fuzz/</b> (2 libFuzzer targets + dict)", "acc"),
+        box("25.9M Fuzz Runs + Miri Clean", "<b>19.9M</b> raw + <b>6.1M</b> structured runs, 0 crashes; <b>Miri 13/13</b> on BufferView &amp; ReadBuffer", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Project E: Miri + ASan Audit", "Added <b>miri_safe</b> pure-Rust FFI guard test + <b>-Zsanitizer=address</b> for the Rust and C code", "acc"),
+        box("Miri 1/1 + ASan 8/8 Clean", "No ASan reports with libzstd's C code instrumented too; Miri stops at the first C call", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("Project C: TSan + Ch 31 Labs", "<b>-Zsanitizer=thread -Zbuild-std</b> on diskmap + 6 <b>ch31</b> modules (fakes, proptest, Miri, TSan, LLDB)", "blue"),
+        box("TSan 23/23 + 14 Unit + 2 Doc", "No data races in the parallel scanner; real Miri, TSan, E0277 &amp; rust-lldb output", "green"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Chapter 31 Complete", "Core projects are property-tested, fuzzed, Miri-checked, &amp; sanitized · Next: Chapter 32 (Logging &amp; Tracing!)", "blue")
+    + "</div>"
+)

@@ -19,6 +19,10 @@ name = "kvstore_reads"
 harness = false
 required-features = ["std"]
 
+[[test]]
+name = "crash_recovery_proptest"
+required-features = ["std"]
+
 [features]
 default = ["std"]
 alloc = []
@@ -32,3 +36,4 @@ libc = { version = "0.2.191", optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.8.2", features = ["html_reports"] }
+proptest = "1.12.0"

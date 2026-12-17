@@ -1,0 +1,34 @@
+# Fuzz targets for Project B (`kvstore`, Chapter 31). Run with cargo-fuzz:
+#   cargo +nightly fuzz run record_parser
+#   cargo +nightly fuzz run structured_records
+# Kept in a standalone workspace so the main workspace builds on stable Rust 1.100.
+[package]
+name = "kvstore-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+libfuzzer-sys = "0.4"
+project-b-kvstore = { path = "../crates/project-b-kvstore" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "record_parser"
+path = "fuzz_targets/record_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "structured_records"
+path = "fuzz_targets/structured_records.rs"
+test = false
+doc = false
+bench = false

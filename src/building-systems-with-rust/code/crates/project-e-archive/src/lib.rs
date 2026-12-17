@@ -192,4 +192,31 @@ mod tests {
             -1
         );
     }
+
+    #[test]
+    fn miri_safe_c_api_null_guards_and_error_paths() {
+        // Exercises the pure-Rust FFI boundary guards and error types without
+        // invoking compiled C libzstd symbols, so Miri can verify them directly.
+        assert_eq!(link_mode(), LinkMode::BundledStatic);
+        let mut out_size = 0xDEAD_BEEF_u64;
+        assert_eq!(
+            unsafe { archive_c_frame_content_size(core::ptr::null(), 18, &raw mut out_size) },
+            -1
+        );
+        assert_eq!(
+            unsafe { archive_c_frame_content_size(b"abc".as_ptr(), 3, core::ptr::null_mut()) },
+            -1
+        );
+        assert_eq!(
+            unsafe { archive_c_frame_content_size(b"abc".as_ptr(), 0, &raw mut out_size) },
+            -1
+        );
+        // Unchanged out-parameter proves no stray write occurred on error.
+        assert_eq!(out_size, 0xDEAD_BEEF_u64);
+        assert!(
+            ArchiveError::TruncatedFrame
+                .to_string()
+                .contains("before frame completion")
+        );
+    }
 }
