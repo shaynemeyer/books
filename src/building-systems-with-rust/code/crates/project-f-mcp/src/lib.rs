@@ -7,6 +7,7 @@ pub mod jsonrpc;
 pub mod limits;
 pub mod mcp;
 pub mod transport;
+pub mod validate;
 
 pub use jsonrpc::{
     INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND,
@@ -19,3 +20,7 @@ pub use mcp::{
     ToolRegistry,
 };
 pub use transport::{MAX_FRAME_BYTES, ServerStats, TransportError, read_bounded_line, serve_stdio};
+pub use validate::{
+    FieldSpec, FieldType, InputSchema, ValidationError, ValidationPolicy, validate_json_value,
+    validate_tool_name,
+};

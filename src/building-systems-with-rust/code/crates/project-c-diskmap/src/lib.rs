@@ -19,6 +19,7 @@ use std::io;
 use std::path::Path;
 
 pub mod archive;
+pub mod confined;
 pub mod duplicates;
 pub mod events;
 #[cfg(target_os = "macos")]
@@ -37,6 +38,7 @@ use macos as platform;
 use portable as platform;
 
 pub use archive::{ArchiveEntrySize, ArchiveSizeSummary, inspect_zstd_archive, summarize_zstd_dir};
+pub use confined::{ConfinedRoot, PathViolation};
 pub use duplicates::{
     DuplicateGroup, DuplicateReport, Sha256, find_duplicates, format_hex, sha256_bytes,
     sha256_file_cancellable,

@@ -2,6 +2,9 @@
 //! Hand-rolled Model Context Protocol (MCP) skeleton pinned to revision `2025-11-25`.
 
 use crate::jsonrpc::{RpcError, RpcRequest, RpcResponse};
+use crate::validate::{
+    InputSchema, ValidationError, ValidationPolicy, validate_json_value, validate_tool_name,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -75,6 +78,7 @@ type ToolFn = Box<dyn Fn(Value) -> Result<CallToolResult, String> + Send + Sync>
 
 struct RegisteredTool {
     definition: ToolDefinition,
+    validator: Option<InputSchema>,
     handler: ToolFn,
 }
 
@@ -97,6 +101,34 @@ impl ToolRegistry {
             definition.name.clone(),
             RegisteredTool {
                 definition,
+                validator: None,
+                handler: Box::new(handler),
+            },
+        );
+    }
+
+    /// Registers a tool with a strict runtime [`InputSchema`] validator whose
+    /// JSON Schema is also advertised directly in `tools/list`.
+    pub fn register_validated<F>(
+        &mut self,
+        name: impl Into<String>,
+        description: impl Into<String>,
+        schema: InputSchema,
+        handler: F,
+    ) where
+        F: Fn(Value) -> Result<CallToolResult, String> + Send + Sync + 'static,
+    {
+        let name = name.into();
+        let definition = ToolDefinition {
+            name: name.clone(),
+            description: description.into(),
+            input_schema: schema.to_json_schema(),
+        };
+        self.tools.insert(
+            name,
+            RegisteredTool {
+                definition,
+                validator: Some(schema),
                 handler: Box::new(handler),
             },
         );
@@ -109,6 +141,19 @@ impl ToolRegistry {
             .collect()
     }
 
+    pub fn validate(
+        &self,
+        name: &str,
+        arguments: &Value,
+        policy: &ValidationPolicy,
+    ) -> Option<Result<(), ValidationError>> {
+        let entry = self.tools.get(name)?;
+        match &entry.validator {
+            Some(schema) => Some(schema.validate(arguments, policy)),
+            None => Some(validate_json_value(arguments, policy)),
+        }
+    }
+
     pub fn call(&self, name: &str, arguments: Value) -> Option<Result<CallToolResult, String>> {
         self.tools.get(name).map(|entry| (entry.handler)(arguments))
     }
@@ -117,10 +162,13 @@ impl ToolRegistry {
 /// Stateful hand-rolled MCP server dispatching JSON-RPC 2.0 requests.
 ///
 /// Uses an [`AtomicBool`] for the `initialized` flag so `&McpServer` can be
-/// shared via `Arc<McpServer>` across concurrent request tasks (Chapter 24).
+/// shared via `Arc<McpServer>` across concurrent request tasks (Chapter 24),
+/// and enforces [`ValidationPolicy`] + per-tool [`InputSchema`] validation on
+/// every `tools/call` request (Chapter 28).
 pub struct McpServer {
     info: ServerInfo,
     tools: ToolRegistry,
+    policy: ValidationPolicy,
     initialized: AtomicBool,
 }
 
@@ -129,11 +177,18 @@ impl McpServer {
         Self {
             info,
             tools,
+            policy: ValidationPolicy::default(),
             initialized: AtomicBool::new(false),
         }
     }
 
-    /// Creates the Chapter 23 starter server with `echo` and `server_info` tools.
+    /// Overrides the global [`ValidationPolicy`] enforced on `tools/call`.
+    pub fn with_policy(mut self, policy: ValidationPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// Creates the starter server with strictly validated `echo` and `server_info` tools.
     pub fn with_starter_tools() -> Self {
         let info = ServerInfo {
             name: "systems-rust-mcp".to_owned(),
@@ -141,18 +196,10 @@ impl McpServer {
         };
         let mut tools = ToolRegistry::new();
 
-        tools.register(
-            ToolDefinition {
-                name: "echo".to_owned(),
-                description: "Echoes a text message back to the caller.".to_owned(),
-                input_schema: json!({
-                    "type": "object",
-                    "properties": {
-                        "message": { "type": "string", "description": "Text to echo back" }
-                    },
-                    "required": ["message"]
-                }),
-            },
+        tools.register_validated(
+            "echo",
+            "Echoes a text message back to the caller.",
+            InputSchema::strict().string_field("message", "Text to echo back", 1, 4_096, true),
             |args| {
                 let message = args
                     .get("message")
@@ -163,16 +210,10 @@ impl McpServer {
         );
 
         let info_copy = info.clone();
-        tools.register(
-            ToolDefinition {
-                name: "server_info".to_owned(),
-                description: "Returns the server name, crate version, and MCP protocol revision."
-                    .to_owned(),
-                input_schema: json!({
-                    "type": "object",
-                    "properties": {}
-                }),
-            },
+        tools.register_validated(
+            "server_info",
+            "Returns the server name, crate version, and MCP protocol revision.",
+            InputSchema::strict(),
             move |_args| {
                 Ok(CallToolResult::text(format!(
                     "{} {} (MCP {})",
@@ -248,10 +289,27 @@ impl McpServer {
             );
         };
 
+        if let Err(err) = validate_tool_name(name, &self.policy) {
+            return RpcResponse::err(Some(id), RpcError::invalid_params(err.to_string()));
+        }
+
         let arguments = params_obj
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
+
+        match self.tools.validate(name, &arguments, &self.policy) {
+            None => {
+                return RpcResponse::err(
+                    Some(id),
+                    RpcError::invalid_params(format!("unknown tool `{name}`")),
+                );
+            }
+            Some(Err(err)) => {
+                return RpcResponse::err(Some(id), RpcError::invalid_params(err.to_string()));
+            }
+            Some(Ok(())) => {}
+        }
 
         match self.tools.call(name, arguments) {
             None => RpcResponse::err(

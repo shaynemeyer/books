@@ -16,6 +16,7 @@
 use crate::buffer::ReadBuffer;
 use crate::guard::LockFile;
 use crate::record::{HEADER_SIZE, Header, RecordKind, decode_record, encode_record};
+use crate::security::{OpenLimits, check_log_file_metadata};
 use crate::sync::{SyncMode, sync_file, sync_parent_dir};
 use crate::wal::{AppendLog, LogError};
 use std::collections::HashMap;
@@ -71,8 +72,18 @@ struct ScanOutcome {
 impl KvEngine {
     /// Opens or creates a `KvEngine` inside `dir`, acquiring `kvstore.lock`,
     /// recovering from any torn/corrupted tails or uncommitted data-file writes,
-    /// and rebuilding the live in-memory index.
+    /// and rebuilding the live in-memory index under [`OpenLimits::default`].
     pub fn open(dir: impl AsRef<Path>, sync_mode: SyncMode) -> Result<Self, LogError> {
+        Self::open_with_limits(dir, sync_mode, OpenLimits::default())
+    }
+
+    /// Opens or creates a `KvEngine` inside `dir` while enforcing explicit
+    /// untrusted-file security limits ([`OpenLimits`]).
+    pub fn open_with_limits(
+        dir: impl AsRef<Path>,
+        sync_mode: SyncMode,
+        limits: OpenLimits,
+    ) -> Result<Self, LogError> {
         let dir = dir.as_ref().to_path_buf();
         fs::create_dir_all(&dir)?;
 
@@ -80,9 +91,9 @@ impl KvEngine {
         let data_path = dir.join("data.log");
         let wal_path = dir.join("wal.log");
 
-        // 1. Recover `data.log` by verifying every record's CRC32 and truncating
-        //    any torn or corrupted tail bytes cleanly.
-        let data_scan = scan_and_truncate_tail(&data_path, sync_mode)?;
+        // 1. Recover `data.log` by verifying every record's CRC32 and enforcing
+        //    file-size, symlink, and record-count bounds before allocating.
+        let data_scan = scan_and_truncate_tail(&data_path, sync_mode, limits)?;
         let mut index = HashMap::new();
         for (offset, rec) in &data_scan.records {
             match rec.kind {
@@ -97,7 +108,7 @@ impl KvEngine {
 
         // 2. Recover `wal.log` and replay any committed records newer than the
         //    last durable record in `data.log`.
-        let wal_scan = scan_and_truncate_tail(&wal_path, sync_mode)?;
+        let wal_scan = scan_and_truncate_tail(&wal_path, sync_mode, limits)?;
         let mut data = AppendLog::open(&data_path, sync_mode)?;
         let mut replayed_wal_records = 0;
         let mut max_ts = data_scan.max_timestamp;
@@ -209,6 +220,13 @@ impl KvEngine {
         file.read_exact(&mut raw[HEADER_SIZE..])?;
 
         let (record, _) = decode_record(&raw)?;
+        if record.header.kind != RecordKind::Put || record.key != key {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "on-disk record at indexed offset does not match requested key",
+            )
+            .into());
+        }
         Ok(Some(record.value.to_vec()))
     }
 
@@ -330,16 +348,22 @@ impl KvEngine {
     }
 }
 
-fn scan_and_truncate_tail(path: &Path, sync_mode: SyncMode) -> Result<ScanOutcome, LogError> {
-    if !path.exists() {
-        return Ok(ScanOutcome {
-            records: Vec::new(),
-            truncated_bytes: 0,
-            max_timestamp: 0,
-        });
-    }
-
-    let file_len = fs::metadata(path)?.len();
+fn scan_and_truncate_tail(
+    path: &Path,
+    sync_mode: SyncMode,
+    limits: OpenLimits,
+) -> Result<ScanOutcome, LogError> {
+    let file_len = match check_log_file_metadata(path, limits) {
+        Ok(len) => len,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            return Ok(ScanOutcome {
+                records: Vec::new(),
+                truncated_bytes: 0,
+                max_timestamp: 0,
+            });
+        }
+        Err(err) => return Err(err.into()),
+    };
     if file_len == 0 {
         return Ok(ScanOutcome {
             records: Vec::new(),
@@ -363,6 +387,16 @@ fn scan_and_truncate_tail(path: &Path, sync_mode: SyncMode) -> Result<ScanOutcom
     for item in buf.as_view().scan() {
         match item {
             Ok((offset, rec)) => {
+                if records.len() >= limits.max_records {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "log file exceeds maximum allowed {} records",
+                            limits.max_records
+                        ),
+                    )
+                    .into());
+                }
                 let rec_len = rec
                     .header
                     .record_size()
@@ -379,7 +413,10 @@ fn scan_and_truncate_tail(path: &Path, sync_mode: SyncMode) -> Result<ScanOutcom
                     },
                 ));
             }
-            Err(_) => {
+            Err(layout_err) => {
+                if !limits.allow_tail_truncation {
+                    return Err(LogError::Layout(layout_err));
+                }
                 // Torn write or corrupted CRC32 at the log tail: stop here and
                 // truncate back to the last intact record boundary.
                 break;

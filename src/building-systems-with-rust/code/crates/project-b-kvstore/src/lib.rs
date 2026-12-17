@@ -42,6 +42,8 @@ pub mod mmap;
 pub mod protocol;
 pub mod record;
 #[cfg(feature = "std")]
+pub mod security;
+#[cfg(feature = "std")]
 pub mod server;
 #[cfg(feature = "std")]
 pub mod shutdown;
@@ -72,6 +74,10 @@ pub use record::encode_record;
 pub use record::{
     HEADER_SIZE, Header, LayoutError, MAX_KEY_LEN, MAX_VALUE_LEN, Record, RecordKind,
     decode_record, encode_record_into,
+};
+#[cfg(feature = "std")]
+pub use security::{
+    AuditError, AuditReport, DEFAULT_MAX_LOG_BYTES, DEFAULT_MAX_RECORDS, OpenLimits, audit_log_file,
 };
 #[cfg(feature = "std")]
 pub use server::{BlockingServer, KvClient};
