@@ -6,6 +6,7 @@ members = [
     "crates/project-b-kvstore",
     "crates/project-c-diskmap",
     "crates/project-d-etl",
+    "crates/project-f-mcp",
 ]
 
 [workspace.package]

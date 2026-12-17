@@ -1,0 +1,12 @@
+kind,concurrency,median_ms,us_per_unit
+os_thread,100,1.544,15.44
+os_thread,500,6.302,12.60
+os_thread,1000,14.565,14.57
+tokio_current_thread,100,0.038,0.38
+tokio_multi_thread,100,0.037,0.37
+tokio_current_thread,500,0.163,0.33
+tokio_multi_thread,500,0.341,0.68
+tokio_current_thread,1000,0.331,0.33
+tokio_multi_thread,1000,0.706,0.71
+tokio_current_thread,10000,3.122,0.31
+tokio_multi_thread,10000,7.034,0.70

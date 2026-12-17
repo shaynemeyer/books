@@ -1,0 +1,334 @@
+#![forbid(unsafe_code)]
+//! Hand-rolled Model Context Protocol (MCP) skeleton pinned to revision `2025-11-25`.
+
+use crate::jsonrpc::{RpcError, RpcRequest, RpcResponse};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// Pinned MCP specification revision implemented by this Chapter 23 skeleton.
+pub const MCP_PROTOCOL_VERSION: &str = "2025-11-25";
+
+/// Identifying metadata returned during the `initialize` handshake.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerInfo {
+    pub name: String,
+    pub version: String,
+}
+
+/// Public schema metadata returned for each tool in `tools/list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolDefinition {
+    pub name: String,
+    pub description: String,
+    #[serde(rename = "inputSchema")]
+    pub input_schema: Value,
+}
+
+/// Single content item in a `tools/call` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolContent {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub text: String,
+}
+
+impl ToolContent {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            kind: "text".to_owned(),
+            text: text.into(),
+        }
+    }
+}
+
+/// Result payload returned by `tools/call`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CallToolResult {
+    pub content: Vec<ToolContent>,
+    #[serde(
+        rename = "isError",
+        default,
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub is_error: bool,
+}
+
+impl CallToolResult {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            content: vec![ToolContent::text(text)],
+            is_error: false,
+        }
+    }
+
+    pub fn error_text(text: impl Into<String>) -> Self {
+        Self {
+            content: vec![ToolContent::text(text)],
+            is_error: true,
+        }
+    }
+}
+
+type ToolFn = Box<dyn Fn(Value) -> Result<CallToolResult, String> + Send + Sync>;
+
+struct RegisteredTool {
+    definition: ToolDefinition,
+    handler: ToolFn,
+}
+
+/// Pluggable registry of MCP tools (extended with Projects B, C, and D in Chapter 33).
+#[derive(Default)]
+pub struct ToolRegistry {
+    tools: BTreeMap<String, RegisteredTool>,
+}
+
+impl ToolRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register<F>(&mut self, definition: ToolDefinition, handler: F)
+    where
+        F: Fn(Value) -> Result<CallToolResult, String> + Send + Sync + 'static,
+    {
+        self.tools.insert(
+            definition.name.clone(),
+            RegisteredTool {
+                definition,
+                handler: Box::new(handler),
+            },
+        );
+    }
+
+    pub fn definitions(&self) -> Vec<ToolDefinition> {
+        self.tools
+            .values()
+            .map(|entry| entry.definition.clone())
+            .collect()
+    }
+
+    pub fn call(&self, name: &str, arguments: Value) -> Option<Result<CallToolResult, String>> {
+        self.tools.get(name).map(|entry| (entry.handler)(arguments))
+    }
+}
+
+/// Stateful hand-rolled MCP server dispatching JSON-RPC 2.0 requests.
+pub struct McpServer {
+    info: ServerInfo,
+    tools: ToolRegistry,
+    initialized: bool,
+}
+
+impl McpServer {
+    pub fn new(info: ServerInfo, tools: ToolRegistry) -> Self {
+        Self {
+            info,
+            tools,
+            initialized: false,
+        }
+    }
+
+    /// Creates the Chapter 23 starter server with `echo` and `server_info` tools.
+    pub fn with_starter_tools() -> Self {
+        let info = ServerInfo {
+            name: "systems-rust-mcp".to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+        };
+        let mut tools = ToolRegistry::new();
+
+        tools.register(
+            ToolDefinition {
+                name: "echo".to_owned(),
+                description: "Echoes a text message back to the caller.".to_owned(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "message": { "type": "string", "description": "Text to echo back" }
+                    },
+                    "required": ["message"]
+                }),
+            },
+            |args| {
+                let message = args
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "missing required string field `message`".to_owned())?;
+                Ok(CallToolResult::text(message))
+            },
+        );
+
+        let info_copy = info.clone();
+        tools.register(
+            ToolDefinition {
+                name: "server_info".to_owned(),
+                description: "Returns the server name, crate version, and MCP protocol revision."
+                    .to_owned(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {}
+                }),
+            },
+            move |_args| {
+                Ok(CallToolResult::text(format!(
+                    "{} {} (MCP {})",
+                    info_copy.name, info_copy.version, MCP_PROTOCOL_VERSION
+                )))
+            },
+        );
+
+        Self::new(info, tools)
+    }
+
+    pub fn is_initialized(&self) -> bool {
+        self.initialized
+    }
+
+    pub fn tools_mut(&mut self) -> &mut ToolRegistry {
+        &mut self.tools
+    }
+
+    /// Dispatches one validated JSON-RPC request or notification.
+    ///
+    /// Returns `None` for notifications (per JSON-RPC 2.0, notifications never receive a reply).
+    pub fn handle_request(&mut self, req: RpcRequest) -> Option<RpcResponse> {
+        let Some(id) = req.id else {
+            // Notifications produce no response.
+            if req.method == "notifications/initialized" {
+                self.initialized = true;
+            }
+            return None;
+        };
+
+        let response = match req.method.as_str() {
+            "initialize" => RpcResponse::ok(
+                id,
+                json!({
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {
+                        "tools": {}
+                    },
+                    "serverInfo": self.info
+                }),
+            ),
+            "ping" => RpcResponse::ok(id, json!({})),
+            "tools/list" => RpcResponse::ok(
+                id,
+                json!({
+                    "tools": self.tools.definitions()
+                }),
+            ),
+            "tools/call" => self.handle_tool_call(id, req.params),
+            other => RpcResponse::err(Some(id), RpcError::method_not_found(other)),
+        };
+
+        Some(response)
+    }
+
+    fn handle_tool_call(
+        &self,
+        id: crate::jsonrpc::RequestId,
+        params: Option<Value>,
+    ) -> RpcResponse {
+        let Some(params_obj) = params.as_ref().and_then(Value::as_object) else {
+            return RpcResponse::err(
+                Some(id),
+                RpcError::invalid_params("`params` must be an object with `name`"),
+            );
+        };
+
+        let Some(name) = params_obj.get("name").and_then(Value::as_str) else {
+            return RpcResponse::err(
+                Some(id),
+                RpcError::invalid_params("missing string `params.name`"),
+            );
+        };
+
+        let arguments = params_obj
+            .get("arguments")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+
+        match self.tools.call(name, arguments) {
+            None => RpcResponse::err(
+                Some(id),
+                RpcError::invalid_params(format!("unknown tool `{name}`")),
+            ),
+            Some(Ok(result)) => match serde_json::to_value(result) {
+                Ok(val) => RpcResponse::ok(id, val),
+                Err(e) => RpcResponse::err(Some(id), RpcError::internal(e.to_string())),
+            },
+            Some(Err(msg)) => {
+                let err_result = CallToolResult::error_text(msg);
+                match serde_json::to_value(err_result) {
+                    Ok(val) => RpcResponse::ok(id, val),
+                    Err(e) => RpcResponse::err(Some(id), RpcError::internal(e.to_string())),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jsonrpc::{INVALID_PARAMS, METHOD_NOT_FOUND, parse_request};
+
+    #[test]
+    fn mcp_lifecycle_and_tool_dispatch() {
+        let mut server = McpServer::with_starter_tools();
+        assert!(!server.is_initialized());
+
+        let init = parse_request(
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"0.1"}}}"#,
+        )
+        .unwrap();
+        let reply = server.handle_request(init).unwrap();
+        assert_eq!(
+            reply.result.unwrap()["protocolVersion"],
+            MCP_PROTOCOL_VERSION
+        );
+
+        let notif =
+            parse_request(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).unwrap();
+        assert!(server.handle_request(notif).is_none());
+        assert!(server.is_initialized());
+
+        let list = parse_request(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
+        let tools = server.handle_request(list).unwrap().result.unwrap();
+        assert_eq!(tools["tools"].as_array().unwrap().len(), 2);
+
+        let call = parse_request(
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hello mcp"}}}"#,
+        )
+        .unwrap();
+        let res = server.handle_request(call).unwrap().result.unwrap();
+        assert_eq!(res["content"][0]["text"], "hello mcp");
+
+        let unknown_tool = parse_request(
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            server
+                .handle_request(unknown_tool)
+                .unwrap()
+                .error
+                .unwrap()
+                .code,
+            INVALID_PARAMS
+        );
+
+        let unknown_method =
+            parse_request(r#"{"jsonrpc":"2.0","id":5,"method":"resources/unknown"}"#).unwrap();
+        assert_eq!(
+            server
+                .handle_request(unknown_method)
+                .unwrap()
+                .error
+                .unwrap()
+                .code,
+            METHOD_NOT_FOUND
+        );
+    }
+}

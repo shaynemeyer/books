@@ -1484,3 +1484,524 @@ D["722ea1b0-ed9f"] = (
 )
 
 
+# =============================================================================
+# Chapter 23: Asynchronous Programming with Futures
+# =============================================================================
+
+
+def async_scale_bars():
+    path = Path(__file__).resolve().parent / "async_scale.csv"
+    rows = []
+    with path.open() as fh:
+        for row in csv.DictReader(fh):
+            rows.append((row["kind"], int(row["concurrency"]), float(row["median_ms"]), float(row["us_per_unit"])))
+    # Show the key C10K scaling points: 1,000 OS threads vs 1,000 & 10,000 Tokio tasks
+    selected = [
+        ("1,000 OS threads (2 MiB stacks)", "os_thread", 1000, "var(--acc-bg)", "var(--acc-border)"),
+        ("500 OS threads (2 MiB stacks)", "os_thread", 500, "var(--warm-bg)", "var(--warm-border)"),
+        ("1,000 Tokio multi_thread tasks", "tokio_multi_thread", 1000, "var(--blue-bg)", "var(--blue-border)"),
+        ("1,000 Tokio current_thread tasks", "tokio_current_thread", 1000, "var(--green-bg)", "var(--green-border)"),
+        ("10,000 Tokio multi_thread tasks", "tokio_multi_thread", 10000, "var(--blue-bg)", "var(--blue-border)"),
+        ("10,000 Tokio current_thread tasks", "tokio_current_thread", 10000, "var(--green-bg)", "var(--green-border)"),
+    ]
+    lookup = {(k, c): (ms, us) for k, c, ms, us in rows}
+    max_ms = max(lookup[(k, c)][0] for _, k, c, _, _ in selected)
+    out = []
+    y = 40
+    bar_x = 248
+    max_w = 216
+    for label, kind, conc, fill, stroke in selected:
+        ms, us = lookup[(kind, conc)]
+        w = max(8.0, (ms / max_ms) * max_w)
+        out.append(line_of(2, y + 16, label, 9.7, "ink", 650))
+        out.append(
+            f'<rect x="{bar_x}" y="{y}" width="{w:.1f}" height="24" rx="3" '
+            f'fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>'
+        )
+        out.append(
+            line_of(
+                bar_x + w + 8,
+                y + 16,
+                f"{ms + 1e-9:.2f} ms ({us:.2f} us/ea)",
+                9.3,
+                "ink",
+                650,
+                CODE,
+            )
+        )
+        y += 34
+    return "".join(out)
+
+
+# Chapter 23: concept map (23.0)
+D["a231c5e4-10d3"] = "<h1>Chapter 23 at a glance: futures, async/await, executors, async I/O, channels, and Project F</h1>" + DOWN.join([
+    band("Why async and the Future trait (23.1 and 23.2)",
+         box("The C10K problem", "10,000+ idle connections without 10,000 2 MiB OS thread stacks", "blue"),
+         box("Future::poll &amp; Waker", "Lazy zero-cost state machines polled via Pin&lt;&amp;mut Self&gt; &amp; Context", "blue")),
+    band("Compiler lowering and runtimes (23.3 and 23.4)",
+         box("async / await &amp; Pin", "Compiler state-machine enums, self-borrows &amp; Send across .await", "acc"),
+         box("Executors &amp; scheduling", "MiniExecutor from std::task::Wake; Tokio work-stealing &amp; spawn_blocking", "acc")),
+    band("Async I/O, channels, and control flow (23.5, 23.6 and 23.7)",
+         box("epoll / kqueue / IOCP", "Nonblocking I/O driver wiring kernel readiness to Waker::wake()", "warm"),
+         box("mpsc, oneshot &amp; watch", "Async backpressure, RPC replies &amp; latest-value shutdown broadcasts", "warm"),
+         box("Cancel, join! &amp; select!", "Drop-based cancellation, try_join!, and cancel-safety rules", "warm")),
+    band("Put it together (23.8)",
+         box("Project F launches: mcp", "Hand-rolled async JSON-RPC 2.0 MCP server skeleton over stdio", "green")),
+])
+
+
+# Chapter 23: OS threads vs async tasks memory & scheduling model (23.1)
+D["b232d6f5-21e4"] = """<h1>C10K scaling: 10,000 OS threads allocate gigabytes of stacks; 10,000 async tasks fit in megabytes</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("ck23") + "".join([
+    # Left panel: 1:1 OS threads
+    '<rect x="2" y="8" width="298" height="270" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(151, 30, "1:1 OS Thread per Connection", 11.4, "ink", 700),
+    word(16, 44, 270, 44, "Thread #1 (2 MiB default stack)", "blocked in read() — kernel context", "warm"),
+    word(16, 96, 270, 44, "Thread #2 (2 MiB default stack)", "blocked in read() — kernel context", "warm"),
+    cline(151, 156, "... 9,997 more kernel threads ...", 10.0, "muted", 650),
+    word(16, 168, 270, 44, "Thread #10,000 (2 MiB stack)", "blocked in read() — kernel context", "warm"),
+    '<rect x="16" y="222" width="270" height="44" rx="4" fill="var(--box-bg)" stroke="var(--svg-red)" stroke-width="1.3"/>',
+    cline(151, 240, "~20 GiB virtual stacks + heavy", 9.8, "ink", 700),
+    cline(151, 256, "kernel scheduler &amp; TLB thrashing", 9.4, "muted"),
+
+    # Right panel: M:N async tasks
+    '<rect x="322" y="8" width="304" height="270" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(474, 30, "M:N Async Tasks on N Worker Threads", 11.4, "ink", 700),
+    '<rect x="336" y="44" width="276" height="96" rx="4" fill="var(--box-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+    cline(474, 62, "10,000 Future state machines (heap)", 10.2, "ink", 700),
+    '<rect x="348" y="72" width="58" height="26" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(377, 89, "Task 1", 9.0, "ink", 650),
+    '<rect x="412" y="72" width="58" height="26" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(441, 89, "Task 2", 9.0, "ink", 650),
+    '<rect x="476" y="72" width="58" height="26" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(505, 89, "Task 3", 9.0, "ink", 650),
+    '<rect x="540" y="72" width="60" height="26" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(570, 89, "...10k", 9.0, "ink", 650),
+    cline(474, 122, "Only live locals across .await (&lt; 512 B each)", 9.4, "muted"),
+
+    '<path d="M474 140 V164" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#ck23)"/>',
+    word2(336, 168, 276, 44, "Tokio Executor + epoll/kqueue/IOCP", "Multiplexes all 10k sockets on CPU cores", "", "blue"),
+    '<rect x="336" y="222" width="276" height="44" rx="4" fill="var(--box-bg)" stroke="var(--green-border)" stroke-width="1.3"/>',
+    cline(474, 240, "User-space poll() switches in ~300 ns", 9.8, "ink", 700),
+    cline(474, 256, "10,000 tasks run cleanly on 1 OS thread!", 9.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: Real scaling benchmark from async_scale.csv (23.1)
+D["c233e706-32f5"] = """<h1>Measured spawn + wake + join latency: OS threads vs Tokio tasks (lower ms is faster)</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    line_of(2, 16, "Median of 9 release runs · Apple M4 Pro · macOS 27.2 · Rust 1.100.0 · Tokio 1.54.2 (async_scale.csv)", 9.9, "muted"),
+    async_scale_bars(),
+    '<rect x="2" y="250" width="624" height="40" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 267, "1,000 Tokio current_thread tasks finish in 0.33 ms (44x faster than 1,000 OS threads at 14.57 ms).", 9.7, "ink", 650),
+    line_of(12, 283, "10,000 Tokio tasks finish in 3.12 ms — 4.7x faster than spawning just 1,000 OS threads!", 9.7, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: Future::poll & Waker handshake sequence (23.2)
+D["d234f817-4306"] = """<h1>Pull-based Future::poll and Waker handshake: futures do zero work until polled</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("fp23") + "".join([
+    # 3 vertical lanes: Executor, Future, Reactor/Timer
+    word(8, 8, 174, 38, "Executor", "owns ready queue", "blue"),
+    word(226, 8, 176, 38, "Future (pinned)", "impl Future::poll", "acc"),
+    word(444, 8, 176, 38, "Reactor / Timer", "OS kqueue or thread", "green"),
+
+    '<path d="M95 46 V264" stroke="var(--blue-border)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    '<path d="M314 46 V264" stroke="var(--acc-border)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    '<path d="M532 46 V264" stroke="var(--green-border)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+
+    # Step 1: poll(Pin<&mut Self>, &mut cx)
+    '<path d="M95 72 H308" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#fp23)"/>',
+    cline(202, 65, "1. poll(Pin&lt;&amp;mut Self&gt;, &amp;mut cx)", 9.6, "ink", 700, CODE),
+
+    # Step 2: clone waker into shared state
+    '<path d="M314 102 H526" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#fp23)"/>',
+    cline(423, 95, "2. store waker.clone_from(cx.waker())", 9.3, "ink", 650, CODE),
+
+    # Step 3: return Poll::Pending
+    '<path d="M314 134 H101" fill="none" stroke="var(--warm-border)" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#fp23)"/>',
+    cline(206, 127, "3. return Poll::Pending (task sleeps!)", 9.6, "ink", 700),
+
+    # Step 4: event completes -> waker.wake()
+    '<rect x="448" y="152" width="168" height="28" rx="4" fill="var(--green-bg)" stroke="var(--green-border)"/>',
+    cline(532, 170, "4. Timer / Socket ready!", 9.8, "ink", 700),
+    '<path d="M448 166 H101" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#fp23)"/>',
+    cline(274, 159, "5. waker.wake() -&gt; push task back onto ready queue", 9.6, "ink", 700),
+
+    # Step 5: re-poll -> Poll::Ready(val)
+    '<path d="M95 206 H308" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#fp23)"/>',
+    cline(202, 199, "6. re-poll(Pin&lt;&amp;mut Self&gt;, &amp;mut cx)", 9.0, "ink", 700, CODE),
+    '<path d="M314 238 H101" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#fp23)"/>',
+    cline(206, 231, "7. return Poll::Ready(output)", 9.8, "ink", 700, CODE),
+
+    '<rect x="2" y="272" width="624" height="32" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 292, "Contract: returning Pending without registering the Waker hangs forever; never poll again after Ready.", 9.8, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 23: async fn lowering to self-referential enum & Pin (23.3)
+D["e2350928-5417"] = """<h1>How rustc lowers async fn: a self-referential state-machine enum that requires Pin</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("sm23") + "".join([
+    # Left: async fn source
+    '<rect x="2" y="8" width="234" height="248" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(119, 28, "Source: async fn (ch23/async_await)", 10.2, "ink", 700),
+    line_of(12, 54, "async fn slice_across_await() {", 9.2, "ink", 650, CODE),
+    line_of(12, 74, "  let buf = String::from(...);", 9.2, "ink", 650, CODE),
+    line_of(12, 94, "  let word: &amp;str = &amp;buf[..5];", 9.2, "ink", 700, CODE),
+    '<rect x="10" y="106" width="218" height="24" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)"/>',
+    line_of(14, 122, "  yield_now().await; // suspend", 9.2, "ink", 700, CODE),
+    line_of(12, 150, "  word.len()", 9.2, "ink", 650, CODE),
+    line_of(12, 170, "}", 9.2, "ink", 650, CODE),
+    '<rect x="12" y="190" width="214" height="54" rx="4" fill="var(--box-bg)" stroke="var(--blue-border)"/>',
+    cline(119, 209, "`word` borrows `buf` across", 9.4, "ink", 700),
+    cline(119, 225, ".await =&gt; Future is !Unpin!", 9.4, "ink", 650, CODE),
+    cline(119, 239, "(Keeps Ch 11.5 Pin promise!)", 8.8, "muted"),
+
+    '<path d="M236 132 H268" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#sm23)"/>',
+
+    # Right: lowered state-machine enum
+    '<rect x="272" y="8" width="354" height="248" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(449, 28, "Compiler-Generated Anonymous Enum (impl Future)", 10.4, "ink", 700),
+
+    word(286, 42, 326, 42, "State 0: Start", "no locals constructed yet", "grey"),
+    '<path d="M449 84 V102" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sm23)"/>',
+
+    '<rect x="286" y="104" width="326" height="82" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(449, 122, "State 1: SuspendedAtYield (pinned in memory!)", 9.8, "ink", 700),
+    '<rect x="298" y="132" width="132" height="44" rx="3" fill="var(--box-bg)" stroke="var(--blue-border)"/>',
+    cline(364, 150, "buf: String", 9.4, "ink", 700, CODE),
+    cline(364, 166, "addr 0x1000", 8.8, "muted", 600, CODE),
+    '<rect x="466" y="132" width="134" height="44" rx="3" fill="var(--box-bg)" stroke="var(--acc-border)"/>',
+    cline(533, 150, "word: &amp;str", 9.4, "ink", 700, CODE),
+    cline(533, 166, "ptr -&gt; buf[..5]", 8.8, "ink", 650, CODE),
+    '<path d="M466 154 H434" fill="none" stroke="var(--svg-red)" stroke-width="1.7" marker-end="url(#sm23)"/>',
+
+    '<path d="M449 186 V204" fill="none" stroke="var(--arrow)" stroke-width="1.5" marker-end="url(#sm23)"/>',
+    word(286, 206, 326, 38, "State 2: Done", "returns Poll::Ready(5); drops buf", "green"),
+
+    '<rect x="2" y="268" width="624" height="34" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.2"/>',
+    cline(314, 289, "Pin&lt;&amp;mut Self&gt; (via Box::pin or std::pin::pin!) guarantees State 1 never moves while `word` points into `buf`.", 9.6, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 23: Send across .await points (23.3)
+D["f2361a39-6528"] = """<h1>Send across .await: any local alive across a suspension point enters the Future's type</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + marker("sd23") + "".join([
+    # Left: MutexGuard held across .await (FAILS)
+    '<rect x="2" y="8" width="302" height="266" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    cline(153, 28, "REJECTED by tokio::spawn (!Send)", 10.6, "ink", 700),
+    line_of(14, 52, "let mut g = counter.lock().unwrap();", 9.0, "ink", 700, CODE),
+    '<rect x="12" y="64" width="280" height="26" rx="3" fill="var(--acc-bg)" stroke="var(--svg-red)"/>',
+    line_of(18, 81, "yield_now().await;  // g still alive!", 9.0, "ink", 700, CODE),
+    line_of(14, 108, "*g += 1;", 9.0, "ink", 650, CODE),
+
+    word2(14, 124, 278, 72, "State enum holds MutexGuard&lt;'_, u64&gt;", "MutexGuard is !Send (Ch 20.3)!", "Work-stealing could unlock on wrong OS thread", "acc"),
+    '<rect x="14" y="206" width="278" height="56" rx="4" fill="var(--box-bg)" stroke="var(--svg-red)"/>',
+    cline(153, 226, "error: future cannot be sent", 9.6, "ink", 700, CODE),
+    cline(153, 242, "between threads safely", 9.6, "ink", 700, CODE),
+    cline(153, 256, "(same for Rc&lt;T&gt; across .await)", 8.8, "muted"),
+
+    # Right: scoped guard dropped before .await (PASSES)
+    '<rect x="322" y="8" width="304" height="266" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(474, 28, "ACCEPTED by tokio::spawn (Send!)", 10.6, "ink", 700),
+    '<rect x="334" y="42" width="280" height="52" rx="3" fill="var(--box-bg)" stroke="var(--green-border)"/>',
+    line_of(342, 58, "let val = {", 9.0, "ink", 650, CODE),
+    line_of(342, 74, "  let mut g = counter.lock().unwrap();", 9.0, "ink", 650, CODE),
+    line_of(342, 88, "  *g += 1; *g }; // g dropped here!", 9.0, "ink", 700, CODE),
+    '<rect x="334" y="102" width="280" height="24" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    line_of(342, 118, "yield_now().await;  // only u64 alive", 9.0, "ink", 700, CODE),
+
+    word2(334, 138, 280, 62, "State enum holds only `val: u64`", "u64 is Send =&gt; Future is Send!", "Also prevents blocking-lock deadlocks!", "green"),
+    '<rect x="334" y="210" width="280" height="52" rx="4" fill="var(--box-bg)" stroke="var(--green-border)"/>',
+    cline(474, 230, "Rule: drop std::sync::MutexGuard", 9.6, "ink", 700),
+    cline(474, 248, "before .await (or use tokio::sync::Mutex)", 9.2, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: Executors, Tokio work-stealing & spawn_blocking (23.4)
+D["02372b4a-7639"] = """<h1>Tokio multi-thread scheduler: per-worker queues, work stealing, and spawn_blocking pool</h1>
+<svg viewBox="0 0 628 326" width="628" height="326">""" + marker("ex23") + "".join([
+    # Top: Global injection queue
+    word(174, 8, 280, 44, "Global Injection Queue", "Tasks spawned from outside workers", "blue"),
+    '<path d="M244 52 L134 86" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#ex23)"/>',
+    '<path d="M384 52 L394 86" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#ex23)"/>',
+
+    # Worker 0 and Worker 1
+    '<rect x="2" y="90" width="234" height="132" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(119, 110, "Async Worker 0 (OS Thread)", 10.4, "ink", 700),
+    word(14, 120, 210, 44, "Local Run Queue [T1, T2, T3]", "LIFO slot + 256-slot ring", "box"),
+    word(14, 170, 210, 44, "Polls fast nonblocking tasks", "coop budget prevents starvation", "green"),
+
+    '<rect x="278" y="90" width="234" height="132" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(395, 110, "Async Worker 1 (OS Thread)", 10.4, "ink", 700),
+    word(290, 120, 210, 44, "Local Run Queue [empty!]", "idle -&gt; steals half of Worker 0", "warm"),
+    word(290, 170, 210, 44, "Steals T2, T3 via atomic queue", "balances load across cores", "green"),
+
+    # Work-stealing arrow between Worker 0 and Worker 1
+    '<path d="M236 142 H274" fill="none" stroke="var(--acc-border)" stroke-width="1.9" marker-end="url(#ex23)"/>',
+    cline(255, 134, "steal", 9.2, "ink", 700),
+
+    # Right: Blocking thread pool
+    '<rect x="526" y="90" width="100" height="132" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(576, 112, "Blocking Pool", 9.6, "ink", 700),
+    cline(576, 136, "spawn_blocking", 8.6, "ink", 650, CODE),
+    cline(576, 158, "CPU hashing,", 8.8, "muted"),
+    cline(576, 176, "tokio::fs,", 8.8, "muted", 600, CODE),
+    cline(576, 194, "SQLite / FFI", 8.8, "muted"),
+
+    '<path d="M512 192 H524" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#ex23)"/>',
+
+    # Bottom golden rule box
+    '<rect x="2" y="236" width="624" height="82" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(14, 256, "Golden rule of async runtimes: NEVER block an async worker thread!", 10.8, "ink", 700),
+    line_of(14, 276, "• Calling std::thread::sleep, heavy SHA-256, or blocking fs::read on Worker 0 stalls EVERY task in its queue!", 9.6, "ink"),
+    line_of(14, 296, "• Offload blocking/CPU work to tokio::task::spawn_blocking — or choose current_thread for simple stdio CLI tools.", 9.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: Async I/O Reactor wiring epoll/kqueue/IOCP to Waker (23.5)
+D["12383c5b-874a"] = """<h1>Async I/O under the hood: how Tokio's mio reactor turns OS readiness into Waker::wake()</h1>
+<svg viewBox="0 0 628 298" width="628" height="298">""" + marker("io23") + "".join([
+    # Top row: Task -> Nonblocking socket -> Kernel I/O Driver
+    word2(2, 14, 188, 78, "1. Async Task", "stream.read(&amp;mut buf).await", "syscall returns EAGAIN", "blue"),
+    '<path d="M190 53 H216" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#io23)"/>',
+    word2(220, 14, 188, 78, "2. Tokio I/O Driver (mio)", "stores cx.waker() by fd Token", "returns Poll::Pending", "acc"),
+    '<path d="M408 53 H434" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#io23)"/>',
+    word2(438, 14, 188, 78, "3. OS Kernel Readiness", "Linux: epoll · macOS: kqueue", "Windows: AFD / IOCP", "green"),
+
+    # Return path: Packet arrives -> Kernel wakes driver -> Waker -> Executor re-polls
+    '<path d="M532 92 V132" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#io23)"/>',
+    word2(438, 136, 188, 74, "4. Socket Readable!", "NIC delivers TCP packet", "kernel returns ready Token", "green"),
+    '<path d="M438 173 H412" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#io23)"/>',
+    word2(220, 136, 188, 74, "5. Driver Calls Waker", "looks up Token -&gt; Waker", "calls waker.wake()!", "acc"),
+    '<path d="M220 173 H194" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#io23)"/>',
+    word2(2, 136, 188, 74, "6. Task Re-Polled", "read() copies ready bytes", "returns Poll::Ready(Ok(n))", "blue"),
+
+    # Bottom note on tokio::fs vs sockets/pipes
+    '<rect x="2" y="226" width="624" height="64" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 246, "Why tokio::fs uses spawn_blocking (not epoll/kqueue):", 10.4, "ink", 700),
+    line_of(14, 264, "• Regular disk files on POSIX are always reported 'ready' by epoll/kqueue even when disk I/O blocks.", 9.5, "ink"),
+    line_of(14, 280, "• Tokio delegates tokio::fs to spawn_blocking (while Linux io_uring async file I/O remains unstable).", 9.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: Async channels side by side (23.6)
+D["22394d6c-985b"] = """<h1>Tokio async channels (tokio::sync): mpsc, oneshot, watch, and broadcast compared</h1>
+<svg viewBox="0 0 628 330" width="628" height="330">""" + marker("ch23") + "".join([
+    # Q1: mpsc
+    '<rect x="2" y="8" width="306" height="150" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    line_of(14, 28, "1. tokio::sync::mpsc (many -&gt; 1)", 10.6, "ink", 700, CODE),
+    word(14, 38, 66, 40, "Tx 1", "Clone", "box"),
+    word(14, 84, 66, 40, "Tx 2", "Clone", "box"),
+    '<path d="M80 58 L110 76" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    '<path d="M80 104 L110 86" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    word(114, 58, 92, 46, "bounded(N)", "FIFO queue", "acc"),
+    '<path d="M206 81 H230" fill="none" stroke="var(--blue-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    word(234, 58, 62, 46, "Rx", "1 owner", "green"),
+    line_of(14, 144, "Backpressure via send().await &amp; reserve().await", 9.3, "muted"),
+
+    # Q2: oneshot
+    '<rect x="320" y="8" width="306" height="150" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    line_of(332, 28, "2. tokio::sync::oneshot (1 -&gt; 1, once)", 10.4, "ink", 700, CODE),
+    word(332, 58, 86, 46, "Sender", "send(v) sync!", "box"),
+    '<path d="M418 81 H454" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#ch23)"/>',
+    word(458, 58, 60, 46, "1 val", "slot", "warm"),
+    '<path d="M518 81 H546" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#ch23)"/>',
+    word(550, 58, 64, 46, "Rx", ".await", "green"),
+    line_of(332, 144, "RPC &amp; async actor replies; consumed on first send", 9.3, "muted"),
+
+    # Q3: watch
+    '<rect x="2" y="170" width="306" height="152" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    line_of(14, 190, "3. tokio::sync::watch (latest value)", 10.4, "ink", 700, CODE),
+    word(14, 220, 82, 46, "Sender", "send_replace", "box"),
+    '<path d="M96 243 H114" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    word(118, 220, 80, 46, "Latest T", "overwrites!", "acc"),
+    '<path d="M198 235 L222 220" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    '<path d="M198 251 L222 266" fill="none" stroke="var(--green-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    word(226, 200, 70, 40, "Rx 1", "changed()", "box"),
+    word(226, 246, 70, 40, "Rx 2", "changed()", "box"),
+    line_of(14, 308, "Shutdown flags &amp; live config; zero unbounded growth", 9.3, "muted"),
+
+    # Q4: broadcast
+    '<rect x="320" y="170" width="306" height="152" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    line_of(332, 190, "4. tokio::sync::broadcast (many -&gt; all)", 10.3, "ink", 700, CODE),
+    word(332, 220, 80, 46, "Tx (Clone)", "send(v)", "box"),
+    '<path d="M412 243 H432" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    word(436, 220, 80, 46, "Ring(N)", "clones T", "warm"),
+    '<path d="M516 235 L540 220" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    '<path d="M516 251 L540 266" fill="none" stroke="var(--warm-border)" stroke-width="1.5" marker-end="url(#ch23)"/>',
+    word(544, 200, 70, 40, "Rx 1", "all msgs", "box"),
+    word(544, 246, 70, 40, "Rx 2", "Lagged?", "box"),
+    line_of(332, 308, "Event fan-out (T: Clone); slow readers get RecvError::Lagged", 9.1, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: Drop-based cancellation, join! and try_join! timeline (23.7)
+D["323a5e7d-a96c"] = """<h1>Rust async cancellation is drop-based: compare join!, try_join!, and timeout</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("cj23") + "".join([
+    # Row 1: tokio::join!(a, b)
+    line_of(2, 18, "1. tokio::join!(fut_a, fut_b) — runs both concurrently on one task; waits for BOTH:", 10.6, "ink", 700),
+    line_of(2, 48, "fut_a", 9.8, "ink", 650, CODE),
+    '<rect x="64" y="32" width="160" height="24" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(144, 48, "Ready(10)", 9.4, "ink", 650),
+    line_of(2, 78, "fut_b", 9.8, "ink", 650, CODE),
+    '<rect x="64" y="62" width="330" height="24" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(229, 78, "runs concurrently -&gt; Ready(32)", 9.4, "ink", 650),
+    '<path d="M394 30 V88" stroke="var(--green-border)" stroke-width="1.6" stroke-dasharray="4 3"/>',
+    line_of(404, 62, "returns (10, 32)", 10.0, "ink", 700, CODE),
+
+    '<path d="M2 102 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Row 2: tokio::try_join!(a, b)
+    line_of(2, 122, "2. tokio::try_join!(fut_a, fut_b) — first Err cancels &amp; drops sibling immediately:", 10.6, "ink", 700),
+    line_of(2, 152, "fut_a", 9.8, "ink", 650, CODE),
+    '<rect x="64" y="136" width="130" height="24" rx="3" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.5"/>',
+    cline(129, 152, "Ready(Err(...))!", 9.4, "ink", 700),
+    line_of(2, 182, "fut_b", 9.8, "ink", 650, CODE),
+    '<rect x="64" y="166" width="130" height="24" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.4"/>',
+    cline(129, 182, "waiting...", 9.4, "muted"),
+    '<rect x="194" y="166" width="230" height="24" rx="3" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-dasharray="4 3"/>',
+    cline(309, 182, "DROPPED at .await (Drop guards run!)", 9.4, "ink", 700),
+    '<path d="M194 132 V194" stroke="var(--svg-red)" stroke-width="1.8"/>',
+    line_of(434, 162, "returns Err(...)", 10.0, "ink", 700, CODE),
+
+    '<path d="M2 206 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Row 3: timeout / JoinHandle::abort
+    '<rect x="2" y="218" width="624" height="66" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.3"/>',
+    line_of(14, 238, "3. Dropping a Future or calling JoinHandle::abort() cancels ONLY at .await points:", 10.4, "ink", 700),
+    line_of(14, 256, "• Destructors (Drop) of all live locals run automatically (verified in timeout_drop_runs_drop_guards).", 9.5, "ink"),
+    line_of(14, 274, "• Note: abort() cancels spawned tasks cleanly, returning Err(JoinError) with err.is_cancelled() == true.", 9.5, "muted"),
+]) + "</svg>"
+
+
+# Chapter 23: select! cancellation safety before & after (23.7)
+D["423b6f8e-ba7d"] = """<h1>tokio::select! cancellation safety: losing partial bytes vs keeping buffers outside select!</h1>
+<svg viewBox="0 0 628 302" width="628" height="302">""" + marker("cs23") + "".join([
+    # Left panel: UNSAFE read_line inside select!
+    '<rect x="2" y="8" width="302" height="286" rx="5" fill="var(--warm-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    cline(153, 28, "TRAP: read_line(&amp;mut s) in select!", 10.6, "ink", 700),
+    word2(14, 42, 278, 60, "Iter 1: stream sends 'hel' (no '\\n')", "read_line buffers 'hel' internally", "tick.tick() wins select! -&gt; drops future!", "acc"),
+    '<path d="M153 102 V124" fill="none" stroke="var(--svg-red)" stroke-width="1.7" marker-end="url(#cs23)"/>',
+    word2(14, 128, 278, 56, "Internal byte buffer DROPPED!", "'hel' is SILENTLY LOST forever!", "Tokio docs: read_line is NOT cancel safe", "acc"),
+    '<path d="M153 184 V206" fill="none" stroke="var(--svg-red)" stroke-width="1.7" marker-end="url(#cs23)"/>',
+    word2(14, 210, 278, 72, "Iter 2: stream sends 'lo\\n'", "Fresh read_line reads only 'lo'!", "Corrupted line: 'lo' instead of 'hello'!", "grey"),
+
+    # Right panel: CANCEL-SAFE Lines::next_line() / caller-owned buffer
+    '<rect x="322" y="8" width="304" height="286" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(474, 28, "SAFE: Buffer lives OUTSIDE select!", 10.6, "ink", 700),
+    word2(334, 42, 280, 60, "Iter 1: stream sends 'hel' (no '\\n')", "Lines::next_line() / read_bounded_line", "appends 'hel' into outer buf; tick wins", "blue"),
+    '<path d="M474 102 V124" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#cs23)"/>',
+    word2(334, 128, 280, 56, "Outer buffer survives drop!", "buf still holds b\"hel\" intact", "(Same idea: tokio::pin!(work) outside loop)", "green"),
+    '<path d="M474 184 V206" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#cs23)"/>',
+    word2(334, 210, 280, 72, "Iter 2: stream sends 'lo\\n'", "Appends 'lo' -&gt; yields complete 'hello'!", "Verified in ch23/cancel_select.rs!", "green"),
+]) + "</svg>"
+
+
+# Chapter 23: Project F stdio transport & JSON-RPC 2.0 stream discipline (23.8)
+D["523c709f-cb8e"] = """<h1>Project F (mcp) async stdio transport: strict stream separation &amp; bounded framing</h1>
+<svg viewBox="0 0 628 290" width="628" height="290">""" + marker("mc23") + "".join([
+    # Left: Host / Claude client
+    '<rect x="2" y="34" width="124" height="202" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    cline(64, 118, "MCP Client", 11.2, "ink", 700),
+    cline(64, 136, "(Claude / CLI)", 9.6, "muted"),
+    cline(64, 154, "spawns child", 9.2, "muted"),
+
+    # stdin pipe -> transport
+    '<path d="M126 74 H212" fill="none" stroke="var(--blue-border)" stroke-width="1.8" marker-end="url(#mc23)"/>',
+    cline(169, 64, "stdin (UTF-8)", 9.2, "ink", 700),
+    cline(169, 88, "1 JSON / line", 8.8, "muted"),
+
+    # stdout pipe <- transport
+    '<path d="M216 146 H130" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#mc23)"/>',
+    cline(173, 136, "stdout (ONLY)", 9.2, "ink", 700),
+    cline(173, 160, "compact JSON+\\n", 8.8, "muted"),
+
+    # stderr pipe <- diagnostics
+    '<path d="M216 210 H130" fill="none" stroke="var(--warm-border)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#mc23)"/>',
+    cline(173, 200, "stderr", 9.2, "ink", 700),
+    cline(173, 224, "logs &amp; stats", 8.8, "muted"),
+
+    # Middle: transport.rs
+    '<rect x="216" y="20" width="212" height="226" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    cline(322, 42, "src/transport.rs (async)", 10.6, "ink", 700, CODE),
+    word2(228, 54, 188, 56, "tokio::select! { biased; }", "1. watch::Receiver shutdown", "2. read_bounded_line (1 MiB)", "box"),
+    word2(228, 120, 188, 52, "src/jsonrpc.rs", "parse_request -&gt; -32700/-32600", "Box&lt;RpcResponse&gt; err", "box"),
+    word2(228, 182, 188, 52, "Generic AsyncBufRead/Write", "stdin/stdout in prod;", "tokio::io::duplex in tests!", "green"),
+
+    # Arrows to mcp.rs
+    '<path d="M428 110 H456" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#mc23)"/>',
+    '<path d="M460 144 H432" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#mc23)"/>',
+
+    # Right: mcp.rs
+    '<rect x="460" y="20" width="166" height="226" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(543, 40, "src/mcp.rs", 10.6, "ink", 700, CODE),
+    word(472, 50, 142, 41, "initialize / ping", "MCP 2025-11-25", "box"),
+    word(472, 97, 142, 41, "tools/list", "ToolDefinition JSON", "box"),
+    word(472, 144, 142, 41, "tools/call", "ToolRegistry dispatch", "box"),
+    word(472, 191, 142, 44, "Starter Tools", "echo · server_info", "blue"),
+
+    '<rect x="2" y="256" width="624" height="26" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.1"/>',
+    cline(314, 273, "Rule: NEVER call println! in an MCP stdio server — any stray stdout byte corrupts JSON-RPC framing!", 9.6, "ink", 700),
+]) + "</svg>"
+
+
+# Chapter 23: Project F MCP handshake & tool-call sequence (23.8)
+D["623d81a0-dc9f"] = """<h1>Project F MCP session sequence (pinned revision 2025-11-25 over JSON-RPC 2.0)</h1>
+<svg viewBox="0 0 628 302" width="628" height="302">""" + marker("sq23") + "".join([
+    word(4, 8, 126, 42, "Client (Host)", "writes stdin", "blue"),
+    word(498, 8, 126, 42, "mcp-server", "writes stdout", "green"),
+    '<path d="M67 50 V268" stroke="var(--blue-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+    '<path d="M561 50 V268" stroke="var(--green-border)" stroke-width="1.5" stroke-dasharray="4 3"/>',
+
+    # 1. initialize
+    '<path d="M67 74 H555" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#sq23)"/>',
+    cline(314, 67, '1. {"jsonrpc":"2.0","id":1,"method":"initialize",...}', 9.2, "ink", 700, CODE),
+
+    # 2. initialize result
+    '<path d="M561 108 H73" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#sq23)"/>',
+    cline(314, 101, '2. {"id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{...}}}', 8.7, "ink", 650, CODE),
+
+    # 3. notifications/initialized (NO reply!)
+    '<path d="M67 142 H555" fill="none" stroke="var(--warm-border)" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#sq23)"/>',
+    cline(314, 135, '3. {"jsonrpc":"2.0","method":"notifications/initialized"} (no id =&gt; NO reply)', 8.7, "ink", 700, CODE),
+
+    # 4. tools/list
+    '<path d="M67 176 H555" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#sq23)"/>',
+    cline(314, 169, '4. {"jsonrpc":"2.0","id":2,"method":"tools/list"}', 9.2, "ink", 650, CODE),
+    '<path d="M561 204 H73" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#sq23)"/>',
+    cline(314, 197, '5. {"id":2,"result":{"tools":[{"name":"echo",...},{"name":"server_info",...}]}}', 8.6, "ink", 650, CODE),
+
+    # 5. tools/call
+    '<path d="M67 232 H555" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#sq23)"/>',
+    cline(314, 225, '6. {"id":3,"method":"tools/call","params":{"name":"echo","arguments":{...}}}', 8.7, "ink", 700, CODE),
+    '<path d="M561 260 H73" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#sq23)"/>',
+    cline(314, 253, '7. {"id":3,"result":{"content":[{"type":"text","text":"hi"}]}}', 9.0, "ink", 700, CODE),
+
+    '<rect x="2" y="272" width="624" height="24" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.1"/>',
+    cline(314, 288, "Verified end-to-end both in-memory (tokio::io::duplex) and via spawned child process (tests/stdio_cli.rs).", 9.6, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 23: Project F (mcp) launch milestone card (23.8)
+D["723e92b1-ed0a"] = (
+    "<h1>Project F launches (mcp): hand-rolled async JSON-RPC 2.0 MCP server over stdio</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Chapter 23 Skeleton (NEW!)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Planned Extensions (Ch 24–33)</div></div>'
+    + checks(
+        box("src/jsonrpc.rs · src/mcp.rs (Ch 23)", "JSON-RPC 2.0 wire types, <b>-32700..-32603</b> codes, MCP <b>2025-11-25</b> handshake &amp; <b>ToolRegistry</b>", "acc"),
+        later("Ch 24: Backpressure &amp; Limits", "Concurrency semaphore, request queue caps &amp; timeouts"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("src/transport.rs · src/main.rs (Ch 23)", "Cancel-safe <b>read_bounded_line</b> (1 MiB), <b>select!</b> + <b>watch</b> shutdown, <b>mcp-server</b> binary", "acc"),
+        later("Ch 28, 32 &amp; 33: Capstone", "Input validation, tracing spans &amp; exposing Projects B, C and D as MCP tools"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + box("Project F Status: LAUNCHED", "4 modules · 6 unit tests + 1 child-process stdio test · #![forbid(unsafe_code)] · Tokio 1.54.2 portable", "green")
+    + "</div>"
+    + '<div class="s" style="margin-top:10px">Orange marks Chapter 23 additions; dashed boxes show how Project F grows into the Chapter 33 capstone.</div>'
+)
+
+
+
