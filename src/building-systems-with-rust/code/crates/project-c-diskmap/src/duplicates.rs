@@ -601,10 +601,17 @@ mod tests {
         assert!(!report.cancelled);
         assert_eq!(report.groups.len(), 1);
         assert_eq!(report.groups[0].size_bytes, 8_192);
-        assert_eq!(report.groups[0].paths.len(), 2);
-        assert_eq!(report.reclaimable_bytes, 8_192);
-        // Only `dup1` and `dup2` reached Stage 3 full hashing (`other-8k.bin` was eliminated by Stage 2).
-        assert_eq!(report.full_hashes_computed, 2);
+        // On Unix, `inspect_file` exposes `(device_id, inode)` and `nlink`, so
+        // `photo-hardlink.bin` is skipped as a hard link; on Windows the portable
+        // fallback has no stable inode API and treats it as a third path.
+        let expected_paths = if cfg!(unix) { 2 } else { 3 };
+        assert_eq!(report.groups[0].paths.len(), expected_paths);
+        assert_eq!(
+            report.reclaimable_bytes,
+            8_192 * (expected_paths as u64 - 1)
+        );
+        // `other-8k.bin` was eliminated at Stage 2 before Stage 3 full hashing.
+        assert_eq!(report.full_hashes_computed, expected_paths as u64);
 
         fs::remove_dir_all(&root).unwrap();
     }
