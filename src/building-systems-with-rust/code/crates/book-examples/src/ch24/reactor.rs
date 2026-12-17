@@ -67,7 +67,7 @@ mod tests {
         let handle = thread::spawn(move || run_timer_reactor(rx));
 
         tx.send(ReactorCommand::Schedule {
-            delay: Duration::from_millis(35),
+            delay: Duration::from_millis(200),
             label: "second".into(),
         })
         .unwrap();
@@ -77,7 +77,8 @@ mod tests {
         })
         .unwrap();
 
-        thread::sleep(Duration::from_millis(70));
+        // Shutdown drops pending timers, so leave a busy computer plenty of time.
+        thread::sleep(Duration::from_secs(1));
         tx.send(ReactorCommand::Shutdown).unwrap();
 
         let fired = handle.join().unwrap();

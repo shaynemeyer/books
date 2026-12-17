@@ -123,14 +123,6 @@ pub fn open_regular_no_follow(path: &Path) -> io::Result<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    fn temp_dir(label: &str) -> PathBuf {
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        std::env::temp_dir().join(format!("ch28-paths-{label}-{}-{n}", std::process::id()))
-    }
 
     #[test]
     fn demonstrates_join_replacement_and_component_starts_with() {
@@ -171,7 +163,7 @@ mod tests {
     fn symlink_escape_and_o_nofollow_are_blocked() {
         use std::os::unix::fs::symlink;
 
-        let base = temp_dir("symlink");
+        let base = std::env::temp_dir().join(format!("ch28-paths-{}", std::process::id()));
         let root = base.join("root");
         let outside = base.join("outside.txt");
         let _ = fs::remove_dir_all(&base);
