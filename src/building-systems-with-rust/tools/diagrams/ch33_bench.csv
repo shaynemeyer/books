@@ -1,0 +1,8 @@
+case,micros
+import batch 1,3779.1
+import batch 16,238.6
+import batch 256,18.0
+ours echo,32.5
+sdk echo,27.5
+ours kv_get,32.7
+sdk kv_get,36.6

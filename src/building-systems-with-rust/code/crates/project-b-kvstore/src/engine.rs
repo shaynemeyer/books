@@ -233,6 +233,36 @@ impl KvEngine {
         Ok(offset)
     }
 
+    /// Writes many records with a single sync of the write-ahead log.
+    ///
+    /// After a crash, the store contains all of the batch or only its first records, in
+    /// order. Nothing is guaranteed until this returns.
+    pub fn put_batch(&mut self, records: &[(Vec<u8>, Vec<u8>)]) -> Result<(), LogError> {
+        let first_ts = self.next_timestamp;
+        self.next_timestamp += records.len() as u64;
+        let wal = self.wal.as_mut().expect("engine open");
+        for (ts, (key, value)) in (first_ts..).zip(records) {
+            wal.append_put(ts, key, value)?;
+        }
+        wal.sync()?;
+
+        let data = self.data.as_mut().expect("engine open");
+        for (ts, (key, value)) in (first_ts..).zip(records) {
+            let offset = data.append_put(ts, key, value)?;
+            let total_len = u32::try_from(HEADER_SIZE + key.len() + value.len())
+                .map_err(|_| crate::record::LayoutError::FieldTooLarge)?;
+            self.index
+                .insert(key.clone(), IndexEntry { offset, total_len });
+        }
+        data.flush()?;
+        Ok(())
+    }
+
+    /// Iterates over the live keys, in no particular order.
+    pub fn keys(&self) -> impl Iterator<Item = &[u8]> {
+        self.index.keys().map(Vec::as_slice)
+    }
+
     /// Reads the live value for `key` directly into the caller's reusable `out`
     /// buffer using a single positional read (`pread` on Unix, `seek_read` on
     /// Windows) over the persistent read handle and a 512-byte stack fast path.
@@ -704,6 +734,27 @@ mod tests {
         assert!(engine.get_into(b"large", &mut scratch).unwrap());
         assert_eq!(scratch.as_slice(), large_val.as_slice());
 
+        engine.close().unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn put_batch_survives_reopening_and_lists_its_keys() {
+        let dir = temp_dir("batch");
+        let records: Vec<_> = (0..100)
+            .map(|i| (format!("k{i:03}").into_bytes(), vec![b'x'; i]))
+            .collect();
+        let mut engine = KvEngine::open(&dir, SyncMode::Data).unwrap();
+        engine.put_batch(&records).unwrap();
+        engine.put(b"k007", b"newer").unwrap();
+        engine.close().unwrap();
+
+        let engine = KvEngine::open(&dir, SyncMode::Data).unwrap();
+        assert_eq!(engine.get(b"k007").unwrap().unwrap(), b"newer");
+        assert_eq!(engine.get(b"k099").unwrap().unwrap().len(), 99);
+        let mut keys: Vec<_> = engine.keys().collect();
+        keys.sort();
+        assert_eq!((keys.len(), keys[0]), (100, b"k000".as_slice()));
         engine.close().unwrap();
         fs::remove_dir_all(&dir).unwrap();
     }

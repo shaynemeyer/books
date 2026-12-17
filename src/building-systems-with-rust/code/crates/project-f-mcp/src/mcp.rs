@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
-//! Hand-rolled Model Context Protocol (MCP) skeleton pinned to revision `2025-11-25`.
+//! Hand-rolled Model Context Protocol (MCP) server for revisions `2025-11-25` and `2026-07-28`.
 
-use crate::jsonrpc::{RpcError, RpcRequest, RpcResponse};
+use crate::cancel::CancelFlag;
+use crate::era::{Era, LEGACY_VERSION, MODERN_VERSION};
+use crate::jsonrpc::{RequestId, RpcError, RpcRequest, RpcResponse};
 use crate::metrics::{OTHER, Operation, ServerMetrics};
 use crate::observe::{known_method, requested_tool};
 use crate::validate::{
@@ -14,8 +16,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::info_span;
 
-/// Pinned MCP specification revision implemented by this Chapter 23 skeleton.
-pub const MCP_PROTOCOL_VERSION: &str = "2025-11-25";
+/// The revision offered to clients that open with an `initialize` handshake.
+pub const MCP_PROTOCOL_VERSION: &str = LEGACY_VERSION;
+
+/// Tells Claude when to use these tools. Both eras have a field for it.
+const INSTRUCTIONS: &str = "Local tools for one directory and one key-value store. \
+    Paths are relative to the served directory. Use `kv_list` to find keys.";
 
 /// Identifying metadata returned during the `initialize` handshake.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +37,9 @@ pub struct ToolDefinition {
     pub description: String,
     #[serde(rename = "inputSchema")]
     pub input_schema: Value,
+    /// Hints about what the tool does, such as `readOnlyHint`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<Value>,
 }
 
 /// Single content item in a `tools/call` result.
@@ -54,6 +63,13 @@ impl ToolContent {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CallToolResult {
     pub content: Vec<ToolContent>,
+    /// The same result as JSON, for programs.
+    #[serde(
+        rename = "structuredContent",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub structured: Option<Value>,
     #[serde(
         rename = "isError",
         default,
@@ -66,19 +82,37 @@ impl CallToolResult {
     pub fn text(text: impl Into<String>) -> Self {
         Self {
             content: vec![ToolContent::text(text)],
+            structured: None,
             is_error: false,
+        }
+    }
+
+    /// A JSON object, sent both as data and as text for clients that only read text.
+    pub fn json(value: Value) -> Self {
+        Self {
+            structured: Some(value.clone()),
+            ..Self::text(value.to_string())
         }
     }
 
     pub fn error_text(text: impl Into<String>) -> Self {
         Self {
-            content: vec![ToolContent::text(text)],
             is_error: true,
+            ..Self::text(text)
         }
     }
 }
 
-type ToolFn = Box<dyn Fn(Value) -> Result<CallToolResult, String> + Send + Sync>;
+type ToolFn = Box<dyn Fn(Value, &CancelFlag) -> Result<CallToolResult, String> + Send + Sync>;
+
+/// Everything a client needs to know about a tool.
+pub struct ToolSpec {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub schema: InputSchema,
+    /// `true` if the tool changes nothing, so that a client may run it without asking.
+    pub read_only: bool,
+}
 
 struct RegisteredTool {
     definition: ToolDefinition,
@@ -86,7 +120,7 @@ struct RegisteredTool {
     handler: ToolFn,
 }
 
-/// Pluggable registry of MCP tools (extended with Projects B, C, and D in Chapter 33).
+/// Pluggable registry of MCP tools.
 #[derive(Default)]
 pub struct ToolRegistry {
     tools: BTreeMap<String, RegisteredTool>,
@@ -106,7 +140,7 @@ impl ToolRegistry {
             RegisteredTool {
                 definition,
                 validator: None,
-                handler: Box::new(handler),
+                handler: Box::new(move |args, _| handler(args)),
             },
         );
     }
@@ -127,12 +161,34 @@ impl ToolRegistry {
             name: name.clone(),
             description: description.into(),
             input_schema: schema.to_json_schema(),
+            annotations: None,
         };
         self.tools.insert(
             name,
             RegisteredTool {
                 definition,
                 validator: Some(schema),
+                handler: Box::new(move |args, _| handler(args)),
+            },
+        );
+    }
+
+    /// Registers a tool that can be canceled while it runs.
+    pub fn register_cancellable<F>(&mut self, spec: ToolSpec, handler: F)
+    where
+        F: Fn(Value, &CancelFlag) -> Result<CallToolResult, String> + Send + Sync + 'static,
+    {
+        let definition = ToolDefinition {
+            name: spec.name.to_owned(),
+            description: spec.description.to_owned(),
+            input_schema: spec.schema.to_json_schema(),
+            annotations: Some(json!({ "readOnlyHint": spec.read_only })),
+        };
+        self.tools.insert(
+            spec.name.to_owned(),
+            RegisteredTool {
+                definition,
+                validator: Some(spec.schema),
                 handler: Box::new(handler),
             },
         );
@@ -162,8 +218,15 @@ impl ToolRegistry {
         }
     }
 
-    pub fn call(&self, name: &str, arguments: Value) -> Option<Result<CallToolResult, String>> {
-        self.tools.get(name).map(|entry| (entry.handler)(arguments))
+    pub fn call(
+        &self,
+        name: &str,
+        arguments: Value,
+        cancel: &CancelFlag,
+    ) -> Option<Result<CallToolResult, String>> {
+        self.tools
+            .get(name)
+            .map(|entry| (entry.handler)(arguments, cancel))
     }
 }
 
@@ -271,47 +334,61 @@ impl McpServer {
         &mut self.tools
     }
 
-    /// Dispatches one validated JSON-RPC request or notification.
+    /// Answers one request that nobody can cancel. See [`McpServer::dispatch`].
+    pub fn handle_request(&self, req: RpcRequest) -> Option<RpcResponse> {
+        self.dispatch(req, &CancelFlag::default())
+    }
+
+    /// Answers one request, under the rules of the era it belongs to.
     ///
     /// Returns `None` for notifications (per JSON-RPC 2.0, notifications never receive a reply).
-    pub fn handle_request(&self, req: RpcRequest) -> Option<RpcResponse> {
-        let Some(id) = req.id else {
+    pub fn dispatch(&self, req: RpcRequest, cancel: &CancelFlag) -> Option<RpcResponse> {
+        let Some(id) = req.id.clone() else {
             // Notifications produce no response.
             if req.method == "notifications/initialized" {
                 self.initialized.store(true, Ordering::Release);
             }
             return None;
         };
+        let era = match Era::of(&req) {
+            Ok(era) => era,
+            Err(error) => return Some(RpcResponse::err(Some(id), error)),
+        };
 
-        let response = match req.method.as_str() {
-            "initialize" => RpcResponse::ok(
+        let mut response = match (era, req.method.as_str()) {
+            (Era::Legacy, "initialize") => RpcResponse::ok(
                 id,
                 json!({
                     "protocolVersion": MCP_PROTOCOL_VERSION,
-                    "capabilities": {
-                        "tools": {}
-                    },
-                    "serverInfo": self.info
+                    "capabilities": { "tools": {} },
+                    "serverInfo": self.info,
+                    "instructions": INSTRUCTIONS
                 }),
             ),
-            "ping" => RpcResponse::ok(id, json!({})),
-            "tools/list" => RpcResponse::ok(
+            (Era::Legacy, "ping") => RpcResponse::ok(id, json!({})),
+            (Era::Modern, "server/discover") => RpcResponse::ok(
                 id,
                 json!({
-                    "tools": self.tools.definitions()
+                    "supportedVersions": [MODERN_VERSION, LEGACY_VERSION],
+                    "capabilities": { "tools": {} },
+                    "instructions": INSTRUCTIONS
                 }),
             ),
-            "tools/call" => self.handle_tool_call(id, req.params),
-            other => RpcResponse::err(Some(id), RpcError::method_not_found(other)),
+            (_, "tools/list") => RpcResponse::ok(id, json!({ "tools": self.tools.definitions() })),
+            (_, "tools/call") => self.handle_tool_call(id, req.params, cancel),
+            (_, other) => RpcResponse::err(Some(id), RpcError::method_not_found(other)),
         };
-
+        if let Some(result) = &mut response.result {
+            era.finish_result(&req.method, &self.info, result);
+        }
         Some(response)
     }
 
     fn handle_tool_call(
         &self,
-        id: crate::jsonrpc::RequestId,
+        id: RequestId,
         params: Option<Value>,
+        cancel: &CancelFlag,
     ) -> RpcResponse {
         let Some(params_obj) = params.as_ref().and_then(Value::as_object) else {
             return RpcResponse::err(
@@ -343,30 +420,28 @@ impl McpServer {
                     RpcError::invalid_params(format!("unknown tool `{name}`")),
                 );
             }
+            // The model can correct its own arguments, so it has to see this message.
             Some(Err(err)) => {
-                return RpcResponse::err(Some(id), RpcError::invalid_params(err.to_string()));
+                return tool_reply(id, CallToolResult::error_text(err.to_string()));
             }
             Some(Ok(())) => {}
         }
 
         let span = info_span!("execute_tool", gen_ai.tool.name = name);
-        match span.in_scope(|| self.tools.call(name, arguments)) {
+        match span.in_scope(|| self.tools.call(name, arguments, cancel)) {
             None => RpcResponse::err(
                 Some(id),
                 RpcError::invalid_params(format!("unknown tool `{name}`")),
             ),
-            Some(Ok(result)) => match serde_json::to_value(result) {
-                Ok(val) => RpcResponse::ok(id, val),
-                Err(e) => RpcResponse::err(Some(id), RpcError::internal(e.to_string())),
-            },
-            Some(Err(msg)) => {
-                let err_result = CallToolResult::error_text(msg);
-                match serde_json::to_value(err_result) {
-                    Ok(val) => RpcResponse::ok(id, val),
-                    Err(e) => RpcResponse::err(Some(id), RpcError::internal(e.to_string())),
-                }
-            }
+            Some(result) => tool_reply(id, result.unwrap_or_else(CallToolResult::error_text)),
         }
+    }
+}
+
+fn tool_reply(id: RequestId, result: CallToolResult) -> RpcResponse {
+    match serde_json::to_value(result) {
+        Ok(value) => RpcResponse::ok(id, value),
+        Err(error) => RpcResponse::err(Some(id), RpcError::internal(error.to_string())),
     }
 }
 

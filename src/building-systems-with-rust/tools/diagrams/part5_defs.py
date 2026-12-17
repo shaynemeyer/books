@@ -2226,3 +2226,278 @@ D["a321c0de-0015"] = ("<h1>Project F after Chapter 32: every request is followed
            box("metrics.rs", "A histogram entry, read with the new <b>server_metrics</b> tool", "acc"),
            box("The reply on stdout", "Only JSON-RPC messages, as before", "blue"))
     + '<div class="s" style="margin-top:10px">Orange marks what this chapter added.</div>')
+
+
+# =============================================================================
+# Chapter 33: Capstone: Building an MCP Server
+# =============================================================================
+
+# Figure 33.1: concept map (33.0)
+D["a331c0de-0001"] = "<h1>Chapter 33 at a glance: six projects become one server</h1>" + DOWN.join([
+    band("Decide what to build (33.1 to 33.3)",
+         box("Requirements", "Tools for one directory and one store, for a client we don't control", "blue"),
+         box("Two eras of MCP", "With a handshake, or with a version in every request", "blue"),
+         box("Transports", "stdio for a local program, HTTP for a shared one", "blue")),
+    band("Build the engine (33.4 and 33.5)",
+         box("From line to reply", "Quick answers in the loop, tools on their own threads", "acc"),
+         box("Cancel, limit, refuse", "A flag, a permit and a queue, all of which hold under pressure", "acc")),
+    band("Give it work, and check it (33.6 to 33.9)",
+         box("Projects B, C and D", "The store, the scanner and the pipeline as tools", "warm"),
+         box("Our protocol or the SDK?", "What each one costs", "warm"),
+         box("Speed and deployment", "One sync for 256 rows, and a server that survives a kill", "warm")),
+    band("Put it together (33.10)", box("Project F", "The capstone is complete", "green")),
+])
+
+
+# Figure 33.2: capstone architecture (33.1)
+D["a331c0de-0002"] = _svg("The finished server, from Claude down to the disk", 398, "ar33", [
+    word(2, 8, 624, 44, "Claude Code, Claude Desktop, or any other MCP client", "starts the server as a child process", "grey"),
+    _go("M180 52 V78", "ar33"), line_of(190, 70, "stdin: requests", 11.5),
+    _go("M430 78 V54", "ar33"), line_of(440, 70, "stdout: replies", 11.5),
+    _panel(2, 82, 624, 150, "blue"),
+    line_of(16, 102, "mcp: the protocol and the engine", 12.5, "ink", 650),
+    word(16, 114, 142, 46, "transport, jsonrpc", "lines and messages", "box"),
+    word(168, 114, 142, 46, "era, mcp", "both protocols", "box"),
+    word(320, 114, 142, 46, "limits, cancel", "threads and flags", "box"),
+    word(472, 114, 142, 46, "observe, metrics", "log and numbers", "box"),
+    word(16, 172, 598, 46, "validate", "every argument is checked before a tool sees it", "box"),
+    _go("M110 232 V258", "ar33"), _go("M314 232 V258", "ar33"), _go("M518 232 V258", "ar33"),
+    word(2, 262, 216, 46, "tools/store", "kv_get, kv_list, kv_put", "acc"),
+    word(228, 262, 172, 46, "tools/import", "import_file", "acc"),
+    word(410, 262, 216, 46, "tools/disk", "disk_usage", "acc"),
+    _go("M110 308 V338", "ar33"), _go("M314 308 V338", "ar33"), _go("M518 308 V338", "ar33"),
+    _go("M228 290 L194 338", "ar33"),
+    word(2, 342, 216, 46, "Project B: kvstore", "--data DIR", "green"),
+    word(228, 342, 172, 46, "Project D: etl", "a file in --root", "green"),
+    word(410, 342, 216, 46, "Project C: diskmap", "--root DIR", "green"),
+])
+
+
+# Figure 33.3: two eras (33.2)
+def _ch33_eras_figure() -> str:
+    def column(x, title, rows, color):
+        out = [line_of(x, 16, title, 12.5, "ink", 650), line_of(x, 42, "Client", 11.5),
+               f'<text x="{x + 296}" y="42" text-anchor="end" font-size="11.5" fill="var(--svg-muted)">Server</text>',
+               f'<path d="M{x + 6} 50 V310 M{x + 290} 50 V310" stroke="var(--divider)" stroke-width="2"/>']
+        for y, text, right, strong in rows:
+            path = f"M{x + 8} {y} H{x + 286}" if right else f"M{x + 288} {y} H{x + 10}"
+            out.append(_go(path, "er33", f"{color}-border" if strong else "arrow"))
+            out.append(cline(x + 148, y - 7, text, 11.5, "ink", 650 if strong else 400))
+        return "".join(out)
+    return _svg("The same tool call in both eras of MCP", 344, "er33", [
+        column(2, "Until 2025-11-25: a handshake first", [
+            (78, "initialize: version, capabilities", True, True), (112, "version, capabilities, instructions", False, False),
+            (146, "notifications/initialized", True, True), (194, "tools/list", True, False), (222, "8 tools", False, False),
+            (262, "tools/call", True, False), (290, "result", False, False)], "blue"),
+        column(328, "Since 2026-07-28: no handshake", [
+            (78, "server/discover + version", True, False), (112, "versions, instructions", False, False),
+            (194, "tools/list + version", True, True), (222, "8 tools, good for an hour", False, False),
+            (262, "tools/call + version", True, True), (290, "result, complete", False, False)], "acc"),
+        line_of(2, 336, "On the left, the connection remembers the version."),
+        line_of(328, 336, "On the right, every request says it again."),
+    ])
+
+
+D["a331c0de-0003"] = _ch33_eras_figure()
+
+
+# Figure 33.4: transports (33.3)
+D["a331c0de-0004"] = _svg("Two ways to reach a server", 280, "tr33", [
+    line_of(2, 16, "stdio: each client starts its own server", 12.5, "ink", 650),
+    word(2, 30, 130, 44, "Client 1", "", "grey"), word(2, 86, 130, 44, "Client 2", "", "grey"),
+    _go("M132 48 H226", "tr33"), _go("M230 60 H136", "tr33"), _go("M132 104 H226", "tr33"), _go("M230 116 H136", "tr33"),
+    cline(181, 42, "pipes", 11.5), cline(181, 98, "pipes", 11.5),
+    word(232, 30, 150, 44, "Server process", "your user account", "blue"),
+    word(232, 86, 150, 44, "Server process", "your user account", "blue"),
+    line_of(400, 50, "Cancel: send a notification", 12), line_of(400, 70, "The end: close stdin", 12),
+    line_of(400, 106, "No port is open, so nobody", 12), line_of(400, 124, "else can connect", 12),
+    '<path d="M2 150 H626" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 176, "Streamable HTTP: many clients share one server", 12.5, "ink", 650),
+    word(2, 190, 130, 34, "Client 1", "", "grey"), word(2, 236, 130, 34, "Client 2", "", "grey"),
+    _go("M132 207 H226", "tr33"), _go("M132 253 H226", "tr33"),
+    cline(181, 200, "POST", 11.5), cline(181, 246, "POST", 11.5),
+    _panel(232, 190, 150, 80, "acc"), cline(307, 220, "One server", 12.5, "ink", 650), cline(307, 240, "POST /mcp", 11.5, "ink", 400, CODE),
+    line_of(400, 206, "Cancel: close the response", 12),
+    line_of(400, 230, "Check Origin, ask for a login,", 12), line_of(400, 248, "and listen on 127.0.0.1 only,", 12),
+    line_of(400, 266, "or any website could call it", 12),
+])
+
+
+# Figure 33.5: from line to reply (33.4)
+D["a331c0de-0005"] = _svg("What happens to one line from stdin", 340, "li33", [
+    word(2, 10, 148, 46, "read a line", "at most 1 MiB", "blue"), _go("M150 33 H178", "li33"),
+    word(184, 10, 148, 46, "parse it", "bad JSON: -32700", "blue"), _go("M332 33 H360", "li33"),
+    _panel(366, 10, 260, 46, "warm"), cline(496, 38, "What kind of message is it?", 12.5, "ink", 650),
+    _go("M400 56 L110 92", "li33"), _go("M470 56 L322 92", "li33"), _go("M530 56 V92", "li33"),
+    _panel(2, 98, 196, 150, "grey"), cline(100, 120, "A notification", 12.5, "ink", 650),
+    cline(100, 144, "a cancel: set the flag", 11.5), cline(100, 162, "of that call", 11.5),
+    cline(100, 198, "No reply, ever", 11.5, "ink", 650),
+    _panel(212, 98, 196, 150, "green"), cline(310, 120, "A quick request", 12.5, "ink", 650),
+    cline(310, 144, "ping, tools/list,", 11.5), cline(310, 162, "initialize, discover", 11.5),
+    cline(310, 198, "Answered in the loop", 11.5, "ink", 650),
+    _panel(422, 98, 204, 150, "acc"), cline(524, 120, "tools/call", 12.5, "ink", 650, CODE),
+    cline(524, 144, "wait for a permit", 11.5), cline(524, 162, "run on a blocking thread", 11.5),
+    cline(524, 180, "stop after 30 seconds", 11.5), cline(524, 214, "Runs in its own task", 11.5, "ink", 650),
+    _go("M310 248 V280", "li33"), _go("M524 248 L420 280", "li33"),
+    word(212, 284, 240, 46, "reply queue, 32 places", "one task writes to stdout", "blue"),
+    line_of(2, 306, "The loop goes back to", 12), line_of(2, 324, "reading right away.", 12),
+])
+
+
+# Figure 33.6: a full server (33.5)
+D["a331c0de-0006"] = _svg("Every permit is taken, and then the user presses Esc", 338, "fu33", [
+    line_of(2, 16, "Chapter 24: the reader waits for a permit", 12.5, "ink", 650),
+    _panel(2, 28, 270, 92, "grey"), line_of(14, 48, "stdin", 12, "muted", 650),
+    word(14, 58, 78, 46, "call 18", "unread", "box"), word(98, 58, 78, 46, "cancel 1", "unread", "warm"), word(182, 58, 78, 46, "call 17", "next", "box"),
+    _go("M272 80 H310", "fu33", "svg-red", "4 4"),
+    word(316, 56, 120, 48, "Reader", "stopped", "acc"), _go("M436 80 H474", "fu33", "svg-red", "4 4"),
+    _panel(480, 28, 146, 92, "blue"), cline(553, 62, "16 tools running", 12.5, "ink", 650), cline(553, 82, "16 of 16 permits", 11.5),
+    line_of(2, 144, "The message that would free a permit is stuck behind the call that waits for one.", 12, "red", 650),
+    '<path d="M2 164 H626" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 192, "Now: the calls wait, and the reader doesn't", 12.5, "ink", 650),
+    _panel(2, 204, 98, 92, "grey"), line_of(14, 224, "stdin", 12, "muted", 650), cline(51, 258, "empty", 12, "ink", 650),
+    _go("M100 250 H124", "fu33"), word(130, 226, 112, 48, "Reader", "always reading", "green"),
+    _go("M242 250 H272", "fu33"),
+    _panel(278, 204, 166, 92, "warm"), cline(361, 224, "Queue: 64 places", 12.5, "ink", 650),
+    word(290, 236, 68, 46, "call 17", "waits", "box"), word(364, 236, 68, 46, "call 18", "waits", "box"),
+    _go("M444 250 H474", "fu33"),
+    _panel(480, 204, 146, 92, "blue"), cline(553, 238, "16 tools running", 12.5, "ink", 650), cline(553, 258, "call 1: stop!", 12, "red", 650),
+    _go("M186 274 V316 H553 V298", "fu33", "svg-red"), cline(370, 310, "cancel 1", 12, "red", 650),
+    line_of(2, 334, "A 65th waiting call is refused at once."),
+])
+
+
+# Figure 33.7: how long a permit lasts (33.5)
+D["a331c0de-0007"] = _svg("How long does a timed-out call count?", 276, "pe33", [
+    '<path d="M250 26 V236" stroke="var(--svg-red)" stroke-width="1.4" stroke-dasharray="5 4"/>', cline(250, 18, "timeout", 12, "red", 650),
+    line_of(2, 48, "Before", 12.5, "ink", 650), line_of(2, 72, "Tool"), line_of(2, 106, "Permit"),
+    _panel(90, 56, 520, 24, "acc"), cline(430, 72, "still running, and nobody counts it", 11.5, "ink", 650),
+    _panel(90, 90, 160, 24, "blue"), cline(170, 106, "held", 11.5, "ink", 650),
+    _panel(256, 90, 354, 24, "grey"), cline(433, 106, "already used by another call", 11.5),
+    '<path d="M2 132 H626" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 158, "Now", 12.5, "ink", 650), line_of(2, 182, "Tool"), line_of(2, 216, "Permit"),
+    _panel(90, 166, 186, 24, "acc"), cline(170, 182, "running", 11.5, "ink", 650),
+    _panel(90, 200, 186, 24, "blue"), cline(170, 216, "held", 11.5, "ink", 650),
+    line_of(288, 182, "sees the flag and stops", 11.5), line_of(288, 216, "given back when the tool has really stopped", 11.5),
+    _go("M90 250 H616", "pe33"), line_of(2, 254, "Time"),
+])
+
+
+# Figure 33.8: three projects as tools (33.6)
+D["a331c0de-0008"] = _svg("You choose what to share, and that decides which tools exist", 268, "pl33", [
+    line_of(2, 16, "You start it with", 12.5, "muted", 650), line_of(222, 16, "Claude sees", 12.5, "muted", 650), line_of(462, 16, "It can reach", 12.5, "muted", 650),
+    _panel(2, 28, 160, 34, "grey"), cline(82, 50, "no options", 12, "ink", 650),
+    _panel(222, 28, 188, 34, "grey"), cline(316, 50, "echo, server_info, metrics", 11.5, "ink", 650), line_of(462, 50, "Nothing"),
+    _go("M162 45 H216", "pl33"),
+    _panel(2, 80, 160, 46, "blue"), cline(82, 108, "--data DIR", 12.5, "ink", 650, CODE),
+    word(222, 80, 188, 46, "kv_get, kv_list", "kv_put changes data", "blue"), line_of(462, 108, "One store"), _go("M162 103 H216", "pl33"), _go("M410 103 H456", "pl33"),
+    _panel(2, 144, 160, 46, "acc"), cline(82, 172, "--root DIR", 12.5, "ink", 650, CODE),
+    word(222, 144, 188, 46, "disk_usage", "only reads", "acc"), line_of(462, 164, "One directory, and"), line_of(462, 180, "nothing outside it"), _go("M162 167 H216", "pl33"), _go("M410 167 H456", "pl33"),
+    _panel(2, 208, 160, 46, "green"), cline(82, 236, "both", 12.5, "ink", 650),
+    word(222, 208, 188, 46, "import_file", "changes data", "green"), line_of(462, 228, "From that directory"), line_of(462, 244, "into that store"), _go("M162 231 H216", "pl33"), _go("M410 231 H456", "pl33"),
+])
+
+
+# Figure 33.9: inside import_file (33.6)
+D["a331c0de-0009"] = _svg("Inside import_file: one flag at the start, one short lock at the end", 250, "im33", [
+    word(2, 20, 112, 46, "cancel flag", "from the client", "warm"), _go("M58 66 V92", "im33"),
+    word(2, 98, 112, 52, "Source", "reads rows", "acc"), _go("M114 124 H148", "im33"),
+    _panel(152, 104, 76, 40, "grey"), cline(190, 129, "256 rows", 11.5, "ink", 650), _go("M228 124 H258", "im33"),
+    word(264, 98, 92, 52, "Transform", "nothing yet", "blue"), _go("M356 124 H386", "im33"),
+    _panel(390, 104, 76, 40, "grey"), cline(428, 129, "256 rows", 11.5, "ink", 650), _go("M466 124 H496", "im33"),
+    word(502, 98, 124, 52, "StoreSink", "put_batch", "acc"),
+    _go("M564 150 V184", "im33"),
+    word(392, 188, 234, 46, "Mutex&lt;Option&lt;KvEngine&gt;&gt;", "locked for one batch at a time", "green"),
+    word(264, 20, 362, 46, "kv_get from another call", "gets its turn between two batches", "blue"), 
+    '<path d="M480 66 V94 M480 154 V184" fill="none" stroke="var(--blue-border)" stroke-width="1.6" stroke-dasharray="4 4"/>',
+    line_of(2, 198, "When the flag is set, the source returns", 12), line_of(2, 216, "an error. The channels close, and every", 12), line_of(2, 234, "thread ends by itself.", 12),
+])
+
+
+# Figure 33.10: hand-rolled or SDK (33.7)
+D["a331c0de-0010"] = _svg("Who writes which part?", 256, "sd33", [
+    line_of(160, 16, "Our server", 12.5, "ink", 650), line_of(400, 16, "With the official SDK", 12.5, "ink", 650),
+    *[line_of(2, 50 + 40 * i, name, 12, "ink", 600) for i, name in enumerate(
+        ["The tools", "Schemas", "Both eras", "Cancellation", "Limits, timeouts"])],
+    *[_panel(160, 30 + 40 * i, 226, 30, "acc") for i in range(5)],
+    *[cline(273, 50 + 40 * i, text, 11.5, "ink", 650) for i, text in enumerate(
+        ["you", "you: validate.rs", "you: era.rs, mcp.rs", "you: cancel.rs", "you: limits.rs"])],
+    *[_panel(400, 30 + 40 * i, 226, 30, c) for i, c in enumerate(["acc", "green", "green", "warm", "acc"])],
+    *[cline(513, 50 + 40 * i, text, 11.5, "ink", 650) for i, text in enumerate(
+        ["you", "from your struct", "the SDK", "the SDK sends it, you check it", "you"])],
+    line_of(2, 248, "Orange: your code.  Green: done for you.  Gold: shared."),
+])
+
+
+# Figure 33.11: measurements (33.8)
+def _ch33_bench_figure() -> str:
+    rows = {row["case"]: float(row["micros"]) for row in _read_csv("ch33_bench.csv")}
+    parts = [line_of(2, 16, "Importing one row, in microseconds", 12.5, "ink", 650)]
+    for i, (case, label) in enumerate([("import batch 1", "1 row per sync"), ("import batch 16", "16 rows per sync"),
+                                       ("import batch 256", "256 rows per sync")]):
+        y, value = 28 + i * 32, rows[case]
+        width = max(2, value / rows["import batch 1"] * 370)
+        parts += [line_of(2, y + 16, label, 12),
+                  f'<rect x="140" y="{y}" width="{width:.1f}" height="23" rx="3" fill="var(--{"acc" if i == 2 else "grey"}-border)"/>',
+                  line_of(148 + width, y + 16, f"{value:,.0f}", 12, "ink", 700)]
+    parts += ['<path d="M2 136 H626" stroke="var(--divider)" stroke-width="1"/>',
+              line_of(2, 162, "One call and its reply, in microseconds", 12.5, "ink", 650)]
+    for i, (case, label, color) in enumerate([("ours echo", "echo, our server", "acc"), ("sdk echo", "echo, the SDK", "blue"),
+                                              ("ours kv_get", "kv_get, our server", "acc"), ("sdk kv_get", "kv_get, the SDK", "blue")]):
+        y, value = 174 + i * 30, rows[case]
+        width = value / 40 * 370
+        parts += [line_of(2, y + 16, label, 12),
+                  f'<rect x="140" y="{y}" width="{width:.1f}" height="22" rx="3" fill="var(--{color}-border)"/>',
+                  line_of(148 + width, y + 16, f"{value:.1f}", 12, "ink", 700)]
+    return _svg("The disk decides how fast an import is", 298, "be33", parts)
+
+
+D["a331c0de-0011"] = _ch33_bench_figure()
+
+
+# Figure 33.13: a lock that outlives its owner (33.9)
+D["a331c0de-0012"] = _svg("What a killed server leaves behind", 282, "lk33", [
+    line_of(2, 16, "Until now: the file is the lock", 12.5, "ink", 650),
+    word(2, 28, 150, 48, "Server 1", "creates kvstore.lock", "blue"), _go("M152 52 H196", "lk33"),
+    _panel(202, 28, 90, 48, "acc"), cline(247, 56, "SIGKILL", 12.5, "red", 700), _go("M292 52 H334", "lk33"),
+    word(340, 28, 120, 48, "the file", "is still there", "warm"), _go("M460 52 H492", "lk33"),
+    word(498, 28, 128, 48, "Server 2", "File exists", "acc"),
+    line_of(2, 102, "No server can ever open the store again, until somebody deletes the file.", 12, "red", 650),
+    '<path d="M2 124 H626" stroke="var(--divider)" stroke-width="1"/>',
+    line_of(2, 152, "Now: the operating system holds the lock", 12.5, "ink", 650),
+    word(2, 164, 150, 48, "Server 1", "file.try_lock()", "blue"), _go("M152 188 H196", "lk33"),
+    _panel(202, 164, 90, 48, "acc"), cline(247, 192, "SIGKILL", 12.5, "red", 700), _go("M292 188 H334", "lk33"),
+    word(340, 164, 120, 48, "the file", "no longer locked", "green"), _go("M460 188 H492", "lk33"),
+    word(498, 164, 128, 48, "Server 2", "replays the log", "green"),
+    line_of(2, 240, "The process is gone, so its files are closed, and a closed file has no lock.", 12, "ink", 650),
+    line_of(2, 264, "The write-ahead log from Chapter 17 already kept every value the server had confirmed."),
+])
+
+
+# Figure 33.12: how Claude Code stops a server (33.9)
+D["a331c0de-0013"] = _svg("The last half second of a server's life, on macOS and Linux", 218, "st33", [
+    _go("M30 90 H620", "st33"),
+    '<circle cx="60" cy="90" r="7" fill="var(--blue-border)"/>', cline(60, 60, "SIGINT", 12.5, "ink", 700), cline(60, 114, "0 ms", 11.5),
+    '<circle cx="162" cy="90" r="7" fill="var(--warm-border)"/>', cline(162, 60, "SIGTERM", 12.5, "ink", 700), cline(162, 114, "100 ms", 11.5),
+    '<circle cx="570" cy="90" r="7" fill="var(--svg-red)"/>', cline(570, 60, "SIGKILL", 12.5, "red", 700), cline(570, 114, "500 ms", 11.5),
+    line_of(60, 28, "Each signal is sent only if the process is still running.", 12),
+    _panel(2, 140, 306, 66, "grey"), line_of(14, 162, "A server with a lot to clean up", 12.5, "ink", 650), line_of(14, 184, "has to handle the signal and hurry.", 12),
+    _panel(320, 140, 306, 66, "green"), line_of(332, 162, "Project F", 12.5, "ink", 650), line_of(332, 184, "ends at the first signal. Confirmed writes are safe.", 12),
+])
+
+
+# Figure 33.14: the capstone is complete (33.10)
+D["a331c0de-0014"] = ("<h1>Project F is complete, and every project has found its place</h1>"
+    + band("What Claude can now do",
+           box("Remember", "<b>kv_put</b>, <b>kv_get</b> and <b>kv_list</b>, in Project B's crash-safe store", "acc"),
+           box("Measure", "<b>disk_usage</b>, with Project C's parallel scanner", "acc"),
+           box("Load", "<b>import_file</b>, with Project D's pipeline, into Project B", "acc"))
+    + DOWN + band("What keeps it safe",
+           box("Bounds", "Only the directories you name, with checked arguments", "blue"),
+           box("Limits", "16 tools at once, 64 waiting, 30 seconds each", "blue"),
+           box("Control", "A scan or an import can be canceled, and it really stops", "acc"))
+    + DOWN + band("What proves it",
+           box("39 tests", "One kills the server; others use a client we didn't write", "acc"),
+           box("Logs and metrics", "Every call leaves a record, as in Chapter 32", "blue"),
+           box("Claude Code", "Connects with the newest protocol", "acc"))
+    + '<div class="s" style="margin-top:10px">Orange marks what this chapter added. Projects A and E are here too: A taught us the shape, and E reads the archives for C and D.</div>')

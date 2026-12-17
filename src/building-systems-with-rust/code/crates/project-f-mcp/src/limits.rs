@@ -1,18 +1,16 @@
 #![forbid(unsafe_code)]
-//! Concurrent request limits, per-request timeouts, and backpressure for Project F (`mcp`).
+//! Limits, timeouts and cancellation for the calls that Project F (`mcp`) runs.
 //!
-//! Chapter 24 upgrades the sequential Chapter 23 stdio loop with:
-//! - A bounded [`tokio::sync::Semaphore`] capping live in-flight tool calls.
-//! - Configurable [`OverloadPolicy::Backpressure`] (suspend reading stdin until a
-//!   permit frees up) vs [`OverloadPolicy::ShedLoad`] (immediately reply with
-//!   `-32001` `SERVER_OVERLOADED`).
-//! - Hybrid `tokio::task::spawn_blocking` dispatch wrapped in `tokio::time::timeout`
-//!   so synchronous tools never stall the async runtime and runaway tools emit
-//!   `-32002` `REQUEST_TIMEOUT`.
-//! - A dedicated writer task fed by a bounded `tokio::sync::mpsc` channel so
-//!   stdout frames never interleave and a slow consumer applies backpressure.
+//! Chapter 24 added the limits, and Chapter 33 made them hold for calls that don't stop:
+//! - Only tool calls count against the limit. Everything else is answered at once, so a busy
+//!   server still answers a ping.
+//! - Calls wait for a permit in a short queue, while the server goes on reading. Otherwise a
+//!   full server couldn't hear that a call was canceled.
+//! - A permit is held until the tool has really stopped, not until its request has timed out.
+//! - One task writes every reply, so lines on stdout never mix.
 
-use crate::jsonrpc::{RpcError, RpcResponse, parse_request};
+use crate::cancel::{ActiveCalls, CancelFlag, CancelOnDrop};
+use crate::jsonrpc::{RequestId, RpcError, RpcRequest, RpcResponse, parse_request};
 use crate::mcp::McpServer;
 use crate::observe::RequestObserver;
 use crate::transport::{MAX_FRAME_BYTES, TransportError, read_bounded_line, write_response};
@@ -20,26 +18,31 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufRead, AsyncWrite};
-use tokio::sync::{Semaphore, mpsc, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, watch};
 use tokio::task::JoinSet;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 /// What the server should do when `max_in_flight` requests are already active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverloadPolicy {
+    /// Let up to `max_waiting` calls wait while the server goes on reading, and refuse the rest.
+    Queue { max_waiting: usize },
     /// Pause reading new frames from stdin until an in-flight permit is released.
+    /// Cancellations aren't read either.
     Backpressure,
-    /// Immediately reject the incoming request with JSON-RPC error `-32001`.
+    /// Immediately refuse the call with the error `SERVER_OVERLOADED`.
     ShedLoad,
 }
 
 /// Resource bounds protecting the MCP server from overload and runaway tools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerLimits {
-    /// Maximum number of concurrent in-flight requests allowed (`>= 1`).
+    /// Maximum number of tool calls that run at the same time (`>= 1`).
     pub max_in_flight: usize,
-    /// Maximum wall-clock duration allowed for a single tool invocation.
+    /// How long a client waits for one call, including the time in the queue.
     pub request_timeout: Duration,
+    /// After the client closes stdin, how long running calls may take to finish.
+    pub drain_timeout: Duration,
     /// Maximum incoming newline-delimited JSON-RPC frame size in bytes.
     pub max_frame_bytes: usize,
     /// Bounded outbound reply channel capacity (`>= 1`).
@@ -53,9 +56,10 @@ impl Default for ServerLimits {
         Self {
             max_in_flight: 16,
             request_timeout: Duration::from_secs(30),
+            drain_timeout: Duration::from_secs(2),
             max_frame_bytes: MAX_FRAME_BYTES,
             reply_queue_capacity: 32,
-            overload_policy: OverloadPolicy::Backpressure,
+            overload_policy: OverloadPolicy::Queue { max_waiting: 64 },
         }
     }
 }
@@ -68,14 +72,11 @@ pub struct ConcurrentStats {
     pub parse_errors: usize,
     pub rejected_overloaded: usize,
     pub timed_out: usize,
+    pub canceled: usize,
     pub peak_in_flight: usize,
 }
 
-/// Concurrent, backpressure-aware MCP stdio server loop.
-///
-/// Dispatches synchronous tool handlers onto Tokio's blocking pool while
-/// enforcing [`ServerLimits`] over concurrency, frame size, outbound reply
-/// buffering, and per-request timeouts.
+/// Reads requests until the client closes stdin, and runs its tool calls concurrently.
 pub async fn serve_stdio_limited<R, W>(
     mut reader: R,
     mut writer: W,
@@ -88,12 +89,9 @@ where
     W: AsyncWrite + Unpin + Send + 'static,
 {
     let max_in_flight = limits.max_in_flight.max(1);
-    let reply_cap = limits.reply_queue_capacity.max(1);
+    let (reply_tx, mut reply_rx) = mpsc::channel::<RpcResponse>(limits.reply_queue_capacity.max(1));
 
-    let semaphore = Arc::new(Semaphore::new(max_in_flight));
-    let (reply_tx, mut reply_rx) = mpsc::channel::<RpcResponse>(reply_cap);
-
-    // Dedicated writer task: serializes stdout writes and applies bounded-queue backpressure.
+    // One task writes every reply. If the client reads slowly, the queue fills up and waits.
     let writer_handle = tokio::spawn(async move {
         while let Some(response) = reply_rx.recv().await {
             write_response(&mut writer, &response).await?;
@@ -101,55 +99,41 @@ where
         Ok::<(), TransportError>(())
     });
 
-    let active = Arc::new(AtomicUsize::new(0));
-    let peak = Arc::new(AtomicUsize::new(0));
-    let handled = Arc::new(AtomicUsize::new(0));
-    let timed_out = Arc::new(AtomicUsize::new(0));
-
-    let mut notifications_handled = 0_usize;
-    let mut parse_errors = 0_usize;
-    let mut rejected_overloaded = 0_usize;
+    let permits = Arc::new(Semaphore::new(max_in_flight));
+    let calls = ActiveCalls::default();
+    let _stop_tools = CancelOnDrop(calls.clone());
+    let counters = Arc::new(Counters::default());
+    let mut stats = ConcurrentStats::default();
     let mut line_buf = Vec::with_capacity(4096);
-    let mut in_flight: JoinSet<()> = JoinSet::new();
+    let mut tasks: JoinSet<()> = JoinSet::new();
 
     loop {
-        // Reap any completed worker tasks without blocking.
-        while in_flight.try_join_next().is_some() {}
+        // Forget the tasks that have finished.
+        while tasks.try_join_next().is_some() {}
 
-        if *shutdown_rx.borrow_and_update() {
-            break;
-        }
-
-        let maybe_line = tokio::select! {
+        let line = tokio::select! {
             biased;
-            changed = shutdown_rx.changed() => {
-                match changed {
-                    Ok(()) if *shutdown_rx.borrow_and_update() => break,
-                    Ok(()) | Err(_) => continue,
-                }
-            }
-            res = read_bounded_line(&mut reader, &mut line_buf, limits.max_frame_bytes) => res?,
+            () = shutdown_requested(shutdown_rx) => break,
+            line = read_bounded_line(&mut reader, &mut line_buf, limits.max_frame_bytes) => line?,
         };
-
-        let Some(line) = maybe_line else {
-            break; // Clean EOF on stdin.
+        let Some(line) = line else {
+            break; // The client closed stdin.
         };
-
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+        let line = line.trim();
+        if line.is_empty() {
             continue;
         }
 
-        let req = match parse_request(trimmed) {
+        let req = match parse_request(line) {
             Ok(req) => req,
             Err(err_reply) => {
-                parse_errors += 1;
+                stats.parse_errors += 1;
                 server
                     .metrics()
                     .parse_errors
                     .fetch_add(1, Ordering::Relaxed);
                 warn!(
-                    bytes = trimmed.len(),
+                    bytes = line.len(),
                     "rejected a line that isn't a valid request"
                 );
                 if reply_tx.send(*err_reply).await.is_err() {
@@ -159,131 +143,213 @@ where
             }
         };
 
-        if req.is_notification() {
-            // Notifications produce no response and update state quickly.
-            let _ = server.handle_request(req);
-            notifications_handled += 1;
+        let Some(id) = req.id.clone() else {
+            stats.notifications_handled += 1;
+            if req.method == "notifications/cancelled" {
+                cancel_call(&calls, &req);
+            } else {
+                server.handle_request(req);
+            }
             continue;
-        }
+        };
 
         let observer =
             RequestObserver::start(server.operation(&req), &req, Arc::clone(server.metrics()));
 
-        let permit = match limits.overload_policy {
-            OverloadPolicy::ShedLoad => match Arc::clone(&semaphore).try_acquire_owned() {
-                Ok(p) => p,
-                Err(_) => {
-                    rejected_overloaded += 1;
-                    let busy = RpcResponse::err(
-                        req.id,
-                        RpcError::overloaded(format!(
-                            "limit of {max_in_flight} concurrent requests reached"
-                        )),
-                    );
-                    observer.finish(&busy);
-                    if reply_tx.send(busy).await.is_err() {
-                        break;
-                    }
-                    continue;
-                }
-            },
-            OverloadPolicy::Backpressure => {
-                let acquire = Arc::clone(&semaphore).acquire_owned();
-                tokio::select! {
-                    biased;
-                    changed = shutdown_rx.changed() => {
-                        match changed {
-                            Ok(()) if *shutdown_rx.borrow_and_update() => break,
-                            Ok(()) | Err(_) => continue,
-                        }
-                    }
-                    res = acquire => match res {
-                        Ok(p) => p,
-                        Err(_) => break,
-                    }
-                }
+        // Only tools can be slow. Everything else is answered right here.
+        if req.method != "tools/call" {
+            let reply = server
+                .handle_request(req)
+                .expect("a request with an id has a reply");
+            stats.requests_handled += 1;
+            observer.finish(&reply);
+            if reply_tx.send(reply).await.is_err() {
+                break;
             }
+            continue;
+        }
+
+        let admission = match limits.overload_policy {
+            OverloadPolicy::Queue { max_waiting } => {
+                (tasks.len() < max_in_flight + max_waiting).then_some(None)
+            }
+            OverloadPolicy::ShedLoad => Arc::clone(&permits).try_acquire_owned().ok().map(Some),
+            OverloadPolicy::Backpressure => tokio::select! {
+                biased;
+                () = shutdown_requested(shutdown_rx) => break,
+                permit = acquire(&permits) => Some(Some(permit)),
+            },
+        };
+        let Some(permit) = admission else {
+            stats.rejected_overloaded += 1;
+            let busy = RpcError::overloaded(format!("{max_in_flight} tool calls are running"));
+            let reply = RpcResponse::err(Some(id), busy);
+            observer.finish(&reply);
+            if reply_tx.send(reply).await.is_err() {
+                break;
+            }
+            continue;
         };
 
-        let server = Arc::clone(&server);
+        let call = Call {
+            server: Arc::clone(&server),
+            permits: Arc::clone(&permits),
+            permit,
+            calls: calls.clone(),
+            counters: Arc::clone(&counters),
+            timeout: limits.request_timeout,
+        };
+        let cancel = calls.start(id.clone());
         let reply_tx = reply_tx.clone();
-        let active = Arc::clone(&active);
-        let peak = Arc::clone(&peak);
-        let handled = Arc::clone(&handled);
-        let timed_out = Arc::clone(&timed_out);
-        let req_timeout = limits.request_timeout;
-        let req_id = req.id.clone();
-
-        in_flight.spawn(async move {
-            let _permit = permit; // Released automatically on completion or cancellation.
-            let cur = active.fetch_add(1, Ordering::AcqRel) + 1;
-            peak.fetch_max(cur, Ordering::AcqRel);
-
-            // The current span belongs to a thread, so the blocking thread must enter it again.
-            let span = observer.span().clone();
-            let blocking = tokio::task::spawn_blocking(move || {
-                let _running = server.metrics().handlers_running.enter();
-                let started = Instant::now();
-                span.in_scope(|| {
-                    let reply = server.handle_request(req);
-                    if started.elapsed() > req_timeout {
-                        warn!("handler finished after its request timed out");
-                    }
-                    reply
-                })
-            });
-            let outcome = tokio::time::timeout(req_timeout, blocking).await;
-
-            active.fetch_sub(1, Ordering::AcqRel);
-
-            let reply = match outcome {
-                Ok(Ok(Some(resp))) => {
-                    handled.fetch_add(1, Ordering::Relaxed);
-                    Some(resp)
-                }
-                Ok(Ok(None)) => None,
-                Ok(Err(join_err)) => {
-                    handled.fetch_add(1, Ordering::Relaxed);
-                    // The details go to the log, not to the client.
-                    observer
-                        .span()
-                        .in_scope(|| error!(error = join_err.to_string(), "handler failed"));
-                    Some(RpcResponse::err(
-                        req_id,
-                        RpcError::internal("the request handler failed"),
-                    ))
-                }
-                Err(_) => {
-                    timed_out.fetch_add(1, Ordering::Relaxed);
-                    Some(RpcResponse::err(
-                        req_id,
-                        RpcError::timeout(format!("exceeded {} ms", req_timeout.as_millis())),
-                    ))
-                }
-            };
-
-            if let Some(resp) = reply {
-                observer.finish(&resp);
-                let _ = reply_tx.send(resp).await;
+        tasks.spawn(async move {
+            if let Some(reply) = call.run(id, req, cancel, observer).await {
+                let _ = reply_tx.send(reply).await;
             }
         });
     }
 
-    // Drain in-flight requests cleanly before closing the outbound reply channel.
-    while in_flight.join_next().await.is_some() {}
+    // The client is gone. Give running calls a moment, and then stop them.
+    let all_done = async { while tasks.join_next().await.is_some() {} };
+    if tokio::time::timeout(limits.drain_timeout, all_done)
+        .await
+        .is_err()
+    {
+        warn!(calls = tasks.len(), "cancelling the calls that still run");
+        calls.cancel_all();
+        while tasks.join_next().await.is_some() {}
+    }
     drop(reply_tx);
     writer_handle
         .await
         .map_err(|e| std::io::Error::other(format!("writer task failed: {e}")))??;
 
-    Ok(ConcurrentStats {
-        requests_handled: handled.load(Ordering::Relaxed),
-        notifications_handled,
-        parse_errors,
-        rejected_overloaded,
-        timed_out: timed_out.load(Ordering::Relaxed),
-        peak_in_flight: peak.load(Ordering::Relaxed),
-    })
+    stats.requests_handled += counters.handled.load(Ordering::Relaxed);
+    stats.timed_out = counters.timed_out.load(Ordering::Relaxed);
+    stats.canceled = counters.canceled.load(Ordering::Relaxed);
+    stats.peak_in_flight = counters.peak.load(Ordering::Relaxed);
+    Ok(stats)
+}
+
+/// Completes when a shutdown is requested. If nobody can request one any more, it never does.
+async fn shutdown_requested(shutdown_rx: &mut watch::Receiver<bool>) {
+    if shutdown_rx.wait_for(|stop| *stop).await.is_err() {
+        std::future::pending::<()>().await;
+    }
+}
+
+async fn acquire(permits: &Arc<Semaphore>) -> OwnedSemaphorePermit {
+    Arc::clone(permits)
+        .acquire_owned()
+        .await
+        .expect("the semaphore is never closed")
+}
+
+fn cancel_call(calls: &ActiveCalls, req: &RpcRequest) {
+    let params = req.params.as_ref();
+    let id = params
+        .and_then(|params| params.get("requestId"))
+        .and_then(|id| serde_json::from_value::<RequestId>(id.clone()).ok());
+    let found = id.is_some_and(|id| calls.cancel(&id));
+    info!(found, "the client canceled a request");
+}
+
+#[derive(Default)]
+struct Counters {
+    handled: AtomicUsize,
+    timed_out: AtomicUsize,
+    canceled: AtomicUsize,
+    peak: AtomicUsize,
+}
+
+/// One tool call, from the queue to its reply.
+struct Call {
+    server: Arc<McpServer>,
+    permits: Arc<Semaphore>,
+    permit: Option<OwnedSemaphorePermit>,
+    calls: ActiveCalls,
+    counters: Arc<Counters>,
+    timeout: Duration,
+}
+
+impl Call {
+    /// Returns `None` if the client canceled the call, because it must not get a reply then.
+    async fn run(
+        self,
+        id: RequestId,
+        req: RpcRequest,
+        cancel: CancelFlag,
+        observer: RequestObserver,
+    ) -> Option<RpcResponse> {
+        let deadline = Instant::now() + self.timeout;
+        let work = async {
+            let permit = match self.permit {
+                Some(permit) => permit,
+                None => acquire(&self.permits).await,
+            };
+            let (server, counters) = (Arc::clone(&self.server), Arc::clone(&self.counters));
+            // The current span belongs to a thread, so the blocking thread must enter it again.
+            let (span, flag) = (observer.span().clone(), cancel.clone());
+            tokio::task::spawn_blocking(move || {
+                // Dropped when the tool returns, even if nobody waits for it any more.
+                let _permit = permit;
+                span.in_scope(|| run_tool(&server, &counters, req, &flag, deadline))
+            })
+            .await
+        };
+        let outcome = tokio::time::timeout(self.timeout, work).await;
+        self.calls.finish(&id);
+
+        if cancel.is_cancelled() {
+            self.counters.canceled.fetch_add(1, Ordering::Relaxed);
+            observer.finish_canceled();
+            return None;
+        }
+        let reply = match outcome {
+            Ok(Ok(reply)) => {
+                self.counters.handled.fetch_add(1, Ordering::Relaxed);
+                reply?
+            }
+            Ok(Err(join_error)) => {
+                self.counters.handled.fetch_add(1, Ordering::Relaxed);
+                // The details go to the log, not to the client.
+                observer
+                    .span()
+                    .in_scope(|| error!(error = join_error.to_string(), "handler failed"));
+                RpcResponse::err(Some(id), RpcError::internal("the request handler failed"))
+            }
+            Err(_) => {
+                self.counters.timed_out.fetch_add(1, Ordering::Relaxed);
+                cancel.cancel(); // Nobody wants the result now, so stop the tool as well.
+                let limit = format!("exceeded {} ms", self.timeout.as_millis());
+                RpcResponse::err(Some(id), RpcError::timeout(limit))
+            }
+        };
+        observer.finish(&reply);
+        Some(reply)
+    }
+}
+
+/// Runs on a blocking thread.
+fn run_tool(
+    server: &McpServer,
+    counters: &Counters,
+    req: RpcRequest,
+    cancel: &CancelFlag,
+    deadline: Instant,
+) -> Option<RpcResponse> {
+    if cancel.is_cancelled() {
+        return None; // Canceled while it was waiting in the queue.
+    }
+    let running = &server.metrics().handlers_running;
+    let _running = running.enter();
+    counters
+        .peak
+        .fetch_max(running.get() as usize, Ordering::Relaxed);
+    let reply = server.dispatch(req, cancel);
+    if Instant::now() > deadline {
+        warn!("handler finished after its request timed out");
+    }
+    reply
 }
 
 #[cfg(test)]
@@ -302,6 +368,7 @@ mod tests {
                 name: "slow_work".into(),
                 description: "Sleeps briefly to simulate blocking I/O or CPU work.".into(),
                 input_schema: json!({ "type": "object" }),
+                annotations: None,
             },
             move |args| {
                 std::thread::sleep(delay);
@@ -374,6 +441,7 @@ mod tests {
                 name: "gated".into(),
                 description: "Blocks until test releases the barrier.".into(),
                 input_schema: json!({ "type": "object" }),
+                annotations: None,
             },
             move |_| {
                 gate_tool.wait();
@@ -410,9 +478,11 @@ mod tests {
         // Give the server task a moment to acquire the permit and enter `gated`.
         tokio::time::sleep(Duration::from_millis(25)).await;
 
-        // Request 2 arrives while the single permit is occupied -> immediately shed with -32001!
+        // Request 2 arrives while the single permit is occupied -> refused at once.
         client_to_srv
-            .write_all(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n")
+            .write_all(
+                b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"gated\"}}\n",
+            )
             .await
             .unwrap();
 

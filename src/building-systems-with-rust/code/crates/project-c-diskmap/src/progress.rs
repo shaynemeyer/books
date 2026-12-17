@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Point-in-time snapshot of a running or completed `diskmap` scan.
@@ -22,7 +23,7 @@ pub struct ProgressSnapshot {
 /// Shared lock-free control block for live scan telemetry and instant cancellation.
 #[derive(Debug, Default)]
 pub struct ScanControl {
-    cancelled: AtomicBool,
+    cancelled: Arc<AtomicBool>,
     dirs_scanned: AtomicU64,
     files_scanned: AtomicU64,
     bytes_scanned: AtomicU64,
@@ -30,13 +31,15 @@ pub struct ScanControl {
 }
 
 impl ScanControl {
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Uses the caller's flag, so one flag can stop this scan along with other work.
+    pub fn with_cancel_flag(cancelled: Arc<AtomicBool>) -> Self {
         Self {
-            cancelled: AtomicBool::new(false),
-            dirs_scanned: AtomicU64::new(0),
-            files_scanned: AtomicU64::new(0),
-            bytes_scanned: AtomicU64::new(0),
-            errors: AtomicU64::new(0),
+            cancelled,
+            ..Self::default()
         }
     }
 
@@ -110,5 +113,14 @@ mod tests {
         control.cancel();
         assert!(control.is_cancelled());
         assert!(control.snapshot().cancelled);
+    }
+
+    #[test]
+    fn a_shared_flag_stops_the_scan_from_outside() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let control = ScanControl::with_cancel_flag(Arc::clone(&flag));
+        assert!(!control.is_cancelled());
+        flag.store(true, Ordering::Release);
+        assert!(control.is_cancelled());
     }
 }

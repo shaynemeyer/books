@@ -80,16 +80,22 @@ fn extract_key(record: &Record, key_field: &str) -> Result<String, EtlError> {
     }
 }
 
+/// Turns a record into the key and the JSON value that the store keeps for it.
+pub fn encode_row(record: &Record, key_field: &str) -> Result<(String, Vec<u8>), EtlError> {
+    let key = extract_key(record, key_field)?;
+    let fields: Map<String, JsonValue> = record
+        .fields()
+        .iter()
+        .map(|(name, value)| (name.clone(), value_to_json(value)))
+        .collect();
+    let payload = serde_json::to_vec(&fields)
+        .map_err(|e| EtlError::Load(format!("JSON encode failed: {e}")))?;
+    Ok((key, payload))
+}
+
 impl Sink for KvStoreSink {
     fn write(&mut self, record: Record) -> Result<(), EtlError> {
-        let key = extract_key(&record, &self.key_field)?;
-        let mut obj = Map::with_capacity(record.fields().len());
-        for (k, v) in record.fields() {
-            obj.insert(k.clone(), value_to_json(v));
-        }
-        let payload = serde_json::to_vec(&JsonValue::Object(obj))
-            .map_err(|e| EtlError::Load(format!("JSON encode failed: {e}")))?;
-
+        let (key, payload) = encode_row(&record, &self.key_field)?;
         self.engine
             .put(key.as_bytes(), &payload)
             .map_err(|e| EtlError::Load(format!("kvstore put failed: {e}")))?;

@@ -231,7 +231,7 @@ impl InputSchema {
     }
 }
 
-/// Structured validation failure mapped to JSON-RPC `INVALID_PARAMS` (`-32602`).
+/// Why the arguments of a tool call were refused. The client sees it as a tool error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidationError {
     InvalidToolName(String),
@@ -417,33 +417,33 @@ mod tests {
         );
     }
 
+    /// MCP wants bad arguments reported as a tool error, so that the model can correct them.
+    /// A bad tool name is a protocol error.
     #[test]
-    fn mcp_server_rejects_malformed_tool_inputs_with_invalid_params() {
+    fn bad_arguments_are_tool_errors_and_bad_names_are_protocol_errors() {
         let server = McpServer::with_starter_tools();
+        let call = |params: Value| {
+            let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
+            server
+                .handle_request(parse_request(&line.to_string()).unwrap())
+                .unwrap()
+        };
 
-        // Unknown extra field on `echo` is rejected with JSON-RPC INVALID_PARAMS (-32602).
-        let req = parse_request(
-            r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi","injected":true}}}"#,
-        )
-        .unwrap();
-        let err = server.handle_request(req).unwrap().error.unwrap();
-        assert_eq!(err.code, INVALID_PARAMS);
-        assert!(err.message.contains("unknown argument field"));
+        for (arguments, expected) in [
+            (
+                json!({"message": "hi", "injected": true}),
+                "unknown argument field",
+            ),
+            (json!({"message": "hi\0there"}), "control character"),
+        ] {
+            let result = call(json!({"name": "echo", "arguments": arguments})).result;
+            let result = result.unwrap();
+            assert_eq!(result["isError"], true);
+            let text = result["content"][0]["text"].as_str().unwrap();
+            assert!(text.contains(expected), "{text}");
+        }
 
-        // Control character / NUL byte in `message` is rejected before handler runs.
-        let req_nul = parse_request(
-            r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi\u0000there"}}}"#,
-        )
-        .unwrap();
-        let err_nul = server.handle_request(req_nul).unwrap().error.unwrap();
-        assert_eq!(err_nul.code, INVALID_PARAMS);
-
-        // Invalid tool name rejected cleanly.
-        let req_name = parse_request(
-            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"../bad","arguments":{}}}"#,
-        )
-        .unwrap();
-        let err_name = server.handle_request(req_name).unwrap().error.unwrap();
-        assert_eq!(err_name.code, INVALID_PARAMS);
+        let bad_name = call(json!({"name": "../bad", "arguments": {}}));
+        assert_eq!(bad_name.error.unwrap().code, INVALID_PARAMS);
     }
 }

@@ -48,6 +48,7 @@ fn server_with(name: &str, tool: impl Fn() + Send + Sync + 'static) -> Arc<McpSe
         name: name.into(),
         description: "Test tool.".into(),
         input_schema: json!({ "type": "object" }),
+        annotations: None,
     };
     server.tools_mut().register(definition, move |_| {
         tracing::info!("inside the tool");
@@ -92,7 +93,7 @@ async fn a_timed_out_handler_is_still_running_and_the_gauge_shows_it() {
         wait.lock().unwrap().recv().unwrap();
     });
     let reply = call(Arc::clone(&server), "stuck", 101, Duration::from_millis(20)).await;
-    assert!(reply.contains("-32002"));
+    assert!(reply.contains(r#""code":504"#));
 
     // The client has its answer and nothing is in flight, but the thread is still busy.
     assert_eq!(server.metrics().in_flight.get(), 0);

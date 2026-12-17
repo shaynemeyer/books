@@ -106,6 +106,23 @@ impl RequestObserver {
         });
         self.metrics.observe(&self.operation, &outcome, elapsed);
     }
+
+    /// Records that the client canceled the request, so there is no reply.
+    pub fn finish_canceled(self) {
+        let elapsed = self.started.elapsed();
+        let duration_us = elapsed.as_micros() as u64;
+        self.span
+            .in_scope(|| info!(duration_us, "request canceled"));
+        self.metrics.observe(&self.operation, &canceled(), elapsed);
+    }
+}
+
+/// The outcome of a request whose client stopped waiting for it.
+fn canceled() -> Outcome {
+    Outcome {
+        status_code: None,
+        error_type: Some("canceled".to_owned()),
+    }
 }
 
 fn short_id(id: &RequestId) -> String {
@@ -117,9 +134,15 @@ fn short_id(id: &RequestId) -> String {
 
 /// Names of the methods that may appear in logs and metric labels.
 pub(crate) fn known_method(method: &str) -> Option<&'static str> {
-    ["initialize", "ping", "tools/list", "tools/call"]
-        .into_iter()
-        .find(|known| *known == method)
+    [
+        "initialize",
+        "ping",
+        "server/discover",
+        "tools/list",
+        "tools/call",
+    ]
+    .into_iter()
+    .find(|known| *known == method)
 }
 
 /// The tool a `tools/call` request names, exactly as the client sent it.

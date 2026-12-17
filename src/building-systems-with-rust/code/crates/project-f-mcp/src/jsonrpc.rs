@@ -14,9 +14,15 @@ pub const METHOD_NOT_FOUND: i32 = -32601;
 pub const INVALID_PARAMS: i32 = -32602;
 pub const INTERNAL_ERROR: i32 = -32603;
 
-/// Implementation-defined JSON-RPC 2.0 server error codes (`-32000` to `-32099`).
-pub const SERVER_OVERLOADED: i32 = -32001;
-pub const REQUEST_TIMEOUT: i32 = -32002;
+/// Defined by MCP revision 2026-07-28.
+pub const UNSUPPORTED_PROTOCOL_VERSION: i32 = -32022;
+
+/// Our own error codes, chosen to resemble HTTP's 503 and 504.
+///
+/// MCP revision 2026-07-28 wants new codes outside the range that JSON-RPC reserves
+/// (`-32768` to `-32000`). Until Chapter 33 these were `-32001` and `-32002`.
+pub const SERVER_OVERLOADED: i32 = 503;
+pub const REQUEST_TIMEOUT: i32 = 504;
 
 /// JSON-RPC 2.0 request identifier (number or string; null is rejected on requests).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

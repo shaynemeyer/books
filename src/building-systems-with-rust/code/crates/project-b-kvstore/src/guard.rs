@@ -1,9 +1,10 @@
 //! RAII file-handle and lock-file guards for `kvstore`.
 //!
 //! Chapter 15 introduces two safe resource guards with zero `unsafe` code:
-//! - [`LockFile`]: an exclusive lock file created atomically with
-//!   `OpenOptions::create_new(true)`. Calling [`LockFile::release`] removes
-//!   the lock and reports any I/O error; `Drop` removes it best-effort.
+//! - [`LockFile`]: an exclusive lock held by the operating system on a small
+//!   file. The lock goes away when the file is closed, even if the process is
+//!   killed. (Until Chapter 33, the existence of the file was the lock, so a
+//!   killed process left its database locked forever.)
 //! - [`DataFileGuard`]: a buffered append-only file handle. Calling
 //!   [`DataFileGuard::close`] flushes the buffer, calls `sync_all`, and
 //!   returns any `io::Error`; `Drop` is only a best-effort fallback.
@@ -34,23 +35,26 @@
 #![forbid(unsafe_code)]
 
 use crate::sync::{SyncMode, sync_file, sync_parent_dir};
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-/// Exclusive database lock file backed by atomic `create_new(true)` creation.
+/// Exclusive database lock, held by the operating system on an open file.
+///
+/// The file stays on disk after the lock is released. Removing it would be a race:
+/// another process may have just opened it, and would then lock a file that a third
+/// process can no longer see.
 ///
 /// Intentionally does not implement `Clone` or `Copy`, ensuring only one owner
 /// holds the lock at a time.
 #[must_use = "dropping LockFile immediately unlocks the database"]
 pub struct LockFile {
     path: PathBuf,
-    file: Option<File>,
-    released: bool,
+    file: File,
 }
 
 impl LockFile {
-    /// Atomically creates `path` and writes the current process ID into it.
+    /// Locks `path`, creating it if needed, and writes the process ID into it.
     ///
     /// Fails with `io::ErrorKind::AlreadyExists` if another process (or handle)
     /// already holds the lock.
@@ -58,15 +62,19 @@ impl LockFile {
         let path = path.as_ref().to_path_buf();
         let mut file = OpenOptions::new()
             .write(true)
-            .create_new(true)
+            .create(true)
+            .truncate(false)
             .open(&path)?;
+        file.try_lock().map_err(|error| match error {
+            TryLockError::WouldBlock => io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "the database is in use by another process",
+            ),
+            TryLockError::Error(error) => error,
+        })?;
+        file.set_len(0)?;
         writeln!(file, "{}", std::process::id())?;
-        file.flush()?;
-        Ok(Self {
-            path,
-            file: Some(file),
-            released: false,
-        })
+        Ok(Self { path, file })
     }
 
     /// Returns the path of the lock file.
@@ -74,21 +82,9 @@ impl LockFile {
         &self.path
     }
 
-    /// Explicitly closes and removes the lock file, reporting any I/O error.
-    pub fn release(mut self) -> io::Result<()> {
-        self.released = true;
-        // Close the open file handle before removing the file (required on Windows).
-        drop(self.file.take());
-        fs::remove_file(&self.path)
-    }
-}
-
-impl Drop for LockFile {
-    fn drop(&mut self) {
-        if !self.released {
-            drop(self.file.take());
-            let _ = fs::remove_file(&self.path);
-        }
+    /// Unlocks the database, reporting any I/O error. Dropping the guard also unlocks it.
+    pub fn release(self) -> io::Result<()> {
+        self.file.unlock()
     }
 }
 
@@ -196,6 +192,7 @@ mod tests {
     use super::*;
     use crate::buffer::ReadBuffer;
     use crate::record::{RecordKind, encode_record};
+    use std::fs;
     use std::panic::{self, AssertUnwindSafe};
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -219,7 +216,6 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
 
         lock.release().unwrap();
-        assert!(!lock_path.exists());
 
         // Re-acquiring succeeds after explicit release.
         let lock2 = LockFile::acquire(&lock_path).unwrap();
@@ -227,25 +223,27 @@ mod tests {
     }
 
     #[test]
-    fn lock_file_drop_removes_file_on_scope_exit_and_panic() {
+    fn dropping_the_lock_unlocks_on_scope_exit_and_panic() {
         let lock_path = unique_temp_path("lock-drop");
-        let _ = fs::remove_file(&lock_path);
-
         {
             let _lock = LockFile::acquire(&lock_path).unwrap();
-            assert!(lock_path.exists());
+            assert!(LockFile::acquire(&lock_path).is_err());
         }
-        assert!(!lock_path.exists());
-
-        let panic_path = unique_temp_path("lock-panic");
-        let _ = fs::remove_file(&panic_path);
         let res = panic::catch_unwind(AssertUnwindSafe(|| {
-            let _lock = LockFile::acquire(&panic_path).unwrap();
-            assert!(panic_path.exists());
+            let _lock = LockFile::acquire(&lock_path).unwrap();
             panic!("simulated crash");
         }));
         assert!(res.is_err());
-        assert!(!panic_path.exists());
+        LockFile::acquire(&lock_path).unwrap().release().unwrap();
+        fs::remove_file(&lock_path).unwrap();
+    }
+
+    #[test]
+    fn a_lock_file_left_behind_does_not_lock_the_database() {
+        let lock_path = unique_temp_path("lock-stale");
+        fs::write(&lock_path, "12345\n").unwrap();
+        LockFile::acquire(&lock_path).unwrap().release().unwrap();
+        fs::remove_file(&lock_path).unwrap();
     }
 
     #[test]

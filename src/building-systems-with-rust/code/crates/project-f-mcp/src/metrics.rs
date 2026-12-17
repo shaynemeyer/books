@@ -238,7 +238,7 @@ mod tests {
         assert_eq!(Outcome::of(&reply(INVALID_PARAMS)).error_type, None);
         assert_eq!(
             Outcome::of(&reply(REQUEST_TIMEOUT)).error_type.as_deref(),
-            Some("-32002")
+            Some("504")
         );
         let failed_tool = RpcResponse::ok(RequestId::Number(1), json!({ "isError": true }));
         assert_eq!(Outcome::of(&failed_tool).error_type.as_deref(), Some(OTHER));

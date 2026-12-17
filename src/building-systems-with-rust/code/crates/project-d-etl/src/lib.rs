@@ -26,7 +26,7 @@ pub mod zstd_source;
 pub use columnar::{ColumnarBatch, MetricRow, sum_latency_aos};
 pub use error::EtlError;
 pub use jsonl::JsonlSource;
-pub use kv_sink::KvStoreSink;
+pub use kv_sink::{KvStoreSink, encode_row};
 pub use parquet_source::ParquetSource;
 pub use pipeline::{PipelineConfig, PipelineStats, run_pipeline, run_pipeline_batched};
 pub use record::{Record, Value};

@@ -592,7 +592,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 - [ ] Cover Mutex guards and RwLock in Ch 20, not Ch 11
 - [ ] Cover oneshot and watch channels in Ch 23, not Ch 21
 - [ ] Write "Writing to a Database" in Ch 24; keep PostgreSQL to prose, with no server needed for the code or CI
-- [ ] Write Ch 33 as the MCP capstone
+- [x] Write Ch 33 as the MCP capstone
 - [x] Write Ch 1, including "The Book's Approach and Projects" from the Appendix A text
 
 ### Book setup in `~/github/books`
