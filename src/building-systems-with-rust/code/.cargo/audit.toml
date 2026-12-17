@@ -1,0 +1,6 @@
+# Advisories we have read and decided to ignore, each with its reason (section 34.7).
+[advisories]
+ignore = [
+    # zstd-sys: only the wasm32 build is affected, and Project E isn't built for it.
+    "RUSTSEC-2026-0410",
+]

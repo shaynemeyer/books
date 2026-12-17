@@ -19,7 +19,7 @@ project-b-kvstore = { path = "../project-b-kvstore" }
 project-c-diskmap = { path = "../project-c-diskmap" }
 project-d-etl = { path = "../project-d-etl" }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.149"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "io-util", "io-std"] }
 tracing = "0.1.45"

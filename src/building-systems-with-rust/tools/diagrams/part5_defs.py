@@ -2501,3 +2501,272 @@ D["a331c0de-0014"] = ("<h1>Project F is complete, and every project has found it
            box("Logs and metrics", "Every call leaves a record, as in Chapter 32", "blue"),
            box("Claude Code", "Connects with the newest protocol", "acc"))
     + '<div class="s" style="margin-top:10px">Orange marks what this chapter added. Projects A and E are here too: A taught us the shape, and E reads the archives for C and D.</div>')
+
+
+# =============================================================================
+# Chapter 34: Real-World Rust Systems and Case Studies
+# =============================================================================
+
+_LINE = '<path d="M2 {} H626" stroke="var(--divider)" stroke-width="1"/>'
+
+# Figure 34.1: concept map (34.0)
+D["a341c0de-0001"] = "<h1>Chapter 34 at a glance: what others built, and what you can learn from it</h1>" + DOWN.join([
+    band("Four systems (34.1 to 34.4)",
+         box("Linux", "New Rust drivers in an old C kernel", "blue"),
+         box("Firecracker", "Small virtual machines for strangers", "blue"),
+         box("Cloudflare", "Replacing a proxy while it runs", "blue"),
+         box("Discord", "A cache without pauses", "blue")),
+    band("The same three questions for each",
+         box("The problem", "What didn't work before?", "acc"),
+         box("What Rust did", "And what the design did", "acc"),
+         box("What Rust didn't do", "Every system had a bad day", "acc")),
+    band("Back to your own code (34.5 to 34.7)",
+         box("Dependencies", "What you get with each crate", "warm"),
+         box("Mistakes", "Eight to avoid, and 56 places we checked", "warm"),
+         box("Supply chain", "An attack, a cooldown and an audit", "warm")),
+    band("And then (34.8)", box("Where to go from here", "Work, community, and a first step for each interest", "green")),
+])
+
+
+# Figure 34.2: Rust in the kernel (34.1)
+D["a341c0de-0002"] = _svg("A Rust driver never touches C directly", 292, "ke34", [
+    word(2, 60, 120, 60, "Driver", "safe Rust", "green"),
+    _go("M122 90 H162", "ke34"), cline(142, 80, "safe", 11.5),
+    word(168, 60, 150, 60, "Abstractions", "reviewed by hand", "acc"),
+    _go("M318 90 H368", "ke34"), cline(343, 80, "unsafe", 11.5, "red", 650),
+    word(374, 60, 110, 60, "Bindings", "from bindgen", "warm"),
+    _go("M484 90 H514", "ke34"), word(520, 60, 106, 60, "C kernel", "mutex, ...", "grey"),
+    _go("M62 60 V24 H429 V54", "ke34", "svg-red", "5 4"), cline(246, 16, "forbidden", 12.5, "red", 700),
+    _LINE.format(150),
+    line_of(2, 178, "The same layers in Project E (Chapter 25)", 12.5, "ink", 650),
+    word(2, 194, 120, 60, "Projects C, D", "safe Rust", "green"), _go("M122 224 H162", "ke34"),
+    word(168, 194, 150, 60, "archive", "Compressor, Drop", "acc"), _go("M318 224 H368", "ke34"),
+    word(374, 194, 110, 60, "zstd-sys", "from bindgen", "warm"), _go("M484 224 H514", "ke34"),
+    word(520, 194, 106, 60, "libzstd", "C", "grey"),
+    line_of(2, 282, "If the orange layer is right, safe code above it can't cause undefined behavior."),
+])
+
+
+# Figure 34.3: the Binder race (34.1)
+D["a341c0de-0003"] = _svg("Where can the item be?", 306, "bi34", [
+    line_of(2, 16, "The comment's two cases", 12.5, "ink", 650),
+    _panel(2, 28, 250, 54, "green"), line_of(14, 50, "1. In the owner's list", 12, "ink", 650), line_of(14, 68, "We hold its lock, so nobody interferes"),
+    _panel(268, 28, 250, 54, "green"), line_of(280, 50, "2. In no list", 12, "ink", 650), line_of(280, 68, "Nothing to remove, so nothing to break"),
+    _LINE.format(104),
+    line_of(2, 130, "The third case", 12.5, "red", 650),
+    line_of(2, 164, "Thread A", 12, "ink", 650), line_of(2, 228, "Thread B", 12, "ink", 650),
+    word(76, 142, 96, 44, "lock", "", "blue"), word(180, 142, 130, 44, "move items", "to a local list", "blue"),
+    word(318, 142, 96, 44, "unlock", "", "warm"), word(422, 142, 204, 44, "work through local list", "without the lock", "acc"),
+    word(422, 206, 96, 44, "lock", "still works", "blue"), word(526, 206, 100, 44, "remove(item)", "unsafe", "acc"),
+    _go("M576 206 V190", "bi34", "svg-red"),
+    line_of(76, 232, "Both threads now change the same pointers", 12, "red", 650),
+    line_of(2, 278, "The fix: take the items straight off the original list, always under its lock.", 12, "ink", 650),
+    line_of(2, 298, "Then the third case can't happen, and the comment is true again."),
+])
+
+
+# Figure 34.4: VMM memory overhead (34.2), values from the NSDI 2020 paper
+def _ch34_overhead_figure() -> str:
+    parts = []
+    for i, (name, note, value, color) in enumerate([
+            ("Firecracker", "Rust", 3, "acc"), ("Cloud Hypervisor", "Rust", 13, "blue"), ("QEMU", "C", 131, "grey")]):
+        y, width = 8 + i * 48, value / 131 * 400
+        parts += [line_of(2, y + 15, name, 12.5, "ink", 650), line_of(2, y + 31, note),
+                  f'<rect x="140" y="{y}" width="{width:.1f}" height="32" rx="3" fill="var(--{color}-border)"/>',
+                  line_of(150 + width, y + 21, f"{value} MB", 12.5, "ink", 700)]
+    parts.append(line_of(2, 172, "With 1,000 virtual machines on one host, that's about 3 GB, 13 GB or 131 GB."))
+    return _svg("What each virtual machine costs before it does anything", 182, "ov34", parts)
+
+
+D["a341c0de-0004"] = _ch34_overhead_figure()
+
+
+# Figure 34.5: Firecracker's walls (34.2)
+D["a341c0de-0005"] = _svg("Each wall expects the one before it to fail", 290, "wa34", [
+    _panel(2, 4, 400, 280, "grey"), line_of(16, 26, "The host's Linux kernel", 12.5, "ink", 650),
+    _panel(26, 40, 352, 222, "blue"), line_of(40, 62, "The jailer: its own directory, no privileges", 12.5, "ink", 650),
+    _panel(50, 76, 304, 164, "acc"), line_of(64, 98, "Firecracker: one process for each guest", 12.5, "ink", 650),
+    _panel(74, 112, 256, 106, "warm"), line_of(88, 134, "KVM: the processor keeps it apart", 12.5, "ink", 650),
+    _panel(98, 148, 208, 52, "box"), cline(202, 170, "The guest", 12.5, "ink", 650), cline(202, 188, "its own kernel, and unknown code", 11.5),
+    line_of(420, 100, "If a guest gets out of here,", 12, "ink", 650), line_of(420, 118, "it's inside one small process"),
+    line_of(420, 134, "that serves only this guest."),
+    line_of(420, 176, "If it controls that process,", 12, "ink", 650), line_of(420, 194, "it may make only a few system"),
+    line_of(420, 210, "calls, as a user without rights."),
+    line_of(420, 252, "Then it still has to break", 12, "ink", 650), line_of(420, 270, "the host's kernel."),
+])
+
+
+# Figure 34.6: connection pools (34.3)
+def _ch34_pool_figure() -> str:
+    parts = [line_of(2, 16, "Processes: every worker has its own pool", 12.5, "ink", 650)]
+    for i, (note, color) in enumerate([("connected", "green"), ("must connect", "acc"), ("must connect", "acc")]):
+        y = 28 + i * 46
+        parts += [word(2, y, 100, 38, f"Worker {i + 1}", "", "blue"), _go(f"M102 {y + 19} H132", "po34"),
+                  word(138, y, 118, 38, f"pool {i + 1}", "", color), cline(197, y + 32, note, 11),
+                  _go(f"M256 {y + 19} L300 {84 + i * 8}", "po34", "svg-acc" if i else "arrow", "4 4" if i else "")]
+    parts += [word(306, 66, 96, 52, "Website", "", "grey"),
+              line_of(420, 80, "Three connections,", 12, "ink", 650), line_of(420, 98, "and three handshakes"),
+              _LINE.format(176), line_of(2, 204, "Threads: one pool for all", 12.5, "ink", 650)]
+    for i in range(3):
+        y = 216 + i * 34
+        parts += [word(2, y, 100, 28, f"Thread {i + 1}", "", "blue"), _go(f"M102 {y + 14} L132 {256 + i * 8}", "po34")]
+    parts += [word(138, 238, 118, 52, "one pool", "shared, Send + Sync", "green"), _go("M256 264 H300", "po34"),
+              word(306, 238, 96, 52, "Website", "", "grey"),
+              line_of(420, 256, "One connection,", 12, "ink", 650), line_of(420, 274, "used again and again")]
+    return _svg("Three requests for the same website, one after another", 320, "po34", parts)
+
+
+D["a341c0de-0006"] = _ch34_pool_figure()
+
+
+# Figure 34.7: FL1 to FL2 (34.3)
+D["a341c0de-0007"] = _svg("How a system changes while it runs", 262, "mi34", [
+    line_of(2, 16, "Step 1: new modules in the old system", 12.5, "ink", 650),
+    word(2, 30, 90, 46, "Request", "", "grey"), _go("M92 53 H126", "mi34"),
+    _panel(132, 28, 290, 50, "grey"), line_of(146, 58, "FL1", 13, "ink", 700),
+    word(190, 34, 104, 38, "Lua modules", "", "grey"), word(304, 34, 108, 38, "Rust modules", "", "acc"),
+    line_of(440, 50, "Every module is written", 12), line_of(440, 68, "once, and used at once", 12),
+    _LINE.format(102),
+    line_of(2, 130, "Step 2: the new system first, the old one as a fallback", 12.5, "ink", 650),
+    word(2, 146, 90, 46, "Request", "", "grey"), _go("M92 169 H126", "mi34"),
+    _panel(132, 144, 200, 50, "acc"), cline(232, 166, "FL2", 13, "ink", 700), cline(232, 184, "Can I handle this?", 11.5),
+    _go("M332 169 H396", "mi34"), cline(362, 160, "yes", 12, "ink", 650), word(402, 146, 100, 46, "Answer", "", "green"),
+    _go("M232 194 V222", "mi34", "arrow", "4 4"), line_of(242, 214, "no: pass it on unchanged", 12, "ink", 650),
+    _panel(132, 226, 200, 32, "grey"), cline(232, 247, "FL1", 13, "ink", 700), _go("M332 242 H452 V198", "mi34", "arrow", "4 4"),
+    line_of(466, 226, "This path gets", 12), line_of(466, 244, "quieter every month", 12),
+])
+
+
+# Figure 34.8: unwrap or keep the last good one (34.3)
+D["a341c0de-0008"] = _svg("A file with 201 features, and a limit of 200", 288, "lg34", [
+    word(2, 96, 124, 50, "features", "201 lines", "warm"), _go("M126 121 H156", "lg34"),
+    word(162, 96, 124, 50, "parse(text)", "Err(TooMany)", "blue"),
+    _go("M286 110 L330 58", "lg34"), _go("M286 134 L330 190", "lg34"),
+    line_of(336, 16, "With unwrap()", 12.5, "red", 700),
+    word(336, 32, 130, 50, "panic", "the thread ends", "acc"), _go("M466 57 H490", "lg34"),
+    word(496, 32, 130, 50, "no answers", "until it's repaired", "acc"),
+    line_of(336, 106, "One bad file stops all requests", 12, "red", 650),
+    line_of(336, 152, "With ?", 12.5, "ink", 700),
+    word(336, 168, 130, 50, "keep 60", "the last good file", "green"), _go("M466 193 H490", "lg34"),
+    word(496, 168, 130, 50, "answers", "slightly out of date", "green"),
+    line_of(336, 242, "And an error in the log, for a person to read", 12, "ink", 650),
+    line_of(2, 276, "Both notice the problem. Only the second one has decided what to do about it."),
+])
+
+
+# Figure 34.9: collector and ownership (34.4), a sketch without measured values
+def _ch34_latency(base: int, spikes: bool) -> str:
+    path = f"M90 {base}"
+    for i in range(4):
+        x = 90 + i * 130
+        path += f" L{x + 104} {base}" + (f" L{x + 114} {base - 58} L{x + 124} {base}" if spikes else "")
+    return path + " H616"
+
+
+D["a341c0de-0009"] = _svg("How long does a request take?", 262, "gc34", [
+    line_of(2, 16, "Go: a collector looks for unused memory", 12.5, "ink", 650),
+    f'<path d="{_ch34_latency(98, True)}" fill="none" stroke="var(--svg-acc)" stroke-width="2.4"/>',
+    line_of(2, 102, "Latency"),
+    *[cline(204 + i * 130, 118, f"{2 * (i + 1)} min", 11.5) for i in range(4)],
+    line_of(220, 34, "each time, it looks through the whole cache", 12),
+    _LINE.format(138),
+    line_of(2, 166, "Rust: memory goes when its owner goes", 12.5, "ink", 650),
+    f'<path d="{_ch34_latency(204, False)}" fill="none" stroke="var(--green-border)" stroke-width="2.4"/>',
+    line_of(2, 208, "Latency"),
+    *[f'<path d="M{100 + i * 24} 212 V219" stroke="var(--svg-blue)" stroke-width="2"/>' for i in range(22)],
+    line_of(90, 244, "Each mark: one entry leaves the cache, and its memory is free at once"),
+])
+
+
+# Figure 34.10: request coalescing (34.4)
+D["a341c0de-0010"] = _svg("Many callers, one query", 300, "co34", [
+    cline(60, 16, "Caller 1", 12.5, "ink", 650), cline(170, 16, "Caller 2", 12.5, "ink", 650),
+    cline(280, 16, "Caller 3", 12.5, "ink", 650), cline(424, 16, "Coalescer", 12.5, "ink", 650), cline(574, 16, "Database", 12.5, "ink", 650),
+    *[f'<path d="M{x} 26 V292" stroke="var(--svg-stroke)" stroke-width="1" stroke-dasharray="3 4"/>' for x in (60, 170, 280, 424, 574)],
+    _panel(412, 44, 24, 178, "acc"),
+    _go("M60 52 H408", "co34"), line_of(296, 46, "row 7, please", 11.5, "ink", 650),
+    _go("M436 74 H558", "co34", "svg-acc"), cline(499, 66, "load row 7", 11.5, "ink", 650),
+    _go("M170 100 H408", "co34"), line_of(296, 94, "row 7, please", 11.5),
+    _go("M280 130 H408", "co34"), line_of(296, 124, "row 7, please", 11.5),
+    _panel(562, 66, 24, 112, "blue"),
+    line_of(446, 118, "2 and 3 wait", 11.5), line_of(446, 134, "for the same cell", 11.5),
+    _go("M562 176 H440", "co34", "svg-acc"), cline(505, 170, "the row", 11.5, "ink", 650),
+    _go("M412 196 H64", "co34"), _go("M412 206 H174", "co34"), _go("M412 216 H284", "co34"),
+    line_of(66, 188, "one shared row", 11.5, "ink", 650),
+    line_of(436, 250, "The last caller is", 11.5, "ink", 650), line_of(436, 266, "done: no cell left", 11.5),
+])
+
+
+# Figure 34.11: outside crates per project (34.5)
+def _ch34_dependency_figure() -> str:
+    rows = sorted(_read_csv("ch34_dependencies.csv"), key=lambda row: row["project"])
+    parts = [line_of(150, 14, "Crates from outside"), line_of(438, 14, "Build scripts"), line_of(538, 14, "Proc macros")]
+    for i, row in enumerate(rows):
+        letter, name = row["project"].split("-")
+        y, count = 24 + i * 34, int(row["crates"])
+        width = count / 125 * 230
+        parts += [line_of(2, y + 17, f"{letter.upper()}: {name}", 12.5, "ink", 650),
+                  f'<rect x="150" y="{y}" width="{width:.1f}" height="24" rx="3" fill="var(--{"acc" if letter == "f" else "blue"}-border)"/>',
+                  line_of(158 + width, y + 17, str(count), 12.5, "ink", 700),
+                  cline(474, y + 17, row["build_scripts"], 12.5, "ink", 650), cline(574, y + 17, row["proc_macros"], 12.5, "ink", 650)]
+    parts.append(line_of(2, 252, "Build scripts and procedural macros run on your computer while you compile (28.5)."))
+    return _svg("How much code do you get from other people?", 262, "de34", parts)
+
+
+D["a341c0de-0011"] = _ch34_dependency_figure()
+
+
+# Figure 34.12: unwrap and expect in the six projects (34.6)
+def _ch34_panic_figure() -> str:
+    groups = [("A lock is poisoned", 21, "Another thread panicked first", "acc"),
+              ("A value is missing", 14, "It's set before this code can run", "blue"),
+              ("A slice has the wrong size", 9, "The size is written next to it: [0..4]", "blue"),
+              ("A String refuses text", 5, "It never does", "blue"),
+              ("A worker thread panicked", 4, "There's no result to use", "acc"),
+              ("Something else", 3, "Each with its reason in the message", "grey")]
+    parts = []
+    for i, (name, count, why, color) in enumerate(groups):
+        y = 4 + i * 36
+        parts += [line_of(2, y + 17, name, 12.5, "ink", 650),
+                  f'<rect x="188" y="{y}" width="{count * 8}" height="24" rx="3" fill="var(--{color}-border)"/>',
+                  line_of(196 + count * 8, y + 17, str(count), 12.5, "ink", 700), line_of(392, y + 17, why)]
+    parts.append(line_of(2, 240, "Orange: only after another panic. Blue: only if our own code has a bug."))
+    return _svg("What would have to happen for our projects to panic?", 250, "pa34", parts)
+
+
+D["a341c0de-0012"] = _ch34_panic_figure()
+
+
+# Figure 34.13: the arrayref attack and a cooldown (34.7)
+D["a341c0de-0013"] = _svg("August 20, 2026: the attack on arrayref", 268, "ar34", [
+    line_of(2, 16, "Without a cooldown", 12.5, "ink", 650),
+    _go("M60 92 H616", "ar34"),
+    '<rect x="90" y="62" width="344" height="30" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(262, 82, "cargo update may choose 0.3.10", 12, "ink", 650),
+    cline(90, 110, "7:15", 12, "ink", 650), cline(90, 126, "published", 11.5),
+    cline(434, 110, "8:41", 12, "ink", 650), cline(434, 126, "deleted, after 86 minutes", 11.5),
+    line_of(2, 88, "UTC"),
+    _LINE.format(148),
+    line_of(2, 176, "With global-min-publish-age = &quot;3 days&quot;", 12.5, "ink", 650),
+    _go("M60 226 H616", "ar34"),
+    '<rect x="90" y="196" width="470" height="30" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    '<rect x="90" y="196" width="9" height="30" fill="var(--acc-border)"/>',
+    cline(325, 216, "Cargo ignores 0.3.10", 12, "ink", 650),
+    line_of(80, 244, "Aug 20", 12, "ink", 650), cline(560, 244, "Aug 23", 12, "ink", 650),
+    line_of(80, 260, "the whole attack fits into the orange line", 11.5), cline(560, 260, "long gone", 11.5),
+])
+
+
+# Figure 34.14: the whole book (34.9)
+D["a341c0de-0014"] = ("<h1>The whole way</h1>" + DOWN.join([
+    band("Part I: Foundations", box("Ownership, types, traits, errors", "The rules, and why they exist", "blue"),
+         box("Project A: textkit", "A library with a thin program on top", "acc")),
+    band("Part II: Memory and the operating system", box("Layout, unsafe, files, sockets", "What's under the rules", "blue"),
+         box("Project B: kvstore", "Keeps your data through a crash", "acc")),
+    band("Part III: Concurrency", box("Threads, channels, atomics, async", "Many things at once", "blue"),
+         box("Projects C and D", "A parallel scanner and a pipeline", "acc")),
+    band("Part IV: Interop and platforms", box("C, linking, no_std", "Beyond Rust and beyond the operating system", "blue"),
+         box("Project E: archive", "A safe wrapper around C code", "acc")),
+    band("Part V: Production systems", box("Security, speed, tests, traces", "Ready for the bad day", "blue"),
+         box("Project F: the MCP server", "B, C, D and E, in the hands of Claude", "green")),
+]))

@@ -1,0 +1,7 @@
+project,crates,build_scripts,proc_macros
+b-kvstore,3,1,0
+c-diskmap,68,9,8
+e-archive,13,5,1
+d-etl,54,16,3
+a-textkit,62,8,8
+f-mcp,125,21,13

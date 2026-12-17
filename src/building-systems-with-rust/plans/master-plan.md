@@ -577,7 +577,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 ## 3. Implementation Checklist
 
 ### Outline and structure
-- [ ] Create the manuscript with Part dividers (I–V) and the 34 chapter headings
+- [x] Create the manuscript with Part dividers (I–V) and the 34 chapter headings
 - [ ] Check cross-references and "see Chapter N" mentions against the outline each milestone
 - [x] Write "Book Organization" and "How to Read This Book" in the Introduction
 
@@ -593,6 +593,7 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 - [ ] Cover oneshot and watch channels in Ch 23, not Ch 21
 - [ ] Write "Writing to a Database" in Ch 24; keep PostgreSQL to prose, with no server needed for the code or CI
 - [x] Write Ch 33 as the MCP capstone
+- [x] Write Ch 34, the case studies
 - [x] Write Ch 1, including "The Book's Approach and Projects" from the Appendix A text
 
 ### Book setup in `~/github/books`
