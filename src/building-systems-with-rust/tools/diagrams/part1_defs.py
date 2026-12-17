@@ -54,7 +54,7 @@ D["c83f06da-71be"] = """<h1>How the six projects connect</h1>
 <svg viewBox="0 0 628 372" width="628" height="372">
 <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="var(--arrow)"/></marker></defs>
 """ + "".join([
-    edge("M150 41 L242 88", 196, 64, "TUI code"),
+    edge("M150 41 L242 88", 196, 64, "TUI design"),
     edge("M150 158 L242 118", 196, 138, "archive sizes"),
     edge("M150 188 L242 228", 196, 208, "archive input"),
     edge("M150 297 L242 260", 196, 279, "data sink"),
