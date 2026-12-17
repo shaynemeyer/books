@@ -9,17 +9,20 @@ use crate::frame::{ContentSize, inspect_frame_header, zstd_version_number};
 pub enum LinkMode {
     /// Bundled Zstandard 1.5.7 C99 compiled via `cc` and statically linked.
     BundledStatic,
-    /// System `libzstd` discovered via `pkg-config` (`--features system-zstd`).
-    SystemDynamic,
+    /// System `libzstd` found by `pkg-config` (`--features system-zstd`).
+    ///
+    /// `zstd-sys` prefers a static library outside system folders such as `/usr`,
+    /// and links dynamically otherwise.
+    System,
 }
 
 /// Reports the active native linking mode configured at build time.
 pub const fn link_mode() -> LinkMode {
-    #[cfg(archive_link_mode = "system-dynamic")]
+    #[cfg(archive_link_mode = "system")]
     {
-        LinkMode::SystemDynamic
+        LinkMode::System
     }
-    #[cfg(not(archive_link_mode = "system-dynamic"))]
+    #[cfg(not(archive_link_mode = "system"))]
     {
         LinkMode::BundledStatic
     }

@@ -30,8 +30,10 @@ mod tests {
 
     #[test]
     fn reports_linked_zstd_version_and_round_trips_bytes() {
-        assert_eq!(zstd_version(), "1.5.7");
-        assert_eq!(zstd_version_number(), 10_507);
+        if link_mode() == LinkMode::BundledStatic {
+            assert_eq!(zstd_version(), "1.5.7");
+            assert_eq!(zstd_version_number(), 10_507);
+        }
 
         let payload = b"systems programming with rust and zstd\n".repeat(128);
         let compressed = compress_bytes(&payload, 3).unwrap();
@@ -165,7 +167,12 @@ mod tests {
 
     #[test]
     fn reports_link_mode_and_exposes_c_abi_header_inspection() {
-        assert_eq!(link_mode(), LinkMode::BundledStatic);
+        let expected = if cfg!(feature = "system-zstd") {
+            LinkMode::System
+        } else {
+            LinkMode::BundledStatic
+        };
+        assert_eq!(link_mode(), expected);
         assert_eq!(archive_c_version_number(), zstd_version_number());
 
         let payload = b"header sizing payload\n".repeat(100);
@@ -197,7 +204,6 @@ mod tests {
     fn miri_safe_c_api_null_guards_and_error_paths() {
         // Exercises the pure-Rust FFI boundary guards and error types without
         // invoking compiled C libzstd symbols, so Miri can verify them directly.
-        assert_eq!(link_mode(), LinkMode::BundledStatic);
         let mut out_size = 0xDEAD_BEEF_u64;
         assert_eq!(
             unsafe { archive_c_frame_content_size(core::ptr::null(), 18, &raw mut out_size) },

@@ -448,7 +448,7 @@ D["725e3150-ed62"] = (
     '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Planned for Chapter 26</div></div>'
     + checks(
         box("Opaque Handles &amp; RAII", "<b>Compressor</b> (<b>ZSTD_CCtx</b>) &amp; <b>Decompressor</b> (<b>ZSTD_DCtx</b>) with <b>NonNull</b>, <b>Drop</b>, <b>Send + !Sync</b>, auto-reset", "acc"),
-        later("build.rs Linking Modes", "Static bundled C build vs dynamic system <b>libzstd</b> via <b>pkg-config</b> feature"),
+        later("build.rs Linking Modes", "Bundled C build vs the system's own <b>libzstd</b>, via a <b>pkg-config</b> feature"),
     ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
     + '<div style="height:6px"></div>'
     + checks(
@@ -474,7 +474,7 @@ D["a261c4e5-10f6"] = "<h1>Chapter 26 at a glance: linking, binary formats, LTO, 
          box("Shared C libraries &amp; proc-macros", "C-ABI cdylib facades &amp; syn/quote derive, attribute, and function-like macros", "warm"),
          box("Deployment &amp; distribution", "Linux musl/glibc, macOS @rpath/universal, Windows /MT &amp; split-debuginfo", "warm")),
     band("Put it together (26.8)",
-         box("Project E milestone COMPLETE", "Static/dynamic build.rs modes; plugs into Project C (sizing) &amp; Project D (.zst ETL)", "green")),
+         box("Project E milestone COMPLETE", "Bundled or system libzstd; plugs into Project C (sizing) &amp; Project D (.zst ETL)", "green")),
 ])
 
 
@@ -845,7 +845,7 @@ D["726e3162-ed73"] = (
     '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Chapter 26 Additions (NEW!)</div></div>'
     + checks(
         box("Safe libzstd Wrapper", "Opaque <b>NonNull</b> handles, <b>Drop</b>, <b>Send + !Sync</b>, auto-reset, <b>Encoder</b>/<b>Decoder</b>, callback trampolines", "blue"),
-        box("Linking &amp; C-ABI Exports", "<b>build.rs</b> static vs <b>system-zstd</b> dynamic linking, <b>inspect_frame_header</b> (18 B), C-ABI <b>c_api.rs</b>", "acc"),
+        box("Linking &amp; C-ABI Exports", "<b>build.rs</b>: bundled or system libzstd (<b>system-zstd</b>), <b>inspect_frame_header</b> (18 B), C-ABI <b>c_api.rs</b>", "acc"),
     ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
     + '<div style="height:6px"></div>'
     + checks(
@@ -1317,7 +1317,7 @@ D["727e3153-ed64"] = (
     ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
     + '<div style="height:6px"></div>'
     + checks(
-        box("Ch 26: Linking &amp; Project E Done", "Static/dynamic <b>build.rs</b>, ELF/Mach-O/PE, <b>book-macros</b> proc-macros, E -&gt; C &amp; D integration", "blue"),
+        box("Ch 26: Linking &amp; Project E Done", "Bundled/system <b>build.rs</b> modes, ELF/Mach-O/PE, <b>book-macros</b> proc-macros, E -&gt; C &amp; D integration", "blue"),
         box("Ch 31–32: Reliability &amp; Traces", "Proptest, <b>cargo-fuzz</b>, Miri, ASan/TSan, structured <b>tracing</b> spans &amp; metrics", "grey"),
     ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
     + '<div style="height:6px"></div>'
