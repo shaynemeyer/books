@@ -1,0 +1,7 @@
+channel,messages,median_ms,mmsg_per_sec
+mpsc::sync_channel(1),500000,1896.05,0.26
+mpsc::sync_channel(64),500000,35.31,14.16
+mpsc::channel(),500000,3.37,148.45
+crossbeam::bounded(64),500000,16.71,29.92
+crossbeam::unbounded(),500000,4.06,123.17
+crossbeam MPMC 4p4c(64),500000,37.74,13.25

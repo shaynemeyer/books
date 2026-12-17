@@ -465,3 +465,502 @@ D["720e2081-ed3e"] = (
     + "</div>"
     + '<div class="s" style="margin-top:10px">Orange marks what Chapter 20 added. Blue is existing Ch 16–17 code. Dashed boxes show what Chapters 21 and 22 will add to finish Project C.</div>'
 )
+
+
+# ==============================================================================
+# Chapter 21: Message Passing and Channels
+# ==============================================================================
+
+
+# Chapter 21: concept map (21.0)
+D["a211c4e2-10b1"] = "<h1>Chapter 21 at a glance: ownership-enforced channels, actors, and bounded pipelines</h1>" + DOWN.join([
+    band("Foundations and std::sync::mpsc (21.1 and 21.2)",
+         box("Channel semantics", "Ownership moves on send (zero copy, T: Send), FIFO order, disconnection", "blue"),
+         box("std::sync::mpsc", "Unbounded channel(), bounded sync_channel(N), drop(tx) EOF &amp; try_iter()", "blue")),
+    band("Backpressure and crossbeam-channel (21.3)",
+         box("Bounded vs unbounded &amp; crossbeam", "O(cap) memory, rendezvous (cap=0), true MPMC, send_timeout &amp; select!", "acc")),
+    band("Higher-level architectures (21.4 and 21.5)",
+         box("Actor pattern", "Single thread owns state (0 locks), typed Command enum + oneshot reply", "warm"),
+         box("Work distribution", "MPMC worker pools, fan-in aggregation, multi-stage pipelines &amp; cascading EOF", "warm")),
+    band("Choosing the right tool (21.6)",
+         box("Messages vs shared state", "Channels for handoff/streams; RwLock/Mutex for shared lookup tables; hybrids", "grey")),
+    band("Put it together (21.7)",
+         box("Project C: live TUI channel", "diskmap streams ScanEvent over bounded mpsc into ratatui", "green"),
+         box("Project D: etl pipeline launches", "Extract → Transform → Load across bounded crossbeam channels", "green")),
+])
+
+
+# Chapter 21: Ownership transfer across a channel (21.1)
+D["b212d5f3-21c2"] = """<h1>Sending a String moves only the 24-byte header across threads — zero byte copy, zero race</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("mv21") + "".join([
+    # Producer stack
+    '<rect x="2" y="10" width="186" height="164" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(95, 30, "Producer thread stack", 11.2, "ink", 700),
+    '<rect x="16" y="44" width="158" height="46" rx="3" fill="var(--grey-bg)" stroke="var(--svg-red)" stroke-width="1.4" stroke-dasharray="4 3"/>',
+    cline(95, 62, "message: String", 10.2, "ink", 650, CODE),
+    cline(95, 79, "MOVED! (use -&gt; E0382)", 9.6, "ink", 650),
+    word2(16, 102, 158, 58, "tx.send(message)", "T must be Send", "(Rc -&gt; E0277!)", "acc"),
+
+    # Channel queue in middle
+    '<path d="M188 68 H228" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#mv21)"/>',
+    '<rect x="232" y="34" width="164" height="92" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    cline(314, 56, "Channel FIFO queue", 11.2, "ink", 700),
+    '<rect x="248" y="68" width="132" height="44" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.4"/>',
+    cline(314, 86, "(ptr, len=9, cap=9)", 9.8, "ink", 700, CODE),
+    cline(314, 102, "24 bytes moved", 9.6, "muted"),
+    '<path d="M396 68 H436" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#mv21)"/>',
+
+    # Consumer stack
+    '<rect x="440" y="10" width="186" height="164" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(533, 30, "Consumer thread stack", 11.2, "ink", 700),
+    '<rect x="454" y="44" width="158" height="46" rx="3" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(533, 62, "let msg = rx.recv()?", 9.8, "ink", 700, CODE),
+    cline(533, 79, "sole owner of buffer!", 9.6, "muted"),
+    word2(454, 102, 158, 58, "Safe mutation / drop", "Zero locks needed", "on received value", "blue"),
+
+    # Heap allocation below
+    '<rect x="176" y="212" width="276" height="52" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.5"/>',
+    cline(314, 232, "Shared Heap Allocation (never copied!)", 11, "ink", 700),
+    cline(314, 252, "\"log entry\"  [b'l', b'o', b'g', ...]", 10.4, "ink", 600, CODE),
+
+    # Pointer from consumer stack bottom down to heap (zero overlap!)
+    '<path d="M533 174 V238 H456" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#mv21)"/>',
+    # Dashed old pointer from producer stack bottom
+    '<path d="M95 174 V238 H172" fill="none" stroke="var(--grey-border)" stroke-width="1.3" stroke-dasharray="4 3"/>',
+
+    line_of(2, 286, "Go's motto enforced by the type system: once sent, the producer cannot touch the buffer again.", 10.6, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: Channel variants and disconnection semantics (21.1)
+D["c213e604-32d3"] = """<h1>Channel cardinality (SPSC, MPSC, MPMC) and both disconnection directions</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + marker("cd21") + "".join([
+    line_of(2, 14, "Top: cardinality determines which halves can be cloned across threads", 11.4, "ink", 650),
+
+    # Three variant boxes
+    word2(2, 26, 198, 76, "SPSC (1 → 1)", "1 Sender, 1 Receiver", "Fastest lock-free ring buffer", "blue"),
+    word2(215, 26, 198, 76, "MPSC (N → 1)", "Cloneable Sender, 1 Receiver", "std::sync::mpsc (Receiver !Sync)", "warm"),
+    word2(428, 26, 198, 76, "MPMC (N → M)", "Cloneable Sender &amp; Receiver", "crossbeam-channel (both Sync)", "green"),
+
+    '<path d="M2 120 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    line_of(2, 140, "Bottom: disconnection is an ordinary Result — never a hidden crash or silent hang", 11.4, "ink", 650),
+
+    # Case A: All senders dropped
+    '<rect x="2" y="152" width="302" height="146" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(153, 174, "Case 1: All Senders dropped", 11.2, "ink", 700),
+    word(16, 186, 86, 44, "tx1, tx2", "dropped", "grey"),
+    '<path d="M102 208 H126" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#cd21)"/>',
+    word(130, 186, 72, 44, "Queue", "[10, 20]", "warm"),
+    '<path d="M202 208 H222" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#cd21)"/>',
+    word(226, 186, 66, 44, "rx", "drains", "green"),
+    line_of(16, 252, "1. rx.recv() returns Ok(10), Ok(20)", 9.6, "ink", 600, CODE),
+    line_of(16, 270, "2. Then Err(RecvError) -&gt; EOF!", 9.6, "ink", 700, CODE),
+    line_of(16, 288, "for msg in rx exits cleanly.", 9.8, "muted"),
+
+    # Case B: Receiver dropped
+    '<rect x="324" y="152" width="302" height="146" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(475, 174, "Case 2: Receiver dropped early", 11.2, "ink", 700),
+    word(338, 186, 88, 44, "tx.send(v)", "tries send", "blue"),
+    '<path d="M426 208 H464" fill="none" stroke="var(--svg-red)" stroke-width="1.6" marker-end="url(#cd21)"/>',
+    word(468, 186, 144, 44, "rx dropped", "channel closed!", "grey"),
+    line_of(338, 252, "Returns Err(SendError(v))!", 9.8, "ink", 700, CODE),
+    line_of(338, 270, "err.0 hands ownership of v back", 9.8, "ink", 600),
+    line_of(338, 288, "so producer can log or retry.", 9.8, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: mpsc fan-in and the dropped-sender shutdown trap (21.2)
+D["d214f715-43e4"] = """<h1>The #1 mpsc bug: forgetting drop(tx) on the template sender leaves rx hanging forever</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + marker("mp21") + "".join([
+    # Left panel: Bug (hanging)
+    '<rect x="2" y="10" width="298" height="276" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(151, 32, "Before: Missing drop(tx) -&gt; DEADLOCK", 11.4, "ink", 700),
+    word(18, 48, 122, 42, "Worker 1", "tx1.drop() done", "grey"),
+    word(162, 48, 122, 42, "Worker 2", "tx2.drop() done", "grey"),
+    word(18, 108, 266, 44, "Main thread STILL holds original tx!", "live sender count == 1 (never reaches 0)", "warm"),
+    '<path d="M151 152 V182" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#mp21)"/>',
+    word2(18, 186, 266, 60, "for msg in rx { ... }", "Blocks forever waiting for", "main's own unused tx to send!", "acc"),
+    cline(151, 270, "Program hangs indefinitely!", 10.4, "ink", 700),
+
+    # Right panel: Fixed
+    '<rect x="328" y="10" width="298" height="276" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(477, 32, "After: drop(tx) before iterating rx", 11.4, "ink", 700),
+    word(344, 48, 122, 42, "Worker 1", "tx1.send() -&gt; drop", "blue"),
+    word(488, 48, 122, 42, "Worker 2", "tx2.send() -&gt; drop", "blue"),
+    word(344, 108, 266, 44, "Main calls drop(tx); immediately!", "only worker clones remain alive", "green"),
+    '<path d="M477 152 V182" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#mp21)"/>',
+    word2(344, 186, 266, 60, "let out: Vec&lt;_&gt; = rx.iter().collect();", "Last worker drops its clone -&gt;", "sender count hits 0 -&gt; loop ends!", "green"),
+    cline(477, 270, "Clean EOF without any sentinel message!", 10.4, "ink", 700),
+]) + "</svg>"
+
+
+# Chapter 21: Unbounded OOM vs bounded backpressure vs rendezvous (21.3)
+D["e2150826-54f5"] = """<h1>Buffer discipline: unbounded OOM hazard vs bounded backpressure vs rendezvous (cap=0)</h1>
+<svg viewBox="0 0 628 320" width="628" height="320">""" + marker("bd21") + "".join([
+    # Row 1: Unbounded
+    line_of(2, 16, "1. Unbounded channel(): fast producer never blocks -&gt; queue grows until OOM!", 11.2, "ink", 700),
+    word(2, 26, 118, 46, "Fast Producer", "100k msg/s", "blue"),
+    '<path d="M120 49 H150" fill="none" stroke="var(--svg-red)" stroke-width="1.7" marker-end="url(#bd21)"/>',
+    '<rect x="154" y="26" width="318" height="46" rx="4" fill="var(--acc-bg)" stroke="var(--svg-red)" stroke-width="1.6"/>',
+    cline(313, 46, "[m1][m2][m3][m4] ... [m982,410]  (growing heap!)", 10, "ink", 700, CODE),
+    cline(313, 62, "Zero backpressure — RAM climbs without limit", 9.6, "muted"),
+    '<path d="M472 49 H502" fill="none" stroke="var(--grey-border)" stroke-width="1.5" marker-end="url(#bd21)"/>',
+    word(506, 26, 120, 46, "Slow Consumer", "1k msg/s", "warm"),
+
+    '<path d="M2 94 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Row 2: Bounded
+    line_of(2, 114, "2. Bounded sync_channel(4) / crossbeam::bounded(4): full queue throttles producer automatically", 11.2, "ink", 700),
+    word(2, 126, 118, 50, "Fast Producer", "BLOCKED on full", "warm"),
+    '<path d="M120 151 H150" fill="none" stroke="var(--warm-border)" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#bd21)"/>',
+    '<rect x="154" y="126" width="318" height="50" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    '<rect x="166" y="135" width="66" height="32" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(199, 155, "slot 0", 9.8, "ink", 650, CODE),
+    '<rect x="240" y="135" width="66" height="32" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(273, 155, "slot 1", 9.8, "ink", 650, CODE),
+    '<rect x="314" y="135" width="66" height="32" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(347, 155, "slot 2", 9.8, "ink", 650, CODE),
+    '<rect x="388" y="135" width="72" height="32" rx="2" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(424, 155, "slot 3", 9.8, "ink", 650, CODE),
+    '<path d="M472 151 H502" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#bd21)"/>',
+    word(506, 126, 120, 50, "Slow Consumer", "frees 1 slot -&gt;", "green"),
+    line_of(154, 193, "Peak memory stays strictly O(capacity) regardless of stream size!", 10, "muted"),
+
+    '<path d="M2 208 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Row 3: Rendezvous (cap = 0)
+    line_of(2, 228, "3. Rendezvous channel (capacity = 0): zero buffer — send() and recv() meet simultaneously", 11.2, "ink", 700),
+    word(2, 240, 174, 52, "Sender calls send(42)", "blocks until receiver arrives", "blue"),
+    '<path d="M176 266 H254" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#bd21)"/>',
+    '<rect x="258" y="242" width="112" height="48" rx="24" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.8"/>',
+    cline(314, 263, "Handoff", 10.6, "ink", 700),
+    cline(314, 279, "0 slots", 9.6, "muted"),
+    '<path d="M452 266 H374" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#bd21)"/>',
+    word(456, 240, 170, 52, "Receiver calls recv()", "both resume together!", "green"),
+    line_of(2, 310, "Useful for lockstep synchronization; too tight for high-throughput pipelines (see Figure 21.6).", 10.2, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: Real benchmark chart from channel_bench.csv (21.3)
+def channel_bench_rows():
+    p = Path(__file__).with_name("channel_bench.csv")
+    with p.open() as f:
+        return list(csv.DictReader(f))
+
+
+def channel_bench_bars():
+    rows = channel_bench_rows()
+    max_rate = max(float(r["mmsg_per_sec"]) for r in rows)
+    parts = []
+    y = 46
+    for r in rows:
+        name = r["channel"]
+        ms = float(r["median_ms"])
+        rate = float(r["mmsg_per_sec"])
+        if "sync_channel(1)" in name:
+            color = "acc"
+        elif "unbounded" in name or "channel()" in name:
+            color = "warm"
+        elif "crossbeam" in name:
+            color = "green"
+        else:
+            color = "blue"
+        w = max(8, int(round((rate / max_rate) * 285)))
+        parts.append(line_of(2, y + 16, name, 10.2, "ink", 650, CODE))
+        parts.append(
+            f'<rect x="196" y="{y}" width="{w}" height="24" rx="3" '
+            f'fill="var(--{color}-bg)" stroke="var(--{color}-border)" stroke-width="1.5"/>'
+        )
+        parts.append(
+            line_of(196 + w + 8, y + 16, f"{rate:.2f} M/s ({ms:.1f} ms)", 10, "ink", 650, CODE)
+        )
+        y += 36
+    return "".join(parts)
+
+
+D["f2161937-6506"] = """<h1>Measured channel throughput for 500,000 u64 messages (higher M msg/s is faster)</h1>
+<svg viewBox="0 0 628 310" width="628" height="310">""" + "".join([
+    line_of(2, 16, "Median of 11 release runs · Apple M4 Pro · macOS 27.2 · Rust 1.100.0 · crossbeam-channel 0.5.17 (channel_bench.csv)", 10.2, "muted"),
+    channel_bench_bars(),
+    '<rect x="2" y="266" width="624" height="38" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 282, "Buffer size dominates: cap=64 beats cap=1 by 54x (fewer kernel wakeups); crossbeam bounded(64) beats std by 2.1x.", 9.9, "muted"),
+    line_of(12, 297, "Unbounded (gold) hits &gt;120 M/s only because the producer never waits — a production OOM trap if consumers lag.", 9.9, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: crossbeam select! vs select_biased! (21.3)
+D["02172a48-7617"] = """<h1>Multiplexing channels: crossbeam::select! (unbiased) vs select_biased! (priority order)</h1>
+<svg viewBox="0 0 628 262" width="628" height="262">""" + marker("sl21") + "".join([
+    # Left inputs
+    word(2, 16, 174, 48, "stop_rx (control)", "READY: Ok(())", "acc"),
+    word(2, 86, 174, 48, "data_rx (work)", "READY: Ok(10), Ok(20)", "blue"),
+    word(2, 156, 174, 48, "after(50 ms)", "deadline timer", "warm"),
+
+    '<path d="M176 40 H238" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#sl21)"/>',
+    '<path d="M176 110 H238" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#sl21)"/>',
+    '<path d="M176 180 H238" fill="none" stroke="var(--warm-border)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#sl21)"/>',
+
+    # Center selector
+    '<rect x="242" y="16" width="134" height="188" rx="5" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.6"/>',
+    cline(309, 44, "1 thread blocks", 10.6, "ink", 700),
+    cline(309, 62, "on ALL 3 at once", 10.2, "muted"),
+    '<rect x="256" y="82" width="106" height="46" rx="4" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(309, 102, "select! /", 10.2, "ink", 700, CODE),
+    cline(309, 118, "select_biased!", 9.8, "ink", 700, CODE),
+    cline(309, 156, "0% CPU sleep", 9.8, "muted"),
+    cline(309, 172, "until any ready", 9.8, "muted"),
+
+    # Right outputs contrasting unbiased vs biased
+    '<path d="M376 74 H414" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#sl21)"/>',
+    '<path d="M376 154 H414" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#sl21)"/>',
+
+    word2(418, 22, 208, 84, "select! (unbiased)", "Random choice among ready", "arms (50% stop / 50% data)", "blue"),
+    word2(418, 120, 208, 84, "select_biased! (top-down)", "Checks arm 1 first -&gt;", "ALWAYS honors stop_rx!", "green"),
+
+    line_of(2, 246, "Use select! to prevent starvation across peer queues; use select_biased! so shutdown beats queued work.", 10.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: Actor pattern architecture (21.4)
+D["12183b59-8728"] = """<h1>The Actor pattern: one dedicated thread owns the HashMap exclusively — zero Mutexes</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("ac21") + "".join([
+    # Left: Client handles (Client B on bottom so reply arc enters cleanly with zero overlap!)
+    word(2, 16, 154, 52, "Caller shutdown", "MetricsActor::shutdown", "warm"),
+    word(2, 86, 154, 52, "Client A", "MetricsHandle (Clone)", "blue"),
+    word(2, 156, 154, 52, "Client B", "MetricsHandle (Clone)", "blue"),
+
+    '<path d="M156 42 L202 96" fill="none" stroke="var(--warm-border)" stroke-width="1.6" marker-end="url(#ac21)"/>',
+    '<path d="M156 112 H200" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#ac21)"/>',
+    '<path d="M156 182 L202 128" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#ac21)"/>',
+
+    # Middle: Bounded mailbox
+    '<rect x="204" y="40" width="160" height="148" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    cline(284, 62, "Bounded Mailbox", 11, "ink", 700),
+    cline(284, 78, "sync_channel(16)", 9.6, "muted", 600, CODE),
+    '<rect x="216" y="90" width="136" height="24" rx="3" fill="var(--blue-bg)" stroke="var(--blue-border)"/>',
+    cline(284, 106, "Increment { k, +1 }", 9.2, "ink", 650, CODE),
+    '<rect x="216" y="120" width="136" height="24" rx="3" fill="var(--acc-bg)" stroke="var(--acc-border)"/>',
+    cline(284, 136, "Get { k, reply_tx }", 9.2, "ink", 650, CODE),
+    '<rect x="216" y="150" width="136" height="24" rx="3" fill="var(--grey-bg)" stroke="var(--grey-border)"/>',
+    cline(284, 166, "Shutdown { reply_tx }", 9.2, "ink", 650, CODE),
+
+    '<path d="M364 114 H402" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#ac21)"/>',
+
+    # Right: Actor thread
+    '<rect x="406" y="16" width="220" height="192" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    cline(516, 38, "Actor Thread (metrics-actor)", 11, "ink", 700),
+    word2(420, 50, 192, 62, "Private Owned State", "let mut counts: HashMap", "Zero Mutex, zero RwLock!", "blue"),
+    word2(420, 126, 192, 66, "while let Ok(cmd) = rx.recv()", "Runs 1 command at a time;", "answers via reply.send(val)", "green"),
+
+    # Oneshot reply arc along bottom directly into Client B
+    '<path d="M516 208 V242 H79 V212" fill="none" stroke="var(--acc-border)" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#ac21)"/>',
+    '<rect x="200" y="226" width="246" height="28" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
+    cline(323, 244, "Per-request oneshot SyncSender&lt;i64&gt;", 9.8, "ink", 700, CODE),
+
+    line_of(2, 276, "Callers only see ergonomic methods (handle.get(k)); the command enum and oneshot channel stay private.", 10.3, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: Actor deadlock hazards (21.4)
+D["22194c6a-9839"] = """<h1>Message passing does NOT eliminate deadlocks: watch for self-calls and bounded cycles</h1>
+<svg viewBox="0 0 628 242" width="628" height="242">""" + marker("ad21") + "".join([
+    # Left: Self-call deadlock
+    '<rect x="2" y="10" width="298" height="222" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.5"/>',
+    cline(151, 32, "Hazard 1: Actor Self-Call", 11.4, "ink", 700),
+    word2(22, 48, 258, 62, "Actor A handling Command #1", "Calls handle_to_self.get(k)", "and blocks in reply_rx.recv()!", "blue"),
+    '<path d="M151 110 V142" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#ad21)"/>',
+    word2(22, 146, 258, 56, "Command #2 sits in A's mailbox", "A can never reach rx.recv() again!", "Fix: call internal helper directly.", "warm"),
+
+    # Right: Two-actor bounded mailbox cycle
+    '<rect x="328" y="10" width="298" height="222" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(477, 32, "Hazard 2: Bounded Mailbox Cycle", 11.4, "ink", 700),
+    word(344, 52, 116, 54, "Actor A", "mailbox FULL", "blue"),
+    word(494, 52, 116, 54, "Actor B", "mailbox FULL", "blue"),
+    '<path d="M460 68 H490" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#ad21)"/>',
+    cline(475, 60, "send", 9.4, "ink", 650),
+    '<path d="M494 92 H464" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#ad21)"/>',
+    cline(479, 108, "send", 9.4, "ink", 650),
+    word2(344, 134, 266, 70, "Both blocked inside send()!", "Neither can drain its own mailbox.", "Fix: acyclic DAG (upstream -&gt; downstream)", "acc"),
+]) + "</svg>"
+
+
+# Chapter 21: Work distribution topologies & 3-stage pipeline with cascading EOF (21.5)
+D["321a5d7b-a94a"] = """<h1>Work distribution: MPMC fan-out, fan-in, and cascading EOF in a 3-stage bounded pipeline</h1>
+<svg viewBox="0 0 628 286" width="628" height="286">""" + marker("wd21") + "".join([
+    # Stage 1
+    word2(2, 66, 120, 108, "Stage 1", "Parse lines", "drops parsed_tx", "blue"),
+
+    # Bounded queue 1
+    '<path d="M122 120 H148" fill="none" stroke="var(--blue-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+    '<rect x="152" y="84" width="76" height="72" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(190, 108, "bounded", 9.8, "ink", 700, CODE),
+    cline(190, 124, "(cap=K)", 9.8, "ink", 650, CODE),
+    cline(190, 142, "MPMC rx", 9.4, "muted"),
+
+    # Fan-out arrows to 3 workers
+    '<path d="M228 104 L268 48" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+    '<path d="M228 120 H268" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+    '<path d="M228 136 L268 192" fill="none" stroke="var(--acc-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+
+    # Stage 2 workers (MPMC cloned Receiver + cloned Sender)
+    word(272, 22, 128, 52, "Worker 1", "rx.clone() -&gt; tx.clone()", "green"),
+    word(272, 94, 128, 52, "Worker 2", "rx.clone() -&gt; tx.clone()", "green"),
+    word(272, 166, 128, 52, "Worker N", "pulls dynamically", "green"),
+
+    # Fan-in arrows to Queue 2
+    '<path d="M400 48 L434 104" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+    '<path d="M400 120 H434" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+    '<path d="M400 192 L434 136" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+
+    # Bounded queue 2
+    '<rect x="438" y="84" width="76" height="72" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(476, 108, "bounded", 9.8, "ink", 700, CODE),
+    cline(476, 124, "(cap=K)", 9.8, "ink", 650, CODE),
+    cline(476, 142, "fan-in", 9.4, "muted"),
+
+    '<path d="M514 120 H536" fill="none" stroke="var(--green-border)" stroke-width="1.6" marker-end="url(#wd21)"/>',
+
+    # Stage 3
+    word2(540, 66, 86, 108, "Stage 3", "Aggregate", "(for s in rx)", "acc"),
+
+    # Bottom cascading EOF bar
+    '<rect x="2" y="236" width="624" height="42" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    line_of(12, 253, "Cascading EOF: Stage 1 drops parsed_tx -&gt; every Stage 2 worker exits &amp; drops its scored_tx clone -&gt; Stage 3 finishes!", 10, "ink", 650),
+    line_of(12, 270, "Dynamic pull (shared MPMC Receiver) balances skewed jobs automatically — one slow item never stalls idle workers.", 9.8, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: Choosing messages vs shared state (21.6)
+D["421b6e8c-ba5b"] = """<h1>Choosing the right concurrency model: message passing, shared state, or a hybrid</h1>
+<svg viewBox="0 0 628 296" width="628" height="296">""" + "".join([
+    line_of(2, 14, "Match the primitive to the data-flow shape — production systems routinely combine both:", 11.2, "ink", 650),
+
+    # Quadrant 1: Channels
+    '<rect x="2" y="26" width="306" height="106" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.6"/>',
+    line_of(14, 48, "Use Bounded Channels (Ch 21)", 11.4, "ink", 700),
+    line_of(14, 68, "• Ownership handoff (producer -&gt; consumer)", 10.2),
+    line_of(14, 86, "• Multi-stage pipelines needing backpressure", 10.2),
+    line_of(14, 104, "• Background progress events to UI (diskmap)", 10.2),
+    line_of(14, 122, "Example: Project D ETL, Project C TUI stream", 9.8, "muted"),
+
+    # Quadrant 2: Actors
+    '<rect x="320" y="26" width="306" height="106" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    line_of(332, 48, "Use an Actor Thread (Ch 21.4)", 11.4, "ink", 700),
+    line_of(332, 68, "• Complex private state machine or I/O driver", 10.2),
+    line_of(332, 86, "• Sequential invariants without lock ordering", 10.2),
+    line_of(332, 104, "• Clear typed Command protocol + graceful close", 10.2),
+    line_of(332, 122, "Example: metrics service, serial DB writer", 9.8, "muted"),
+
+    # Quadrant 3: Mutex / RwLock
+    '<rect x="2" y="144" width="306" height="106" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.6"/>',
+    line_of(14, 166, "Use RwLock / Mutex / Condvar (Ch 20)", 11.4, "ink", 700),
+    line_of(14, 186, "• Read-mostly shared map/cache (RwLock)", 10.2),
+    line_of(14, 204, "• Dynamic recursive trees (pending + active)", 10.2),
+    line_of(14, 222, "• Direct lookup without a request-reply hop", 10.2),
+    line_of(14, 240, "Example: Project C WorkQueue + SharedDirMap", 9.8, "muted"),
+
+    # Quadrant 4: Atomics (Ch 22 preview)
+    '<rect x="320" y="144" width="306" height="106" rx="5" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.6"/>',
+    line_of(332, 166, "Use Atomics (Chapter 22 preview)", 11.4, "ink", 700),
+    line_of(332, 186, "• Tiny single-word flags &amp; hot counters", 10.2),
+    line_of(332, 204, "• Cooperative cancellation (AtomicBool)", 10.2),
+    line_of(332, 222, "• Avoid sending 1-word bumps over a channel!", 10.2),
+    line_of(332, 240, "Example: Project C Ch 22 cancel &amp; counters", 9.8, "muted"),
+
+    '<rect x="2" y="262" width="624" height="28" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 280, "Hybrid sweet spot: Project C scans with Mutex/Condvar/RwLock AND streams progress over a bounded channel!", 10.2, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 21: Project C scanner-to-TUI live progress channel (21.7)
+D["521c7f9d-cb6c"] = """<h1>Project C live TUI: parallel scanner streams ScanEvent over bounded mpsc to ratatui</h1>
+<svg viewBox="0 0 628 282" width="628" height="282">""" + marker("c21") + "".join([
+    # Left: Background scanner
+    '<rect x="2" y="10" width="196" height="214" rx="5" fill="var(--blue-bg)" stroke="var(--blue-border)" stroke-width="1.5"/>',
+    cline(100, 32, "Background Thread", 11.2, "ink", 700),
+    cline(100, 48, "diskmap-scan (ScanHandle)", 9.6, "muted", 600, CODE),
+    word2(14, 62, 172, 66, "walk_dir_parallel_with_hook", "N scoped workers scan dirs", "zero locks held during send!", "green"),
+    word2(14, 142, 172, 68, "Emits ScanEvent:", "DirCompleted { path, totals }", "Finished(..) / Failed(..)", "acc"),
+
+    # Middle: Bounded channel
+    '<path d="M198 118 H242" fill="none" stroke="var(--acc-border)" stroke-width="1.8" marker-end="url(#c21)"/>',
+    '<rect x="246" y="72" width="124" height="92" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.6"/>',
+    cline(308, 96, "sync_channel", 10.4, "ink", 700, CODE),
+    cline(308, 114, "(cap = 256)", 10.2, "ink", 700, CODE),
+    cline(308, 134, "Bounded memory", 9.6, "muted"),
+    cline(308, 150, "if UI lags", 9.6, "muted"),
+    '<path d="M370 118 H414" fill="none" stroke="var(--green-border)" stroke-width="1.8" marker-end="url(#c21)"/>',
+
+    # Right: Main UI thread
+    '<rect x="418" y="10" width="208" height="214" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
+    cline(522, 32, "Main Thread (ratatui TUI)", 11.2, "ink", 700),
+    cline(522, 48, "Screen RAII guard (Ch 11.7)", 9.6, "muted"),
+    word2(430, 62, 184, 66, "view.drain_events(&amp;rx)", "rx.try_iter() non-blocking!", "Sorts top dirs by dedup bytes", "blue"),
+    word2(430, 142, 184, 68, "event::poll(50 ms)", "Draws ~20 FPS + handles", "Up/Down/Quit; drop(rx) -&gt; join", "warm"),
+
+    '<rect x="2" y="238" width="624" height="36" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
+    cline(314, 260, "On quit: drop(rx) unblocks any waiting tx.send() immediately, then ScanHandle::join() exits cleanly!", 10.2, "ink", 650),
+]) + "</svg>"
+
+
+# Chapter 21: Project D streaming ETL bounded-channel pipeline (21.7)
+D["621d80ae-dc7d"] = """<h1>Project D (etl): Extract → Transform → Load over bounded crossbeam channels</h1>
+<svg viewBox="0 0 628 292" width="628" height="292">""" + marker("d21") + "".join([
+    line_of(2, 14, "Normal flow: backpressure keeps in-flight records O(cap); EOF cascades left-to-right", 11.2, "ink", 650),
+
+    word2(2, 30, 140, 88, "Stage 1: Extract", "impl Source", "CsvLines / VecSource", "blue"),
+
+    '<path d="M142 74 H172" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#d21)"/>',
+    '<rect x="176" y="42" width="68" height="64" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(210, 66, "bounded", 9.6, "ink", 700, CODE),
+    cline(210, 82, "(cap)", 9.6, "ink", 700, CODE),
+    cline(210, 96, "Record", 9.2, "muted"),
+    '<path d="M244 74 H270" fill="none" stroke="var(--blue-border)" stroke-width="1.7" marker-end="url(#d21)"/>',
+
+    word2(274, 30, 144, 88, "Stage 2: Transform", "Vec&lt;Box&lt;dyn Transform&gt;&gt;", "Filter + Map chain", "acc"),
+
+    '<path d="M418 74 H444" fill="none" stroke="var(--acc-border)" stroke-width="1.7" marker-end="url(#d21)"/>',
+    '<rect x="448" y="42" width="68" height="64" rx="4" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
+    cline(482, 66, "bounded", 9.6, "ink", 700, CODE),
+    cline(482, 82, "(cap)", 9.6, "ink", 700, CODE),
+    cline(482, 96, "Record", 9.2, "muted"),
+    '<path d="M516 74 H542" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#d21)"/>',
+
+    word2(546, 30, 80, 88, "Stage 3", "Load", "Sink + flush", "green"),
+
+    '<path d="M2 142 H626" stroke="var(--divider)" stroke-width="1"/>',
+
+    # Error teardown reverse cascade
+    line_of(2, 162, "Zero-deadlock error teardown: if Sink fails while queues are full, drop(rx) cascades right-to-left!", 11.2, "ink", 650),
+    word2(2, 178, 174, 68, "1. Extract unblocked", "extract_tx.send() -&gt; Err", "breaks loop &amp; exits", "blue"),
+    '<path d="M222 212 H180" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#d21)"/>',
+    word2(226, 178, 176, 68, "2. Transform exits", "load_tx.send() -&gt; Err", "drops extract_rx!", "warm"),
+    '<path d="M448 212 H406" fill="none" stroke="var(--svg-red)" stroke-width="1.8" marker-end="url(#d21)"/>',
+    word2(452, 178, 174, 68, "3. Load returns Err", "EtlError::Load(\"...\")", "drops load_rx first!", "acc"),
+
+    line_of(2, 274, "All 3 scoped threads join cleanly; run_pipeline returns the exact causal EtlError.", 10.4, "muted"),
+]) + "</svg>"
+
+
+# Chapter 21: Project C & Project D milestone progress card (21.7)
+D["721e91bf-ed8e"] = (
+    "<h1>Projects C and D after Chapter 21: live TUI channel in diskmap, and Project D (etl) launched</h1>"
+    '<div class="row" style="margin-bottom:5px"><div class="lbl" style="flex:1">Project C (project-c-diskmap)</div>'
+    '<div class="arrow" style="visibility:hidden">→</div><div class="lbl" style="flex:1">Project D (project-d-etl — NEW!)</div></div>'
+    + checks(
+        box("Existing core (Ch 16–20)", "macos/portable metadata, APFS clones, walk_dir &amp; parallel scoped worker pool", "blue"),
+        box("src/error.rs · src/record.rs", "<b>EtlError</b> (thiserror), <b>Record</b> &amp; <b>Value</b> row model (#![forbid(unsafe_code)])", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div style="height:6px"></div>'
+    + checks(
+        box("src/events.rs &amp; src/tui.rs (Ch 21)", "<b>spawn_scan</b> bounded channel (<b>ScanEvent</b>) + <b>DiskmapView</b> &amp; ratatui <b>TestBackend</b>", "acc"),
+        box("src/stage.rs &amp; src/pipeline.rs (Ch 21)", "<b>Source</b>/<b>Transform</b>/<b>Sink</b> traits + <b>run_pipeline</b> over bounded crossbeam channels", "acc"),
+    ).replace('<div class="arrow">→</div>', '<div class="arrow" style="visibility:hidden">→</div>')
+    + '<div class="row" style="margin-top:10px">'
+    + later("Project C finish: atomics, cancel, dedup hash &amp; Trash", "Chapter 22")
+    + later("Project D finish: CSV/JSONL/Parquet → SQLite &amp; Project B", "Chapter 24")
+    + "</div>"
+    + '<div class="s" style="margin-top:10px">Orange marks everything Chapter 21 added across both crates (8 new project tests). Blue is existing Ch 16–20 code in diskmap.</div>'
+)
+

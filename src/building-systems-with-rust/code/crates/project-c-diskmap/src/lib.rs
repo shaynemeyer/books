@@ -10,19 +10,20 @@
 //! walker and shared per-directory results map (`walk_dir_parallel`,
 //! `ParallelWalkReport`, `DirSummary`, `SharedDirMap`).
 //!
-//! Later chapters add a TUI progress channel (Ch 21), and atomic cancellation,
-//! duplicate hashing and Trash moves (Ch 22).
+//! Later chapters add atomic cancellation, duplicate hashing and Trash moves (Ch 22).
 
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 use std::io;
 use std::path::Path;
 
+pub mod events;
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod parallel;
 #[cfg(not(target_os = "macos"))]
 mod portable;
+pub mod tui;
 pub mod walk;
 
 #[cfg(target_os = "macos")]
@@ -30,9 +31,11 @@ use macos as platform;
 #[cfg(not(target_os = "macos"))]
 use portable as platform;
 
+pub use events::{ScanEvent, ScanHandle, spawn_scan, spawn_scan_bounded};
 pub use parallel::{
     DirSummary, ParallelWalkReport, SharedDirMap, default_workers, walk_dir_parallel,
 };
+pub use tui::{DiskmapKey, DiskmapView, draw as draw_tui, run_tui};
 pub use walk::{WalkReport, walk_dir};
 
 /// Decoded macOS / BSD file flags from `stat.st_flags` (`chflags(2)`).

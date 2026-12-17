@@ -223,7 +223,24 @@ pub fn default_workers() -> usize {
 /// Produces exact tree-wide totals matching [`crate::walk_dir`] plus a
 /// per-directory [`BTreeMap`] of direct space usage.
 pub fn walk_dir_parallel(root: impl AsRef<Path>, workers: usize) -> io::Result<ParallelWalkReport> {
-    let root = root.as_ref();
+    walk_dir_parallel_with_hook(
+        root.as_ref(),
+        workers,
+        None::<fn(&Path, &DirSummary, &WalkReport)>,
+    )
+}
+
+/// Internal parallel engine shared by [`walk_dir_parallel`] (no listener) and
+/// [`crate::events::spawn_scan`] (emits live [`crate::events::ScanEvent::DirCompleted`]
+/// notifications as each directory finishes, with zero locks held during emission).
+pub(crate) fn walk_dir_parallel_with_hook<F>(
+    root: &Path,
+    workers: usize,
+    on_dir: Option<F>,
+) -> io::Result<ParallelWalkReport>
+where
+    F: Fn(&Path, &DirSummary, &WalkReport) + Sync,
+{
     // Validate root readability up front so a missing or non-directory root
     // fails immediately with the same `io::Error` as single-threaded `walk_dir`.
     let _ = fs::read_dir(root)?;
@@ -232,6 +249,7 @@ pub fn walk_dir_parallel(root: impl AsRef<Path>, workers: usize) -> io::Result<P
     let queue = WorkQueue::new(root.to_path_buf());
     let accounting = Mutex::new(SharedAccounting::default());
     let dir_map = SharedDirMap::new();
+    let on_dir_ref = on_dir.as_ref();
 
     thread::scope(|scope| {
         for _ in 0..workers {
@@ -241,7 +259,7 @@ pub fn walk_dir_parallel(root: impl AsRef<Path>, workers: usize) -> io::Result<P
                     let local = scan_one_dir(&dir);
 
                     // 2. Merge this directory's batch under one short Mutex lock.
-                    let summary = {
+                    let (summary, totals_snapshot) = {
                         let mut acc = accounting.lock().expect("accounting mutex poisoned");
                         let mut dir_summary = DirSummary {
                             subdirs: local.subdirs.len() as u64,
@@ -300,13 +318,19 @@ pub fn walk_dir_parallel(root: impl AsRef<Path>, workers: usize) -> io::Result<P
                                 .saturating_add(meta.physical_bytes);
                         }
 
-                        dir_summary
+                        let snapshot = on_dir_ref.map(|_| acc.report.clone());
+                        (dir_summary, snapshot)
                     }; // `accounting` Mutex drops here — never held alongside `dir_map` or `queue`.
 
-                    // 3. Publish per-directory summary to the shared RwLock map.
+                    // 3. Notify live channel observer outside every lock.
+                    if let (Some(hook), Some(totals)) = (on_dir_ref, totals_snapshot) {
+                        hook(&dir, &summary, &totals);
+                    }
+
+                    // 4. Publish per-directory summary to the shared RwLock map.
                     dir_map.insert(dir, summary);
 
-                    // 4. Push newly discovered subdirectories and mark this dir done.
+                    // 5. Push newly discovered subdirectories and mark this dir done.
                     queue.finish_dir(local.subdirs);
                 }
             });

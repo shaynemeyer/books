@@ -1,0 +1,15 @@
+[package]
+name = "project-d-etl"
+description = "Project D in Building Systems with Rust: a streaming ETL pipeline"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "etl"
+
+[dependencies]
+crossbeam-channel = "0.5.17"
+thiserror = "2.0.21"
