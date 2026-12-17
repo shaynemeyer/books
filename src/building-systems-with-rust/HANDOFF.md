@@ -7,9 +7,9 @@ State on December 17, 2026: the Introduction, Chapters 1 to 11 (all of Part I, P
 | What | Where (in `~/github/books`) |
 | --- | --- |
 | Plan, outline, decisions and checklist | `src/building-systems-with-rust/plans/master-plan.md` |
-| Metadata and cover theme | `src/building-systems-with-rust/book.json` (`"draft": true`) |
+| Metadata and cover theme | `src/building-systems-with-rust/book.json` (`written_with_detail` records which model wrote which chapters) |
 | Book source | `src/building-systems-with-rust/export.html` (same format as the PDF books) |
-| Draft preview | `building-systems-with-rust/draft.html` (gitignored), made by `python3 tools/build.py --drafts` |
+| Published page | `building-systems-with-rust/index.html` (generated), made by `python3 tools/build.py` |
 | Rust workspace | `src/building-systems-with-rust/code/` |
 | Project A | `code/crates/project-a-textkit/` (library and binary, both named `textkit`) |
 | Project B | `code/crates/project-b-kvstore/` (library named `kvstore`; dual-mode `#![cfg_attr(not(feature = "std"), no_std)]` with pure-`core` `crc`/`record`/`view` under `--no-default-features`, `alloc` feature, and default `std` with `mio` 1.2.6 portable + `libc` on Unix targets only) |
@@ -22,7 +22,7 @@ State on December 17, 2026: the Introduction, Chapters 1 to 11 (all of Part I, P
 | Diagram scripts | `src/building-systems-with-rust/tools/diagrams/` (`common.py`; `build0.py` and `intro_defs.py` for the Introduction; `build1.py` and `part1_defs.py` for Part I; `build2.py` and `part2_defs.py` for Part II; `build3.py` and `part3_defs.py` for Part III; `build4.py` and `part4_defs.py` for Part IV; `build5.py` and `part5_defs.py` for Part V) |
 | Diagrams (PNG) | `building-systems-with-rust/img/<id>.png` and `<id>-dark.png` |
 
-Not created yet: the published page. `code/fuzz/` (Chapter 31) is its own workspace, excluded from the main one, because `cargo-fuzz` needs nightly; CI does not build it.
+`code/fuzz/` (Chapter 31) is its own workspace, excluded from the main one, because `cargo-fuzz` needs nightly; CI does not build it.
 
 ## Progress
 
@@ -176,7 +176,7 @@ Not created yet: the published page. `code/fuzz/` (Chapter 31) is its own worksp
   - **Part V and the conclusion: done.** Every experiment except the fuzzing half of 31.7 (only its unit test was run), Miri and ThreadSanitizer again, the tables of Chapters 29 and 30 against their CSV files, the crate counts of 34.7, and all pointers. Fixed: a renamed test in 28.7, test counts that had grown (28.7, 31.7), and two `Cargo.toml` profiles (29.6, 30.2) that looked as if they were in our workspace.
   - The review is finished. It didn't repeat the timings, and it didn't compare claims with their cited sources again. Next: the publishing setup (cover, `book.json`, README, `draft`).
 - Appendix drafted: "Appendix: Command Reference" (`appendix-command-reference`), first in the Back Matter, Tables A.1 to A.10, no figure and no new references. Nearly every command was run on a copy of the workspace. Not run: the Linux and Windows ones (`ldd`, `readelf`, `perf`, `dumpbin`, `rust-gdb`), `cargo fuzz tmin`, `cargo vet` beyond its "run init first" message, and `cargo size` beyond its "add llvm-tools" message. This also corrected Table 30.1 and Figure 30.3: options for Criterion need `--bench <name>`, or the library's test harness rejects them.
-- Next: **prepare the book for publishing.** The open points in section 3 of `plans/master-plan.md` include the `showcase` block and cover theme in `book.json`, the README table, and a review of facts and cross-references over the whole book, one Part at a time (do this first). After the review, consider an appendix with the commands used in the book. The next reference number is 632.
+- Publishing set up on December 17, 2026: `showcase` block, README row, `draft` removed. Next: test the Windows steps listed in these notes. Not rechecked in the final review: benchmark timings, the remaining claims against their cited sources, the fuzzing run in 31.7 and the audit exercise in 34.8. The next reference number is 635. Every link was tested on December 17, 2026, and about 100 high-risk claims were checked against their sources.
 - Windows check list: see what a stack overflow prints on Windows (12.1 shows the macOS output). Run `textkit tui FILE` in Windows Terminal, and check that each key is handled once (the text relies on `KeyEventKind::Press` filtering for this).
 - The headless screenshot of 11.1 came out blank (a single flat color) on December 15, 2026, even with `loading="lazy"` removed, animations turned off, or scrolled to the chapter; the unmodified `draft.html` does render. The cause wasn't found, so 11.1's page was checked only by a tag-balance check and the build, not by eye.
 - To check a section's page in a headless screenshot, remove `loading="lazy"` from a copy first, or the figures may be blank. Even then, one was blank once (9.5) and fine in the next four runs. The images also have `decoding="async"`, which may be why, but that isn't proven. Take the screenshot again before looking for a fault in the figure.

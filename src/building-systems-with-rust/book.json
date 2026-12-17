@@ -5,10 +5,23 @@
   "subtitle": "Reliable, secure and efficient systems software",
   "kicker": "Six projects, from a CLI to an MCP server",
   "author": "Shayne Meyer",
-  "written_with": "Claude Opus 5.5",
-  "date": "2026-12-13",
-  "description": "A progressive guide to systems programming in Rust, from ownership and data layout through threads, async and FFI to production engineering. Six integrated projects grow across the book, ending with an MCP server that exposes them to Claude.",
+  "written_with": "Claude Opus 5.5 and Gemini 4 Neon",
+  "written_with_detail": "Claude Opus 5.5 (Chapters 1–11 and 31–34, and sections 12.1–12.4) and Gemini 4 Neon (sections 12.5–12.7, Chapters 13–30, and the first code and figures for Chapter 31)",
+  "date": "2026-12-17",
+  "description": "A progressive guide to systems programming in Rust, from ownership and data layout through threads, async and FFI to production engineering. Six integrated projects grow across the book, ending with an MCP server that exposes them to Claude. All five parts (34 chapters) are complete.",
   "repo": "https://github.com/shaynemeyer/books",
+  "showcase": {
+    "diagram": "a341c0de-0014",
+    "callout_contains": "check it yourself",
+    "paragraph_after": "chapter-1-why-rust-for-systems-programming",
+    "hero": {
+      "cite_num": 2,
+      "cite_label": "Announcing Rust 1.0",
+      "dig_label": "check it yourself",
+      "excerpt_label": "Opening of the chapter on why Rust",
+      "dig_hint": "The examples and all six projects are in the repository, with their tests, so you can run them yourself."
+    }
+  },
   "theme": {
     "type": {
       "font": "Bricolage Grotesque",
@@ -64,6 +77,5 @@
         "kernel": true
       }
     ]
-  },
-  "draft": true
+  }
 }

@@ -3259,7 +3259,7 @@ D["c39d2e34-62d3"] = """<h1>TCP lifecycle: three-way handshake, full-duplex stre
     # Phase 2: Data transfer
     '<rect x="122" y="148" width="384" height="44" rx="4" fill="var(--acc-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
     cline(314, 167, "2. Full-duplex byte stream (read / write concurrently)", 11.2, "ink", 650),
-    cline(314, 183, "set_nodelay(true) disables Nagle to avoid 40-200 ms delayed-ACK stalls", 10.1, "muted"),
+    cline(314, 183, "set_nodelay(true) disables Nagle to avoid delayed-ACK stalls", 10.1, "muted"),
 
     # Phase 3: Graceful half-close & teardown
     line_of(2, 214, "3. Half-close", 10.6, "ink", 650),

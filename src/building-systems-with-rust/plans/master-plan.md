@@ -599,13 +599,13 @@ Legend: 🆕 new · 🔀 moved · ✏️ revised · 🛠 project work for this c
 ### Book setup in `~/github/books`
 - [x] Create `src/building-systems-with-rust/` with a draft `book.json` (`"draft": true`, rust-colored cover theme, Bricolage Grotesque, stack: Your program / std · Tokio / core · alloc / Syscalls · Threads · Files) and `plans/`
 - [x] Add `tools/diagrams/` and `code/`
-- [ ] Add a `showcase` block to `book.json` before publishing (it was left out of the draft because it points at a real figure and citation)
+- [x] Add a `showcase` block to `book.json` before publishing
 - [x] Save this file as `src/building-systems-with-rust/plans/master-plan.md`
 - [x] Start `src/building-systems-with-rust/HANDOFF.md` (where things are, progress per milestone, conventions), modeled on the PDF books' handoffs
 - [x] Add a "Book-Specific Handoffs" line for this book to `AGENTS.md`
 - [x] Start `src/building-systems-with-rust/export.html` with Parts as `h1` and chapters as `h2` (edited directly, with no Claude Doc)
-- [ ] Review the draft cover theme and stack in `book.json`
-- [ ] Add the book to the README table when it's published
+- [x] Review the draft cover theme and stack in `book.json`
+- [x] Add the book to the README table when it's published
 
 ### Code (`src/building-systems-with-rust/code/`)
 - [x] Create the Cargo workspace with `project-a-textkit`

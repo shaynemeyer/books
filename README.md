@@ -4,6 +4,7 @@ Technical books, free to read in the browser, hosted on GitHub Pages.
 
 | Book | Folder |
 | --- | --- |
+| Building Systems with Rust: Reliable, Secure and Efficient Systems Software | [`building-systems-with-rust/`](building-systems-with-rust/) |
 | How PDF Rendering Works: Turning PDF Pages into Pixels in Rust | [`how-pdf-rendering-works/`](how-pdf-rendering-works/) |
 | How PDF Works: Reading and Writing the PDF Format in Rust | [`how-pdf-works/`](how-pdf-works/) |
 | Cloudflare for AWS People | [`cloudflare-for-aws-people/`](cloudflare-for-aws-people/) |
@@ -71,6 +72,6 @@ In the GitHub repo: Settings → Pages → Build and deployment → Source: **De
 ## License
 
 - Book content (`src/*/export.html`, `src/*/book.json`, the generated book pages and `<slug>/img/`): [CC BY 4.0](LICENSE-content)
-- Code (`tools/`, `assets/*.css`, `assets/*.js`, `src/how-pdf-works/code/`): [MIT](LICENSE)
+- Code (`tools/`, `assets/*.css`, `assets/*.js`, `src/how-pdf-works/code/`, `src/building-systems-with-rust/code/`): [MIT](LICENSE)
 - Fonts in `assets/fonts/`: SIL Open Font License, see the license files there
 - Test fixtures in `src/how-pdf-works/code/crates/pdf-core/tests/fixtures/`: see [its README](src/how-pdf-works/code/crates/pdf-core/tests/fixtures/README.md)
