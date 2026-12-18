@@ -63,7 +63,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--indigo);outline-off
 .t-num{display:inline-block;min-width:26px;font-stretch:62%;font-weight:700;color:var(--indigo)}
 .t-part ol a{padding-left:16px;color:var(--graphite)}
 .t-ch{min-width:20px;color:var(--muted-num);font-variant-numeric:tabular-nums}
-main{max-width:880px;margin:0 auto;padding:24px clamp(20px,5vw,64px) 140px;background:var(--page);box-shadow:0 0 0 1px var(--rule)}
+main{max-width:880px;margin:0 auto;padding:24px clamp(20px,5vw,64px) 140px;background:var(--page);box-shadow:0 0 0 1px var(--rule);overflow-wrap:break-word}
 
 /* Part openers */
 .part-open{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:start;margin:72px calc(-1*clamp(20px,5vw,64px)) 8px;
