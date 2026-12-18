@@ -87,7 +87,7 @@ D["c253e6a5-32b7"] = """<h1>Platform C calling conventions: why extern &quot;C&q
 
     # Row 3: Windows x64
     '<rect x="2" y="196" width="624" height="74" rx="5" fill="var(--warm-bg)" stroke="var(--warm-border)" stroke-width="1.5"/>',
-    line_of(14, 215, "Windows x64 (MSVC / MinGW — 32-byte shadow space on stack)", 10.8, "ink", 700),
+    line_of(14, 215, "Windows x64 (32-byte shadow space on stack)", 10.8, "ink", 700),
     word(14, 224, 134, 38, "Arg 1 (id)", "ecx", "box"),
     word(156, 224, 134, 38, "Arg 2 (level)", "edx", "box"),
     word(298, 224, 146, 38, "Arg 3 (latency)", "xmm2 (slot 3!)", "box"),
@@ -616,7 +616,7 @@ D["f266b9da-65eb"] = """<h1>How dynamic calls cross library boundaries: PLT/Stub
     # Dynamic loader arrow patching GOT
     '<rect x="148" y="144" width="372" height="54" rx="4" fill="var(--grey-bg)" stroke="var(--acc-border)" stroke-width="1.4"/>',
     cline(334, 166, "OS Dynamic Loader (ld.so / dyld / Windows Loader)", 10.2, "ink", 700),
-    cline(334, 184, "Patches GOT / IAT with ASLR address (then RELRO marks read-only!)", 9.2, "muted"),
+    cline(334, 184, "Patches GOT / IAT with ASLR address", 9.2, "muted"),
     '<path d="M418 144 V114" fill="none" stroke="var(--acc-border)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#pt26)"/>',
 
     # Footer
@@ -797,7 +797,7 @@ D["526c1f40-cb51"] = """<h1>Shipping Rust systems binaries across Linux, macOS, 
     # Windows
     '<rect x="428" y="8" width="198" height="214" rx="5" fill="var(--green-bg)" stroke="var(--green-border)" stroke-width="1.5"/>',
     cline(527, 28, "Windows Deployment", 11, "ink", 700),
-    word2(440, 40, 174, 54, "Default MSVC (/MD)", "Needs VCRUNTIME140.dll", "or Windows UCRT", "warm"),
+    word2(440, 40, 174, 54, "Default MSVC (/MD)", "Needs vcruntime DLL", "or Windows UCRT", "warm"),
     word2(440, 102, 174, 54, "+crt-static (/MT)", "Embeds CRT into .exe", "Single-file deploy!", "green"),
     word(440, 164, 174, 46, "Debug symbols", "Separate .pdb file", "box"),
 
@@ -1231,7 +1231,7 @@ D["427b0e20-ba31"] = """<h1>Volatile MMIO vs. DMA memory ordering: why volatile 
     line_of(14, 144, "SAFE — Release barrier orders normal RAM writes strictly before the volatile doorbell", 10.4, "ink", 700),
     word(14, 154, 154, 58, "1. Normal RAM write", "dma_buf = payload;", "box"),
     '<path d="M168 183 H190" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dm27)"/>',
-    word(194, 154, 158, 58, "2. Barrier / DSB", "fence(Release) / dsb", "green"),
+    word(194, 154, 158, 58, "2. Release barrier", "fence(Release)", "green"),
     '<path d="M352 183 H374" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dm27)"/>',
     word(378, 154, 128, 58, "3. MMIO doorbell", "write_volatile(...)", "box"),
     '<path d="M506 183 H524" fill="none" stroke="var(--green-border)" stroke-width="1.7" marker-end="url(#dm27)"/>',
@@ -1239,7 +1239,7 @@ D["427b0e20-ba31"] = """<h1>Volatile MMIO vs. DMA memory ordering: why volatile 
 
     # Footer
     '<rect x="2" y="238" width="624" height="28" rx="4" fill="var(--grey-bg)" stroke="var(--grey-border)" stroke-width="1.2"/>',
-    cline(314, 256, "Volatile orders volatile ops with each other; pair with compiler_fence / fence(Release) / dsb for normal RAM + DMA.", 9.3, "ink", 650),
+    cline(314, 256, "Volatile orders volatile ops with each other; pair with compiler_fence / fence(Release) for normal RAM + DMA.", 9.3, "ink", 650),
 ]) + "</svg>"
 
 
